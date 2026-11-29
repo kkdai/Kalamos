@@ -337,3 +337,27 @@ describe("preferences language notice", () => {
     }
   });
 });
+
+describe("syncNumberInput", () => {
+  it("updates an unfocused number input", async () => {
+    const { syncNumberInput } = await import("./preferences");
+    const input = document.createElement("input");
+    input.type = "number";
+    document.body.append(input);
+    syncNumberInput(input, 200);
+    expect(input.value).toBe("200");
+    input.remove();
+  });
+
+  it("keeps the value the user is typing in a focused input", async () => {
+    const { syncNumberInput } = await import("./preferences");
+    const input = document.createElement("input");
+    input.type = "number";
+    document.body.append(input);
+    input.focus();
+    input.value = "150";
+    syncNumberInput(input, 200);
+    expect(input.value).toBe("150");
+    input.remove();
+  });
+});
