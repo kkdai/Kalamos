@@ -2,31 +2,42 @@
 //! (hidden WKWebView + NSPrintOperation + PDFKit bookmarks) and read it back.
 //!
 //! cargo run --manifest-path src-tauri/Cargo.toml --example export_pdf_smoke -- \
-//!     <page.html> <headings.json> <out.pdf> [runs]
+//!     [--verify-headings] <page.html> <headings.json> <out.pdf> [runs]
 //!
 //! `headings.json` is the `headings` array that `buildExportHtml` returns.
+//! With `--verify-headings`, asserts that every heading appears exactly once in
+//! its bookmarked page's extracted PDF text layer (catching WebKit 4x synthetic
+//! bold duplication regressions).
 
 #[cfg(target_os = "macos")]
 fn main() {
     use std::time::Instant;
 
     use kalamos_lib::export::{
-        export_pdf_blocking, inspect_pdf, live_export_windows, ExportHeading, EXPORT_TIMEOUT,
+        count_folded_occurrences, export_pdf_blocking, inspect_pdf, live_export_windows,
+        ExportHeading, EXPORT_TIMEOUT,
     };
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 
-    let args: Vec<String> = std::env::args().collect();
-    if args.len() < 4 {
-        eprintln!("usage: export_pdf_smoke <page.html> <headings.json> <out.pdf> [runs]");
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let verify_headings = raw_args.iter().any(|a| a == "--verify-headings");
+    let args: Vec<String> = raw_args
+        .into_iter()
+        .filter(|a| a != "--verify-headings")
+        .collect();
+    if args.len() < 3 {
+        eprintln!(
+            "usage: export_pdf_smoke [--verify-headings] <page.html> <headings.json> <out.pdf> [runs]"
+        );
         std::process::exit(2);
     }
-    let html = std::fs::read_to_string(&args[1]).expect("read html");
+    let html = std::fs::read_to_string(&args[0]).expect("read html");
     let headings: Vec<ExportHeading> =
-        serde_json::from_str(&std::fs::read_to_string(&args[2]).expect("read headings"))
+        serde_json::from_str(&std::fs::read_to_string(&args[1]).expect("read headings"))
             .expect("parse headings");
-    let out = args[3].clone();
-    let runs: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(2);
+    let out = args[2].clone();
+    let runs: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(2);
 
     let mtm = MainThreadMarker::new().expect("main thread");
     let app = NSApplication::sharedApplication(mtm);
@@ -51,6 +62,39 @@ fn main() {
                     if run == runs {
                         for e in &summary.outline {
                             println!("  {}{} → p.{}", "  ".repeat(e.depth), e.label, e.page + 1);
+                        }
+                        if verify_headings {
+                            if summary.outline.len() != headings.len() {
+                                eprintln!(
+                                    "VERIFY FAILED: outline count {} != headings count {}",
+                                    summary.outline.len(),
+                                    headings.len()
+                                );
+                                ok = false;
+                            }
+                            for entry in &summary.outline {
+                                let page_text = summary
+                                    .page_texts
+                                    .get(entry.page)
+                                    .map(String::as_str)
+                                    .unwrap_or("");
+                                let count = count_folded_occurrences(page_text, &entry.label);
+                                if count != 1 {
+                                    eprintln!(
+                                        "VERIFY FAILED: heading {:?} on p.{} occurred {} times in PDF text layer (expected 1)",
+                                        entry.label,
+                                        entry.page + 1,
+                                        count
+                                    );
+                                    ok = false;
+                                }
+                            }
+                            if ok {
+                                println!(
+                                    "verify-headings: OK ({} headings each appear cleanly 1x on their bookmarked page)",
+                                    summary.outline.len()
+                                );
+                            }
                         }
                     }
                 }

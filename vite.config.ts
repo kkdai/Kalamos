@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import {
+  createExportFontsPlugin,
+  createStripFontsourceWoffPlugin,
+} from "./scripts/export-fonts-plugin.mjs";
 import { createLazyMarkdownHtmlPlugin } from "./scripts/lazy-markdown-html-plugin.mjs";
 
 // mathjax-full's components/version.js falls back to `eval('require')` when
@@ -33,6 +37,7 @@ const CORE_CODEMIRROR_PACKAGES = [
   "/node_modules/@marijn/find-cluster-break/",
 ];
 
+const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const markdownLangPath = fileURLToPath(
   new URL("./src/editor/markdown-lang.ts", import.meta.url),
 ).replace(/\\/g, "/");
@@ -43,7 +48,11 @@ export default defineConfig({
   optimizeDeps: {
     esbuildOptions: { define: sharedDefine },
   },
-  plugins: [createLazyMarkdownHtmlPlugin(markdownLangPath)],
+  plugins: [
+    createStripFontsourceWoffPlugin(),
+    createLazyMarkdownHtmlPlugin(markdownLangPath),
+    createExportFontsPlugin(rootDir),
+  ],
   build: {
     rollupOptions: {
       output: {
@@ -68,6 +77,6 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.{test,spec}.ts"],
-    setupFiles: ["src/test-setup.ts"],
+    setupFiles: ["src/test-setup.ts", "scripts/vitest-font-fetch-setup.mjs"],
   },
 });

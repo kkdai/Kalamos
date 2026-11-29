@@ -266,6 +266,44 @@ pub struct PdfSummary {
     pub page_width_pt: i64,
     pub page_height_pt: i64,
     pub outline: Vec<OutlineEntry>,
+    pub page_texts: Vec<String>,
+}
+
+/// Count non-overlapping folded occurrences of `needle` in `haystack`
+/// (whitespace-stripped, lowercased, NFKC-normalized on macOS). Used to verify
+/// PDF text layers are not corrupted by WebKit's 4x synthetic-bold glyph
+/// stamping (`Title` → `TitleTitleTitleTitle` gives 4; `標題` →
+/// `標標標標題題題題` gives 0).
+pub fn count_folded_occurrences(haystack: &str, needle: &str) -> usize {
+    #[cfg(target_os = "macos")]
+    let (h, n) = {
+        let mut nfkc = |c: char| {
+            let mut buf = [0u8; 4];
+            objc2_foundation::NSString::from_str(c.encode_utf8(&mut buf))
+                .precomposedStringWithCompatibilityMapping()
+                .to_string()
+        };
+        (fold_text(haystack, &mut nfkc), fold_text(needle, &mut nfkc))
+    };
+    #[cfg(not(target_os = "macos"))]
+    let (h, n) = {
+        let mut id = |c: char| c.to_string();
+        (fold_text(haystack, &mut id), fold_text(needle, &mut id))
+    };
+    if n.chars.is_empty() || n.chars.len() > h.chars.len() {
+        return 0;
+    }
+    let mut count = 0;
+    let mut i = 0;
+    while i + n.chars.len() <= h.chars.len() {
+        if h.chars[i..i + n.chars.len()] == n.chars[..] {
+            count += 1;
+            i += n.chars.len();
+        } else {
+            i += 1;
+        }
+    }
+    count
 }
 
 /// Blocking export (must not run on the main thread). Used by the command and
@@ -586,6 +624,7 @@ mod imp {
     use std::sync::{mpsc, Mutex};
     use std::time::Instant;
 
+    use block2::RcBlock;
     use dispatch2::DispatchQueue;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, Bool, NSObject};
@@ -596,10 +635,10 @@ mod imp {
         NSWindow, NSWindowStyleMask,
     };
     use objc2_foundation::{
-        NSCopying, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString, NSURL,
+        NSCopying, NSError, NSNumber, NSPoint, NSRange, NSRect, NSSize, NSString, NSURL,
     };
     use objc2_pdf_kit::{PDFDestination, PDFDisplayBox, PDFDocument, PDFOutline, PDFPage};
-    use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
+    use objc2_web_kit::{WKContentWorld, WKWebView, WKWebViewConfiguration};
 
     const POLL_INTERVAL: Duration = Duration::from_millis(40);
     /// Grace period after the load finished (layout of images / SVG).
@@ -767,6 +806,49 @@ mod imp {
         })
     }
 
+    /// Trigger loading of every embedded `@font-face` and wait for
+    /// `document.fonts.ready` in WebKit's isolated client content world so
+    /// printing never falls back to system fonts while WOFF2 data URIs decode.
+    fn wait_for_fonts(id: u64, deadline: Instant) -> Result<(), AppError> {
+        let wait = remaining(deadline)?;
+        let (tx, rx) = mpsc::channel::<()>();
+        let started = on_main(deadline, move |mtm| {
+            let webview = JOBS.with(|jobs| jobs.borrow().get(&id).map(|job| job.webview.clone()));
+            let Some(webview) = webview else {
+                return false;
+            };
+            let script = NSString::from_str(
+                "if (document.body) { void document.body.offsetHeight; }\n\
+                 if (document.fonts) {\n\
+                   await Promise.allSettled(Array.from(document.fonts, (f) => f.load()));\n\
+                   await document.fonts.ready;\n\
+                 }\n\
+                 return true;",
+            );
+            let world = unsafe { WKContentWorld::defaultClientWorld(mtm) };
+            let tx = Mutex::new(Some(tx));
+            let block = RcBlock::new(move |_val: *mut AnyObject, _err: *mut NSError| {
+                if let Some(sender) = tx.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    let _ = sender.send(());
+                }
+            });
+            unsafe {
+                webview.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler(
+                    &script,
+                    None,
+                    None,
+                    &world,
+                    Some(&block),
+                );
+            }
+            true
+        })?;
+        if !started {
+            return Err(AppError::new(ErrorKind::Io, "export job vanished"));
+        }
+        rx.recv_timeout(wait).map_err(|_| timeout_error())
+    }
+
     fn start_print(id: u64, pdf_path: PathBuf, title: String) -> Result<(), AppError> {
         let (window, webview, delegate) = JOBS
             .with(|jobs| {
@@ -878,6 +960,7 @@ mod imp {
                 on_main(deadline, move |_| job_loaded(id))?
                     .ok_or_else(|| AppError::new(ErrorKind::Io, "export job vanished"))
             })?;
+            wait_for_fonts(id, deadline)?;
             std::thread::sleep(SETTLE_DELAY);
             let pdf = pdf_path.to_path_buf();
             let title = title.to_string();
@@ -1119,11 +1202,20 @@ mod imp {
         if let Some(root) = unsafe { doc.outlineRoot() } {
             collect_outline(&doc, &root, 0, &mut outline);
         }
+        let page_texts = (0..page_count)
+            .map(|i| {
+                unsafe { doc.pageAtIndex(i) }
+                    .and_then(|p| unsafe { p.string() })
+                    .map(|s| s.to_string())
+                    .unwrap_or_default()
+            })
+            .collect();
         Ok(PdfSummary {
             page_count,
             page_width_pt: w,
             page_height_pt: h,
             outline,
+            page_texts,
         })
     }
 }
@@ -1271,6 +1363,69 @@ mod tests {
         let v: Vec<ExportHeading> =
             serde_json::from_str(r#"[{"level":2,"text":"標題","id":"標題"}]"#).unwrap();
         assert_eq!(v, vec![h(2, "標題")].into_iter().map(|mut x| { x.id = "標題".into(); x }).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn count_folded_occurrences_catches_synthetic_bold_duplication() {
+        // Clean PDF text layer: heading appears exactly once.
+        assert_eq!(count_folded_occurrences("Kalamos Guide\nBody text", "Kalamos Guide"), 1);
+        assert_eq!(count_folded_occurrences("第一章 產品規格\n內文", "第一章 產品規格"), 1);
+        // WebKit 4x synthetic-bold on Latin stamps the run 4 times.
+        assert_eq!(
+            count_folded_occurrences(
+                "Kalamos GuideKalamos GuideKalamos GuideKalamos Guide",
+                "Kalamos Guide"
+            ),
+            4
+        );
+        // WebKit 4x synthetic-bold on CJK duplicates individual glyphs, breaking matching completely.
+        assert_eq!(
+            count_folded_occurrences("第第第第一一一一章章章章", "第一章"),
+            0
+        );
+    }
+
+    /// Manual macOS regression check for #157: verifies that a multi-page PDF
+    /// with embedded `@font-face` fonts produces clean (non-4x-duplicated)
+    /// heading text and bookmarks pointing to the right pages.
+    ///
+    /// Requires the AppKit main-thread run loop (which `cargo test` worker
+    /// threads cannot host); run via the `export_pdf_smoke` example instead:
+    ///
+    /// ```sh
+    /// CARGO_TARGET_DIR=<target dir> \
+    ///   cargo run --manifest-path src-tauri/Cargo.toml --example export_pdf_smoke -- \
+    ///   --verify-headings <page.html> <headings.json> /tmp/kalamos-test/out.pdf 1
+    /// ```
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "requires AppKit main-thread run loop; run export_pdf_smoke --verify-headings"]
+    fn macos_pdf_heading_text_and_bookmarks_manual_check() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let out = dir.path().join("out.pdf");
+        let html = "<!doctype html><html><head><meta charset=\"utf-8\"><style>\
+            @page{size:A4;margin:18mm 20mm}\
+            .page-break{page-break-before:always}\
+            </style></head><body>\
+            <h1>Page One Heading</h1><p>Body 1</p>\
+            <h1 class=\"page-break\">Page Two Heading</h1><p>Body 2</p>\
+            </body></html>";
+        let headings = vec![h(1, "Page One Heading"), h(1, "Page Two Heading")];
+        export_pdf_blocking(html, &out.to_string_lossy(), &headings, EXPORT_TIMEOUT)
+            .expect("export pdf");
+        let summary = inspect_pdf(&out).expect("inspect pdf");
+        assert_eq!(summary.page_count, 2);
+        assert_eq!(summary.outline.len(), 2);
+        assert_eq!(summary.outline[0].page, 0);
+        assert_eq!(summary.outline[1].page, 1);
+        assert_eq!(
+            count_folded_occurrences(&summary.page_texts[0], "Page One Heading"),
+            1
+        );
+        assert_eq!(
+            count_folded_occurrences(&summary.page_texts[1], "Page Two Heading"),
+            1
+        );
     }
 
     #[cfg(target_os = "windows")]

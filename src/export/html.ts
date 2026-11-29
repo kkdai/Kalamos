@@ -58,6 +58,8 @@ export interface ExportHtmlOptions {
   mathAutoNumber?: boolean;
   /** IM-04 image root setting; front matter `typora-root-url` overrides it. */
   imageRootDir?: string | null;
+  /** Embed built-in WOFF2 font subsets as `@font-face` data URIs (default: true). */
+  embedFonts?: boolean;
 }
 
 export interface ExportHtmlResult {
@@ -1047,6 +1049,15 @@ export async function buildExportHtml(
     imageRootDir: options.imageRootDir,
   });
 
+  let embeddedFontCss = "";
+  if (options.embedFonts !== false) {
+    const { buildEmbeddedFontCss } = await import("./fonts");
+    embeddedFontCss = await buildEmbeddedFontCss(body);
+  }
+  const combinedCss = embeddedFontCss
+    ? `${embeddedFontCss}\n\n${printCss}`
+    : printCss;
+
   const csp =
     "default-src 'none'; img-src file: data: https: http:; style-src 'unsafe-inline'; font-src file: data:";
   const html = [
@@ -1056,7 +1067,7 @@ export async function buildExportHtml(
     '<meta charset="utf-8">',
     `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
     `<title>${escapeHtml(options.title)}</title>`,
-    `<style>\n${printCss}\n</style>`,
+    `<style>\n${combinedCss}\n</style>`,
     "</head>",
     "<body>",
     `<article class="k-export">\n${body}</article>`,

@@ -62,7 +62,7 @@ describe("EX-01 export PDF from the app", () => {
         return "/notes/out";
       },
     });
-    let release: (meta: FileMeta) => void = () => {};
+    let release: ((meta: FileMeta) => void) | null = null;
     setMockExportPdfHandler(
       (job) =>
         new Promise<FileMeta>((resolve) => {
@@ -73,6 +73,7 @@ describe("EX-01 export PDF from the app", () => {
             { level: 2, text: "Part", id: "part" },
           ]);
           expect(job.html).toContain('<h1 id="title">Title</h1>');
+          expect(job.html).toContain("@font-face");
         }),
     );
 
@@ -84,7 +85,8 @@ describe("EX-01 export PDF from the app", () => {
     pressExportShortcut();
     expect(suggested).toHaveLength(1);
 
-    release({ path: "/notes/out.pdf", mtimeMs: 1, size: 10 });
+    await until(() => release !== null);
+    release!({ path: "/notes/out.pdf", mtimeMs: 1, size: 10 });
     await until(() => !app!.isExportingPdf());
     expect(app.getStatusText()).toBe("已匯出 PDF：/notes/out.pdf");
     expect(document.getElementById("status")!.dataset.error).toBe("false");
