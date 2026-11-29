@@ -15,6 +15,7 @@ pub mod themes;
 pub mod tree;
 pub mod upload;
 pub mod watch;
+pub mod window_state;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -39,7 +40,9 @@ pub fn run() {
         .on_menu_event(menu::handle_menu_event);
 
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(window_state::init());
 
     builder
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -48,6 +51,8 @@ pub fn run() {
         .setup(|app| {
             // Ensure startup UI locale is initialized even if menu building is deferred.
             settings::active_ui_locale(app.handle());
+            #[cfg(desktop)]
+            window_state::restore_main_window(app.handle());
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             {
                 let args: Vec<String> = std::env::args().collect();
