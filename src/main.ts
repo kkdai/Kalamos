@@ -117,6 +117,7 @@ import {
   type RecoveryEntry,
   readHistoryVersion,
   restartApp,
+  revealExportedFile,
   type Settings,
   saveChangesLabels,
   saveFileChecked,
@@ -239,6 +240,8 @@ export const WHEEL_ZOOM_THRESHOLD_PX = 100;
 export const WHEEL_DELTA_LINE_PX = 40;
 export const WHEEL_DELTA_PAGE_PX = 800;
 export const WHEEL_ZOOM_RESET_MS = 300;
+/** #164: auto-clear timeout for export/import completion messages with a reveal action. */
+export const STATUS_ACTION_CLEAR_MS = 8000;
 
 export function normalizeWheelDeltaY(event: WheelEvent): number {
   if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
@@ -397,6 +400,8 @@ export interface CreateKalamosAppOptions {
   showQuickButtons?: boolean;
   /** Override the background update check delay after startup (defaults to `STARTUP_UPDATE_CHECK_DELAY_MS`). */
   startupUpdateCheckDelayMs?: number;
+  /** Override the auto-clear delay for export/import status messages with actions (defaults to `STATUS_ACTION_CLEAR_MS`). */
+  statusActionClearMs?: number;
 }
 
 export function createKalamosApp(
@@ -427,7 +432,18 @@ export function createKalamosApp(
   );
   if (restoreBtn) restoreBtn.textContent = t("app.restore");
   if (discardBtn) discardBtn.textContent = t("app.discard");
+  const statusAreaEl = root.querySelector<HTMLElement>("#status-area");
   const statusEl = root.querySelector<HTMLElement>("#status");
+  let statusActionBtn: HTMLButtonElement | null = null;
+  if (statusEl) {
+    const ownerDoc = statusEl.ownerDocument ?? document;
+    statusActionBtn = ownerDoc.createElement("button");
+    statusActionBtn.type = "button";
+    statusActionBtn.className = "k-status-action";
+    statusActionBtn.dataset.testid = "status-action";
+    statusActionBtn.hidden = true;
+    statusEl.insertAdjacentElement("afterend", statusActionBtn);
+  }
 
   let pendingRecovery: RecoveryEntry | null = null;
   let unlistenClose: (() => void) | null = null;
@@ -435,6 +451,12 @@ export function createKalamosApp(
   let unlistenOpenFilesChanged: (() => void) | null = null;
   let watchedOpenFilesSignature = "";
   let statusText = "";
+  let statusActionHandler: (() => void | Promise<void>) | null = null;
+  let statusClearTimer: ReturnType<typeof setTimeout> | null = null;
+  let statusClearDelayMs: number | null = null;
+  let statusClearDeferred = false;
+  const statusActionClearMs =
+    options?.statusActionClearMs ?? STATUS_ACTION_CLEAR_MS;
   let currentSettings: Settings = { ...DEFAULT_SETTINGS, recentFiles: [] };
   let recentFiles: string[] = [];
   let cachedFolderRoot: string | null = null;
@@ -442,12 +464,120 @@ export function createKalamosApp(
   let cachedFolderTruncated = false;
   let quickOpenCacheSeq = 0;
 
-  function setStatus(message: string, isError = false): void {
+  interface StatusAction {
+    label: string;
+    ariaLabel: string;
+    onClick: () => void | Promise<void>;
+  }
+
+  interface StatusOptions {
+    action?: StatusAction;
+    autoClearMs?: number;
+  }
+
+  function clearStatusTimer(): void {
+    if (statusClearTimer !== null) {
+      clearTimeout(statusClearTimer);
+      statusClearTimer = null;
+    }
+    statusClearDelayMs = null;
+    statusClearDeferred = false;
+  }
+
+  function scheduleStatusAutoClear(delayMs: number): void {
+    clearStatusTimer();
+    if (delayMs <= 0) return;
+    statusClearDelayMs = delayMs;
+    statusClearTimer = setTimeout(() => {
+      statusClearTimer = null;
+      if (
+        statusActionBtn &&
+        !statusActionBtn.hidden &&
+        document.activeElement === statusActionBtn
+      ) {
+        statusClearDeferred = true;
+        return;
+      }
+      setStatus("", false);
+    }, delayMs);
+  }
+
+  const onStatusActionClick = () => {
+    const handler = statusActionHandler;
+    if (handler) {
+      void handler();
+    }
+  };
+  const onStatusActionBlur = () => {
+    if (statusClearDeferred) {
+      statusClearDeferred = false;
+      setStatus("", false);
+    } else if (statusClearDelayMs !== null && statusClearTimer === null) {
+      scheduleStatusAutoClear(statusClearDelayMs);
+    }
+  };
+  statusActionBtn?.addEventListener("click", onStatusActionClick);
+  statusActionBtn?.addEventListener("blur", onStatusActionBlur);
+
+  function setStatus(
+    message: string,
+    isError = false,
+    statusOptions?: StatusOptions,
+  ): void {
+    clearStatusTimer();
     statusText = message;
+    const errorFlag = isError && message.length > 0 ? "true" : "false";
     if (statusEl) {
       statusEl.textContent = message;
-      statusEl.dataset.error = isError && message.length > 0 ? "true" : "false";
+      statusEl.title = message;
+      statusEl.dataset.error = errorFlag;
     }
+    if (statusAreaEl) {
+      statusAreaEl.dataset.error = errorFlag;
+    }
+    const action =
+      !isError && message.length > 0 ? statusOptions?.action : undefined;
+    statusActionHandler = action?.onClick ?? null;
+    if (statusActionBtn) {
+      if (action) {
+        statusActionBtn.textContent = action.label;
+        statusActionBtn.setAttribute("aria-label", action.ariaLabel);
+        statusActionBtn.hidden = false;
+      } else {
+        statusActionBtn.textContent = "";
+        statusActionBtn.removeAttribute("aria-label");
+        statusActionBtn.hidden = true;
+      }
+    }
+    if (!isError && message.length > 0 && statusOptions?.autoClearMs) {
+      scheduleStatusAutoClear(statusOptions.autoClearMs);
+    }
+  }
+
+  function revealStatusOptions(
+    path: string,
+    labels: {
+      revealInDirLabel: () => string;
+      revealInDirAriaLabel: (p: string) => string;
+      revealErrorMessage: (err: unknown) => string;
+    },
+  ): StatusOptions {
+    return {
+      action: {
+        label: labels.revealInDirLabel(),
+        ariaLabel: labels.revealInDirAriaLabel(path),
+        onClick: async () => {
+          try {
+            await revealExportedFile(path);
+          } catch (err) {
+            if (!destroyed) {
+              setStatus(labels.revealErrorMessage(err), true);
+            }
+          }
+        },
+      },
+      autoClearMs: statusActionClearMs,
+    };
   }
 
   // Image paths, asset scope and the front-matter image root follow the active tab.
@@ -2166,7 +2296,11 @@ export function createKalamosApp(
           imageRoot: prepared.imageRoot,
           toc: prepared.toc,
         });
-        setStatus(pandoc.exportedMessage(chosen, meta.path), false);
+        setStatus(
+          pandoc.exportedMessage(chosen, meta.path),
+          false,
+          revealStatusOptions(meta.path, pandoc),
+        );
         return true;
       } catch (err) {
         setStatus(pandoc.pandocErrorMessage("export", err), true);
@@ -2211,7 +2345,11 @@ export function createKalamosApp(
       placeNewTab(
         makeTab(editor.createSession(markdown, { dirty: true }), null),
       );
-      setStatus(pandoc.importedMessage(source), false);
+      setStatus(
+        pandoc.importedMessage(source),
+        false,
+        revealStatusOptions(source, pandoc),
+      );
       return true;
     } finally {
       importing = false;
@@ -2618,7 +2756,11 @@ export function createKalamosApp(
           imageRootDir: editor.getImageRootDir(),
         });
         const meta = await exportPdf(html, outPath, headings);
-        setStatus(pdf.exportedPdfMessage(meta.path), false);
+        setStatus(
+          pdf.exportedPdfMessage(meta.path),
+          false,
+          revealStatusOptions(meta.path, pdf),
+        );
         return true;
       } catch (err) {
         setStatus(pdf.pdfErrorMessage(err), true);
@@ -2925,6 +3067,11 @@ export function createKalamosApp(
 
   function destroy(): void {
     destroyed = true;
+    clearStatusTimer();
+    statusActionHandler = null;
+    statusActionBtn?.removeEventListener("click", onStatusActionClick);
+    statusActionBtn?.removeEventListener("blur", onStatusActionBlur);
+    statusActionBtn?.remove();
     if (startupUpdateTimer !== null) {
       clearTimeout(startupUpdateTimer);
       startupUpdateTimer = null;

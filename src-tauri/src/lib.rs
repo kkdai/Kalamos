@@ -22,7 +22,8 @@ pub fn run() {
         .manage(watch::WatcherManager::new())
         .manage(watch::FileWatcherManager::new())
         .manage(open_with::PendingOpenFiles::new())
-        .manage(settings::ActiveUiLocale::new());
+        .manage(settings::ActiveUiLocale::new())
+        .manage(export::RevealAllowlist::new());
 
     // Windows / Linux: a second instance launched by Explorer ("Open with")
     // forwards its argv to the running instance and exits.
@@ -92,6 +93,7 @@ pub fn run() {
             images::allow_asset_file,
             images::read_image_data_uri,
             export::export_pdf,
+            export::reveal_exported_file,
             pandoc::pandoc_status,
             pandoc::export_pandoc,
             pandoc::import_pandoc,

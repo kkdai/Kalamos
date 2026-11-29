@@ -494,6 +494,9 @@ export function resetMockState(): void {
   mockPendingOpenFiles = { paths: [], rejected: [] };
   mockPdfExports.length = 0;
   mockExportPdfHandler = null;
+  mockRevealedFiles.length = 0;
+  mockRevealFileHandler = null;
+  mockAllowedRevealPath = null;
   mockUploadHandler = null;
   mockUploadCalls.length = 0;
   mockPandocStatus = { ...DEFAULT_MOCK_PANDOC_STATUS };
@@ -2141,9 +2144,17 @@ export async function exportPdf(
     headings,
   };
   if (mockExportPdfHandler) {
-    return mockExportPdfHandler(job);
+    try {
+      const meta = await mockExportPdfHandler(job);
+      mockAllowedRevealPath = normalizePath(meta.path);
+      return meta;
+    } catch (err) {
+      mockAllowedRevealPath = null;
+      throw err;
+    }
   }
   mockPdfExports.push(job);
+  mockAllowedRevealPath = job.outPath;
   return {
     path: job.outPath,
     mtimeMs: nextMockTimestampMs(),
@@ -2159,6 +2170,49 @@ export function setMockExportPdfHandler(
   handler: MockExportPdfHandler | null,
 ): void {
   mockExportPdfHandler = handler;
+}
+
+// ---------------------------------------------------------------------------
+// #164: Reveal recently exported / imported file in Finder / File Explorer
+// ---------------------------------------------------------------------------
+
+type MockRevealFileHandler = (path: string) => void | Promise<void>;
+const mockRevealedFiles: string[] = [];
+let mockRevealFileHandler: MockRevealFileHandler | null = null;
+let mockAllowedRevealPath: string | null = null;
+
+/** Reveal the recently exported or imported file in Finder / File Explorer. */
+export async function revealExportedFile(path: string): Promise<void> {
+  if (isTauri()) {
+    await invoke<null>("reveal_exported_file", { path: toNativePath(path) });
+    return;
+  }
+  if (!path || !path.trim()) {
+    throw createAppError("InvalidPath", "Path must not be empty");
+  }
+  const norm = normalizePath(path);
+  if (mockRevealFileHandler) {
+    await mockRevealFileHandler(norm);
+    mockRevealedFiles.push(norm);
+    return;
+  }
+  if (mockAllowedRevealPath !== norm) {
+    throw createAppError(
+      "PermissionDenied",
+      "Path is not allowed to be revealed",
+    );
+  }
+  mockRevealedFiles.push(norm);
+}
+
+export function getMockRevealedFiles(): string[] {
+  return mockRevealedFiles.slice();
+}
+
+export function setMockRevealFileHandler(
+  handler: MockRevealFileHandler | null,
+): void {
+  mockRevealFileHandler = handler;
 }
 
 // ---------------------------------------------------------------------------
@@ -2269,8 +2323,18 @@ export async function exportPandoc(
     ...req,
     outPath: normalizePath(req.outPath),
   };
-  if (mockPandocExportHandler) return mockPandocExportHandler(job);
+  if (mockPandocExportHandler) {
+    try {
+      const meta = await mockPandocExportHandler(job);
+      mockAllowedRevealPath = normalizePath(meta.path);
+      return meta;
+    } catch (err) {
+      mockAllowedRevealPath = null;
+      throw err;
+    }
+  }
   mockPandocExports.push(job);
+  mockAllowedRevealPath = job.outPath;
   return {
     path: job.outPath,
     mtimeMs: nextMockTimestampMs(),
@@ -2303,8 +2367,18 @@ export async function importPandoc(path: string): Promise<PandocImportResult> {
       "errors.pandoc.tooOldForImport",
     );
   }
-  if (mockPandocImportHandler)
-    return mockPandocImportHandler(normalizePath(path));
+  const norm = normalizePath(path);
+  if (mockPandocImportHandler) {
+    try {
+      const res = await mockPandocImportHandler(norm);
+      mockAllowedRevealPath = norm;
+      return res;
+    } catch (err) {
+      mockAllowedRevealPath = null;
+      throw err;
+    }
+  }
+  mockAllowedRevealPath = norm;
   return { markdown: MOCK_PANDOC_IMPORT_MARKDOWN, mediaDir: null };
 }
 

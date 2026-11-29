@@ -4,6 +4,7 @@ import {
   type FileMeta,
   getMockAllowedAssetDirs,
   getMockPandocExports,
+  getMockRevealedFiles,
   MOCK_PANDOC_IMPORT_MARKDOWN,
   resetMockState,
   seedMockFile,
@@ -397,5 +398,47 @@ describe("EX-02 / EX-03 in the app", () => {
     );
     setMockPandocVersion("2.15");
     expect(await app.importDocument("/tmp/kalamos-test/a.docx")).toBe(true);
+  });
+
+  it("#164 offers reveal in Finder for Pandoc export and import, and hides it on failure", async () => {
+    app = createKalamosApp(document);
+    await app.init();
+    app.editor.setContent("# Title\n");
+
+    const actionBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="status-action"]',
+    )!;
+    expect(actionBtn.hidden).toBe(true);
+
+    // Pandoc export shows reveal action for the exported file.
+    expect(
+      await app.exportDocumentAs("docx", "/tmp/kalamos-test/out.docx"),
+    ).toBe(true);
+    expect(actionBtn.hidden).toBe(false);
+    expect(actionBtn.textContent).toBe("在 Finder 中顯示");
+    actionBtn.click();
+    await until(() => getMockRevealedFiles().length === 1);
+    expect(getMockRevealedFiles()).toEqual(["/tmp/kalamos-test/out.docx"]);
+
+    // Pandoc import shows reveal action for the imported source file.
+    expect(await app.importDocument("/tmp/kalamos-test/source.docx")).toBe(
+      true,
+    );
+    expect(actionBtn.hidden).toBe(false);
+    actionBtn.click();
+    await until(() => getMockRevealedFiles().length === 2);
+    expect(getMockRevealedFiles()).toEqual([
+      "/tmp/kalamos-test/out.docx",
+      "/tmp/kalamos-test/source.docx",
+    ]);
+
+    // Failure hides the reveal button.
+    setMockPandocExportHandler(() => {
+      throw { kind: "Io", message: "failed" };
+    });
+    expect(
+      await app.exportDocumentAs("epub", "/tmp/kalamos-test/fail.epub"),
+    ).toBe(false);
+    expect(actionBtn.hidden).toBe(true);
   });
 });

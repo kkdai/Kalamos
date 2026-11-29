@@ -527,8 +527,9 @@ pub async fn export_pandoc(
     out_path: String,
     image_root: Option<String>,
     toc: Option<bool>,
+    reveal_allowlist: tauri::State<'_, crate::export::RevealAllowlist>,
 ) -> Result<FileMeta, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         let (pandoc, _version) = require_pandoc()?;
         let req = ExportRequest {
             doc_path,
@@ -541,7 +542,12 @@ pub async fn export_pandoc(
         export_with(&pandoc, &req, PANDOC_TIMEOUT)
     })
     .await
-    .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?
+    .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?;
+    match &result {
+        Ok(meta) => reveal_allowlist.allow(Path::new(&meta.path)),
+        Err(_) => reveal_allowlist.clear(),
+    }
+    result
 }
 
 // ---------------------------------------------------------------------------
@@ -739,8 +745,12 @@ pub fn slash_media_paths(markdown: &str, work_dir: &Path) -> String {
 }
 
 #[tauri::command]
-pub async fn import_pandoc(path: String) -> Result<ImportResult, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+pub async fn import_pandoc(
+    path: String,
+    reveal_allowlist: tauri::State<'_, crate::export::RevealAllowlist>,
+) -> Result<ImportResult, AppError> {
+    let source_for_reveal = PathBuf::from(&path);
+    let result = tauri::async_runtime::spawn_blocking(move || {
         if path.trim().is_empty() {
             return Err(AppError::invalid_path("Path must not be empty"));
         }
@@ -757,7 +767,12 @@ pub async fn import_pandoc(path: String) -> Result<ImportResult, AppError> {
         )
     })
     .await
-    .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?
+    .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?;
+    match &result {
+        Ok(_) => reveal_allowlist.allow(&source_for_reveal),
+        Err(_) => reveal_allowlist.clear(),
+    }
+    result
 }
 
 #[tauri::command]

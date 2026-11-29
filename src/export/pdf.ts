@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import { formatErrorMessage } from "../ipc";
-import { toNativePath } from "../platform";
+import { IS_WINDOWS, toNativePath } from "../platform";
 
 /** EX-01 helpers shared by the app shell (src/main.ts). */
 
@@ -40,4 +40,24 @@ export function exportedPdfMessage(path: string): string {
 
 export function pdfErrorMessage(err: unknown): string {
   return formatErrorMessage(t("export.pdf.failed"), err);
+}
+
+/** Label for the status-bar reveal button (#164). */
+export function revealInDirLabel(windows: boolean = IS_WINDOWS): string {
+  return t(windows ? "export.reveal.windows" : "export.reveal.mac");
+}
+
+/** Accessible label including the revealed file path (#164). */
+export function revealInDirAriaLabel(
+  path: string,
+  windows: boolean = IS_WINDOWS,
+): string {
+  return t(
+    windows ? "export.reveal.ariaLabelWindows" : "export.reveal.ariaLabelMac",
+    { path: toNativePath(path) },
+  );
+}
+
+export function revealErrorMessage(err: unknown): string {
+  return formatErrorMessage(t("export.reveal.failed"), err);
 }

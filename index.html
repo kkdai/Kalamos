@@ -63,19 +63,64 @@
         gap: 8px;
         padding-right: 8px;
       }
-      #status {
+      #status-area {
         flex: 1;
         min-width: 0;
         min-height: 24px;
         box-sizing: border-box;
-        padding: 4px 16px;
-        font-family: var(--k-font-ui, sans-serif);
-        font-size: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 8px 4px 16px;
         border-top: 1px solid transparent;
       }
-      #status[data-error="true"] {
+      #status-area[data-error="true"] {
         border-top-color: var(--k-divider, #d9cdb3);
+      }
+      #status {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: var(--k-font-ui, sans-serif);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      #status[data-error="true"] {
         color: var(--k-link, #a4552f);
+      }
+      .k-status-action {
+        flex-shrink: 0;
+        border: 0;
+        background: transparent;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-family: var(--k-font-ui, sans-serif);
+        font-size: 12px;
+        line-height: 1.35;
+        color: var(--k-link, #a4552f);
+        text-decoration: underline;
+        text-decoration-color: color-mix(
+          in srgb,
+          var(--k-link, #a4552f) 55%,
+          transparent
+        );
+        text-underline-offset: 0.2em;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .k-status-action[hidden] {
+        display: none;
+      }
+      .k-status-action:hover {
+        background-color: var(--k-surface, #ede4cf);
+        text-decoration-color: var(--k-link, #a4552f);
+      }
+      .k-status-action:focus-visible {
+        outline: 2px solid var(--k-accent, #5e7a4a);
+        outline-offset: 1px;
+        background-color: var(--k-surface, #ede4cf);
       }
     </style>
   </head>
@@ -91,7 +136,9 @@
       <aside id="sidebar" data-testid="sidebar" data-visible="false"></aside>
       <main id="editor-container"></main>
       <footer id="statusbar">
-        <div id="status" data-testid="status" role="status" aria-live="polite"></div>
+        <div id="status-area">
+          <div id="status" data-testid="status" role="status" aria-live="polite"></div>
+        </div>
       </footer>
     </div>
     <script type="module" src="/src/main.ts"></script>

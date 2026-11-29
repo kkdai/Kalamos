@@ -10,7 +10,14 @@ import { resolveImageRoot, resolveImageSrc } from "../editor/images";
 import { type MessageKey, t } from "../i18n";
 import { type AppError, appErrorDetail, formatErrorMessage } from "../ipc";
 import { IS_WINDOWS, toNativePath } from "../platform";
-import { documentTitle } from "./pdf";
+import {
+  documentTitle,
+  revealErrorMessage,
+  revealInDirAriaLabel,
+  revealInDirLabel,
+} from "./pdf";
+
+export { revealErrorMessage, revealInDirAriaLabel, revealInDirLabel };
 
 export type PandocFormat = "docx" | "odt" | "latex" | "mediawiki" | "epub";
 

@@ -319,14 +319,96 @@ pub fn export_pdf_blocking(
     imp::export(html, &target, headings, timeout)
 }
 
+/// #164: tracks the single most recently exported (or imported) file path so
+/// `reveal_exported_file` can only reveal that file and never an arbitrary path.
+#[derive(Default)]
+pub struct RevealAllowlist {
+    allowed: std::sync::Mutex<Option<PathBuf>>,
+}
+
+impl RevealAllowlist {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn allow(&self, path: &Path) {
+        let canonical = fs::canonicalize(path).ok();
+        if let Ok(mut guard) = self.allowed.lock() {
+            *guard = canonical;
+        }
+    }
+
+    pub fn clear(&self) {
+        if let Ok(mut guard) = self.allowed.lock() {
+            *guard = None;
+        }
+    }
+
+    pub fn verify(&self, path: &str) -> Result<PathBuf, AppError> {
+        if path.trim().is_empty() {
+            return Err(AppError::invalid_path("Path must not be empty"));
+        }
+        let allowed = {
+            let guard = self
+                .allowed
+                .lock()
+                .map_err(|_| AppError::new(ErrorKind::Io, "Reveal allowlist lock poisoned"))?;
+            guard.clone()
+        };
+        let Some(allowed) = allowed else {
+            return Err(AppError::new(
+                ErrorKind::PermissionDenied,
+                "Path is not allowed to be revealed",
+            ));
+        };
+        match fs::canonicalize(Path::new(path)) {
+            Ok(requested) if requested == allowed => Ok(allowed),
+            Ok(_) => Err(AppError::new(
+                ErrorKind::PermissionDenied,
+                "Path is not allowed to be revealed",
+            )),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound && !allowed.exists() => {
+                Err(AppError::from(err))
+            }
+            Err(_) => Err(AppError::new(
+                ErrorKind::PermissionDenied,
+                "Path is not allowed to be revealed",
+            )),
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn export_pdf(
     html: String,
     out_path: String,
     headings: Vec<ExportHeading>,
+    reveal_allowlist: tauri::State<'_, RevealAllowlist>,
 ) -> Result<FileMeta, AppError> {
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         export_pdf_blocking(&html, &out_path, &headings, EXPORT_TIMEOUT)
+    })
+    .await
+    .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?;
+    match &result {
+        Ok(meta) => reveal_allowlist.allow(Path::new(&meta.path)),
+        Err(err) if err.message_key.as_deref() != Some("errors.pdf.busy") => {
+            reveal_allowlist.clear();
+        }
+        Err(_) => {}
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn reveal_exported_file(
+    path: String,
+    reveal_allowlist: tauri::State<'_, RevealAllowlist>,
+) -> Result<(), AppError> {
+    let verified = reveal_allowlist.verify(&path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        tauri_plugin_opener::reveal_item_in_dir(&verified)
+            .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))
     })
     .await
     .map_err(|e| AppError::new(ErrorKind::Io, e.to_string()))?
@@ -1477,6 +1559,70 @@ mod tests {
         assert!(
             !bytes.windows(b"JS_EXECUTED".len()).any(|w| w == b"JS_EXECUTED"),
             "JavaScript must not execute during headless PDF export"
+        );
+    }
+
+    #[test]
+    fn reveal_allowlist_only_permits_the_last_recorded_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.pdf");
+        let second = dir.path().join("second.docx");
+        let missing = dir.path().join("does-not-exist.pdf");
+        std::fs::write(&first, b"%PDF-1.4").unwrap();
+        std::fs::write(&second, b"docx").unwrap();
+
+        let allowlist = RevealAllowlist::new();
+
+        // Empty or blank paths fail with InvalidPath.
+        assert_eq!(allowlist.verify("  ").unwrap_err().kind, ErrorKind::InvalidPath);
+
+        // Nothing recorded yet -> rejects any path with PermissionDenied.
+        assert_eq!(
+            allowlist.verify(first.to_str().unwrap()).unwrap_err().kind,
+            ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            allowlist.verify(missing.to_str().unwrap()).unwrap_err().kind,
+            ErrorKind::PermissionDenied
+        );
+
+        // Recording `first` allows `first` and rejects other existing/missing paths.
+        allowlist.allow(&first);
+        let verified = allowlist.verify(first.to_str().unwrap()).unwrap();
+        assert_eq!(verified, std::fs::canonicalize(&first).unwrap());
+        assert_eq!(
+            allowlist.verify(second.to_str().unwrap()).unwrap_err().kind,
+            ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            allowlist.verify(missing.to_str().unwrap()).unwrap_err().kind,
+            ErrorKind::PermissionDenied
+        );
+
+        // Recording `second` replaces `first`.
+        allowlist.allow(&second);
+        assert_eq!(
+            allowlist.verify(first.to_str().unwrap()).unwrap_err().kind,
+            ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            allowlist.verify(second.to_str().unwrap()).unwrap(),
+            std::fs::canonicalize(&second).unwrap()
+        );
+
+        // Deleting the allowed file causes NotFound when revealing it.
+        std::fs::remove_file(&second).unwrap();
+        assert_eq!(
+            allowlist.verify(second.to_str().unwrap()).unwrap_err().kind,
+            ErrorKind::NotFound
+        );
+
+        // Clearing revokes permission cleanly.
+        allowlist.allow(&first);
+        allowlist.clear();
+        assert_eq!(
+            allowlist.verify(first.to_str().unwrap()).unwrap_err().kind,
+            ErrorKind::PermissionDenied
         );
     }
 }
