@@ -17,6 +17,12 @@ import { IS_WINDOWS, shortcutLabel, toNativePath } from "../platform";
  * "apply" button. Built with textContent only (no HTML strings).
  */
 
+/** Sets a number input's value unless it currently has keyboard focus. */
+export function syncNumberInput(input: HTMLInputElement, value: number): void {
+  if (input.ownerDocument.activeElement === input) return;
+  input.value = String(value);
+}
+
 export type PreferencesTab = "general" | "editor" | "appearance" | "images";
 
 const PREFERENCES_TABS: PreferencesTab[] = [
@@ -474,8 +480,11 @@ export function createPreferences(
     });
 
     syncers.push((v) => {
-      maxVersionsInput.value = String(v.historyMaxVersions);
-      maxMbInput.value = String(v.historyMaxTotalMb);
+      // Do not overwrite a field the user is editing: saving one field
+      // re-syncs all of them, which used to revert a value typed into the
+      // other field before its change event fired.
+      syncNumberInput(maxVersionsInput, v.historyMaxVersions);
+      syncNumberInput(maxMbInput, v.historyMaxTotalMb);
       maxVersionsInput.disabled = !v.historyEnabled;
       maxMbInput.disabled = !v.historyEnabled;
     });
