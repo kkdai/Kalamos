@@ -4,8 +4,8 @@
 
 ### Patch Changes
 
-- **PDF 匯出嵌入內建字型**：匯出 HTML／PDF 時依文件實際字元與字重（400／700）以 `data:font/woff2` 嵌入內建的 Source Serif 4、Noto Serif TC、Inter、Noto Sans TC 與 JetBrains Mono 字型子集，並移除打包中未使用的舊格式 `.woff` 檔，同時在 macOS 列印前等待字型載入完成，修正 PDF 書籤與標題文字並確保跨機器匯出字型一致（#157）。
-- **PDF 匯出字型順序與編輯器一致**：修正匯出 HTML 與 PDF 的內文、標題及程式碼字型順序，使其與編輯器設定（含 Windows 備用字型）一致，避免 Songti TC 優先於 Noto Serif TC 與 Georgia 套用（#156）。
+- **PDF 匯出嵌入內建字型**：匯出 PDF 時依文件實際字元與字重（400／700）以 `data:font/woff2` 嵌入內建的 Source Serif 4、Noto Serif TC、Inter、Noto Sans TC 與 JetBrains Mono 字型子集，並移除打包中未使用的舊格式 `.woff` 檔，同時在 macOS 列印前等待字型載入完成，修正 PDF 書籤與標題文字並確保跨機器匯出字型一致（#157）。
+- **PDF 匯出字型順序與編輯器一致**：修正匯出 PDF 的內文、標題及程式碼字型順序，使其與編輯器設定（含 Windows 備用字型）一致，避免 Songti TC 優先於 Noto Serif TC 與 Georgia 套用（#156）。
 
 ## 0.10.0
 
