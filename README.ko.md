@@ -79,7 +79,7 @@
 
 ### 테마 시스템
 - **기본 제공 테마**(`TH-01`): **Papyros**(따뜻한 파피루스 라이트), **Melan**(따뜻한 먹색 다크), **Nyx**(거의 검은 다크), 시스템 자동 전환(`prefers-color-scheme`, 환경설정 → 모양에서 시스템 다크 모드로 Melan 또는 Nyx 선택 가능)을 지원하며 오픈소스 서체(`Source Serif 4`, `Noto Serif TC`, `Inter`, `Noto Sans TC`, `JetBrains Mono`)를 내장했습니다.
-- **커스텀 CSS 테마**: `~/Library/Application Support/io.kalamos.app/themes/`(macOS) 또는 `%APPDATA%\io.kalamos.app\themes\`(Windows)에 `.css` 파일을 추가해 `--k-*` 변수, 글꼴 크기, 양쪽 정렬, 자동 제목 번호 등을 자유롭게 꾸밀 수 있습니다. 테마 메뉴 또는 `Cmd+Shift+T`로 전환합니다. 자세한 내용은 [docs/themes.md](docs/themes.md)를 참고하세요.
+- **커스텀 CSS 테마**: `~/Library/Application Support/io.kalamos.app/themes/`(macOS) 또는 `%APPDATA%\io.kalamos.app\themes\`(Windows)에 `.css` 파일을 추가해 `--k-*` 변수, 글꼴 크기, 양쪽 정렬, 자동 제목 번호 등을 자유롭게 꾸밀 수 있습니다. 테마 메뉴 또는 `Ctrl+Cmd+T`(Windows는 `Ctrl+Alt+Shift+T`)로 전환합니다. 자세한 내용은 [docs/themes.md](docs/themes.md)를 참고하세요.
 
 <p align="center">
   <img src="site/assets/screenshots/dark-theme-melan.png" alt="Kalamos Melan 다크 테마 화면" width="760" />
@@ -99,7 +99,7 @@
 
 ### 빠른 열기, 탭, 검색 및 파일 관리
 - **빠른 열기 및 최근 파일**(`Cmd+P` / `Ctrl+P`): 열려 있는 폴더의 Markdown 파일을 퍼지 검색하고 일치한 문자를 강조 표시합니다(파일명·접두사·연속 일치 우선). 입력창이 비어 있을 때는 폴더에 관계없이 최근에 연 파일 최대 20개를 보여주며, `Enter`로 탭 규칙에 따라 열거나 `Cmd+Enter` / `Ctrl+Enter`로 항상 새 탭에서 열 수 있습니다. macOS와 Windows 네이티브 메뉴의 **파일 > 최근 항목 열기**(목록 지우기 포함)에서도 바로 열 수 있습니다.
-- **다중 문서 탭**: 한 창에서 여러 문서를 동시에 편집합니다(`Cmd+T` / `Ctrl+T` 새 탭, `Cmd+W` / `Ctrl+W` 탭 닫기, `Ctrl+Tab` / `Ctrl+Shift+Tab` 탭 전환, 드래그로 순서 변경). 각 탭이 독립적인 실행 취소 기록·커서·스크롤 위치를 유지하며, 창을 닫거나 종료하기 전 저장되지 않은 변경 사항을 안내합니다.
+- **다중 문서 탭**: 한 창에서 여러 문서를 동시에 편집합니다(`Cmd+T` / `Ctrl+T` 새 탭, `Cmd+Shift+T` / `Ctrl+Shift+T` 닫은 탭 다시 열기, `Cmd+W` / `Ctrl+W` 탭 닫기, `Ctrl+Tab` / `Ctrl+Shift+Tab` 탭 전환, 드래그로 순서 변경). 각 탭이 독립적인 실행 취소 기록·커서·스크롤 위치를 유지하고 시작 시 마지막으로 연 탭을 자동으로 복원하며(**환경설정 → 일반**에서 설정 가능), 창을 닫거나 종료하기 전 저장되지 않은 변경 사항을 안내합니다.
 - **찾기·바꾸기 및 폴더 검색**: 현재 문서 내 찾기(`Cmd+F` / `Ctrl+F`)와 찾기 및 바꾸기(`Cmd+Opt+F` / `Ctrl+Alt+F`), 사이드바에서 열려 있는 폴더 전체의 Markdown 파일을 검색하는 폴더 검색(`Cmd+Shift+F` / `Ctrl+Shift+F`)을 지원합니다.
 - **네이티브 메뉴 막대와 환경설정**: macOS와 Windows 모두 네이티브 메뉴 막대를 제공하며, `Cmd+,` / `Ctrl+,`로 환경설정 창을 열어 일반·에디터·테마·이미지 옵션을 조정할 수 있습니다.
 - **인터페이스 언어**: 처음 실행하거나 별도로 지정하지 않은 경우 시스템 언어를 따릅니다(OS 언어가 `zh`로 시작하면 번체 중국어, 그 외에는 영어). 언제든지 **Preferences → General → Interface language**(**偏好設定 → 一般 → 介面語言**)에서 번체 중국어와 영어를 전환할 수 있습니다. **Restart Now**를 선택하면 다시 시작한 뒤 앱과 네이티브 메뉴에 적용되며, **Later**를 선택하면 다음에 Kalamos를 열 때 적용됩니다.
@@ -128,6 +128,7 @@
 | --- | --- | --- | --- |
 | **파일 및 탭** | 새 문서 | `Cmd+N` | `Ctrl+N` |
 | | 새 탭 | `Cmd+T` | `Ctrl+T` |
+| | 닫은 탭 다시 열기 | `Cmd+Shift+T` | `Ctrl+Shift+T` |
 | | 파일 열기 | `Cmd+O` | `Ctrl+O` |
 | | 빠른 열기(퍼지 검색 및 최근 파일) | `Cmd+P` | `Ctrl+P` |
 | | 사이드바에서 폴더 열기 | `Cmd+Shift+O` | `Ctrl+Shift+O` |
@@ -142,7 +143,7 @@
 | **보기 및 모드** | 소스 모드 전환 | `Cmd+/` | `Ctrl+/` |
 | | 사이드바 표시/숨기기 | `Cmd+Shift+L` | `Ctrl+Shift+L` |
 | | 개요 표시/숨기기 | `Cmd+Shift+1` | `Ctrl+Shift+1` |
-| | 테마 순환 전환 | `Cmd+Shift+T` | `Ctrl+Shift+T` |
+| | 테마 순환 전환 | `Ctrl+Cmd+T` | `Ctrl+Alt+Shift+T` |
 | | Ataraxia 집중 모드 | `F8` | `F8` |
 | | Stichos 타자기 모드 | `F9` | `F9` |
 | | 확대 / 축소 / 실제 크기 | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |

@@ -3,9 +3,15 @@ import {
   activeIndexAfterClose,
   cycleIndex,
   isMarkdownPath,
+  MAX_CLOSED_TABS,
   moveItem,
   nextUntitledNumber,
+  pushClosedTab,
+  removeClosedTab,
+  renameClosedTabs,
   resolveOpenTarget,
+  resolveRestoredActiveIndex,
+  sanitizeSavedTabs,
   tabLabels,
   unsavedChangesMessage,
   untitledLabel,
@@ -155,5 +161,92 @@ describe("#81 B open rules", () => {
     expect(unsavedChangesMessage(["a.md", "未命名 2"])).toBe(
       "以下 2 份文件有未儲存的變更：\n・a.md\n・未命名 2\n\n要在關閉前儲存嗎？",
     );
+  });
+});
+
+describe("#169 / #170 saved tabs & closed-tab stack", () => {
+  it("sanitizeSavedTabs deduplicates, drops blanks, and normalizes cursor/scrollTop", () => {
+    expect(
+      sanitizeSavedTabs([
+        { path: "/tmp/kalamos-test/a.md", cursor: 12.9, scrollTop: 100.6 },
+        { path: "   ", cursor: 1, scrollTop: 1 },
+        { path: "/tmp/kalamos-test/a.md", cursor: 99, scrollTop: 999 },
+        { path: "/tmp/kalamos-test/b.md", cursor: -5, scrollTop: -10 },
+      ]),
+    ).toEqual([
+      { path: "/tmp/kalamos-test/a.md", cursor: 12, scrollTop: 101 },
+      { path: "/tmp/kalamos-test/b.md", cursor: 0, scrollTop: 0 },
+    ]);
+    expect(sanitizeSavedTabs(undefined)).toEqual([]);
+  });
+
+  it("resolveRestoredActiveIndex matches activePath or falls back to 0", () => {
+    const saved = [
+      { path: "/tmp/kalamos-test/a.md", cursor: 0, scrollTop: 0 },
+      { path: "/tmp/kalamos-test/b.md", cursor: 0, scrollTop: 0 },
+    ];
+    expect(resolveRestoredActiveIndex(saved, "/tmp/kalamos-test/b.md")).toBe(1);
+    expect(resolveRestoredActiveIndex(saved, "/tmp/kalamos-test/z.md")).toBe(0);
+    expect(resolveRestoredActiveIndex(saved, null)).toBe(0);
+    expect(resolveRestoredActiveIndex([], "/tmp/kalamos-test/a.md")).toBe(-1);
+  });
+
+  it("pushClosedTab keeps LIFO order, deduplicates paths, and caps at 20", () => {
+    let stack = pushClosedTab([], {
+      path: "/tmp/kalamos-test/a.md",
+      index: 0,
+      cursor: 4,
+      scrollTop: 80,
+    });
+    stack = pushClosedTab(stack, {
+      path: "/tmp/kalamos-test/b.md",
+      index: 1,
+      cursor: 9,
+      scrollTop: 160,
+    });
+    // Closing a.md again moves it to the top with updated metadata.
+    stack = pushClosedTab(stack, {
+      path: "/tmp/kalamos-test/a.md",
+      index: 0,
+      cursor: 15,
+      scrollTop: 200,
+    });
+    expect(stack.map((e) => e.path)).toEqual([
+      "/tmp/kalamos-test/b.md",
+      "/tmp/kalamos-test/a.md",
+    ]);
+    expect(stack[1].cursor).toBe(15);
+
+    let full = [] as typeof stack;
+    for (let i = 0; i < MAX_CLOSED_TABS + 5; i++) {
+      full = pushClosedTab(full, {
+        path: `/tmp/kalamos-test/f-${i}.md`,
+        index: i,
+        cursor: i,
+        scrollTop: i * 10,
+      });
+    }
+    expect(full).toHaveLength(MAX_CLOSED_TABS);
+    expect(full[0].path).toBe("/tmp/kalamos-test/f-5.md");
+    expect(full[full.length - 1].path).toBe(
+      `/tmp/kalamos-test/f-${MAX_CLOSED_TABS + 4}.md`,
+    );
+  });
+
+  it("renameClosedTabs and removeClosedTab track file and folder moves/deletions", () => {
+    const stack = [
+      { path: "/tmp/kalamos-test/dir/a.md", index: 0, cursor: 1, scrollTop: 0 },
+      { path: "/tmp/kalamos-test/other.md", index: 1, cursor: 2, scrollTop: 0 },
+    ];
+    expect(
+      renameClosedTabs(
+        stack,
+        "/tmp/kalamos-test/dir",
+        "/tmp/kalamos-test/renamed",
+      ).map((e) => e.path),
+    ).toEqual(["/tmp/kalamos-test/renamed/a.md", "/tmp/kalamos-test/other.md"]);
+    expect(
+      removeClosedTab(stack, "/tmp/kalamos-test/dir").map((e) => e.path),
+    ).toEqual(["/tmp/kalamos-test/other.md"]);
   });
 });

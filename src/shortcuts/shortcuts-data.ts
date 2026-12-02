@@ -136,6 +136,7 @@ function categoryForMenuAction(
 ): ShortcutCategoryId {
   if (
     id === "file.newTab" ||
+    id === "file.reopenClosedTab" ||
     id === "file.closeTab" ||
     submenuLabelKey === "menu.window.title"
   ) {

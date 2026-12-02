@@ -79,7 +79,7 @@
 
 ### 主題系統
 - **內建主題**（`TH-01`）：提供 **Papyros（莎草紙，淺色）**、**Melan（墨，溫潤深色）**、**Nyx（夜，近黑深色）** 與 **跟隨系統外觀**（可在 **偏好設定 → 外觀** 指定系統深色模式使用 Melan 或 Nyx），並內建開源中英文字體（`Source Serif 4`、`Noto Serif TC`、`Inter`、`Noto Sans TC`、`JetBrains Mono`）。
-- **自訂 CSS 主題**：將 `.css` 檔案放入 `~/Library/Application Support/io.kalamos.app/themes/`（macOS）或 `%APPDATA%\io.kalamos.app\themes\`（Windows）即可覆寫 `--k-*` 色彩與排版變數、兩端對齊或標題自動編號，可由主題選單或 `Cmd+Shift+T` 循環切換。詳見 [docs/themes.md](docs/themes.md)。
+- **自訂 CSS 主題**：將 `.css` 檔案放入 `~/Library/Application Support/io.kalamos.app/themes/`（macOS）或 `%APPDATA%\io.kalamos.app\themes\`（Windows）即可覆寫 `--k-*` 色彩與排版變數、兩端對齊或標題自動編號，可由主題選單或 `Ctrl+Cmd+T`（Windows 為 `Ctrl+Alt+Shift+T`）循環切換。詳見 [docs/themes.md](docs/themes.md)。
 
 <p align="center">
   <img src="site/assets/screenshots/dark-theme-melan.png" alt="Kalamos Melan 深色主題畫面" width="760" />
@@ -99,7 +99,7 @@
 
 ### 快速開檔、多分頁、搜尋與檔案管理
 - **快速開檔與最近開啟**（`Cmd+P` / `Ctrl+P`）：模糊搜尋目前開啟資料夾內的 Markdown 檔並標亮命中字元（優先排序檔名、字首與連續命中）。輸入框為空時列出最多 20 筆最近開啟的檔案（不限資料夾）；按 `Enter` 依分頁規則開啟、`Cmd+Enter` / `Ctrl+Enter` 一律開在新分頁，原生選單列亦提供「**檔案 > 打開最近使用**」（含清除清單）。
-- **多文件分頁**：在同一視窗同時開啟多份文件（`Cmd+T` / `Ctrl+T` 開新分頁、`Cmd+W` / `Ctrl+W` 關閉分頁、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切換分頁、支援拖曳排序），各分頁獨立保留復原紀錄、游標與捲動位置，關閉視窗或結束前會檢查所有未儲存變更。
+- **多文件分頁**：在同一視窗同時開啟多份文件（`Cmd+T` / `Ctrl+T` 開新分頁、`Cmd+Shift+T` / `Ctrl+Shift+T` 重新開啟關閉的分頁、`Cmd+W` / `Ctrl+W` 關閉分頁、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切換分頁、支援拖曳排序），各分頁獨立保留復原紀錄、游標與捲動位置，支援啟動時自動還原上次開啟的分頁（可在 **偏好設定 → 一般** 調整），關閉視窗或結束前會檢查所有未儲存變更。
 - **文件內尋找取代與資料夾搜尋**：支援目前文件內尋找（`Cmd+F` / `Ctrl+F`）、尋找與取代（`Cmd+Opt+F` / `Ctrl+Alt+F`），以及在側欄對整個資料夾進行跨檔全文搜尋（`Cmd+Shift+F` / `Ctrl+Shift+F`）。
 - **原生選單列與偏好設定**：macOS 與 Windows 皆提供原生系統選單列，並可按 `Cmd+,` / `Ctrl+,` 開啟偏好設定視窗調整一般、編輯器、外觀與圖片設定。
 - **介面語言**：初次啟動或尚未指定語言時預設跟隨系統語言（系統語言為 `zh` 開頭時使用繁體中文，其餘使用英文）。可隨時在 **偏好設定 → 一般 → 介面語言**（**Preferences → General → Interface language**）切換繁體中文或英文；選擇 **立即重啟** 即可讓 App 介面與原生選單套用所選語言，或選擇 **稍後** 於下次開啟 Kalamos 時套用。
@@ -128,6 +128,7 @@
 | --- | --- | --- | --- |
 | **檔案與分頁** | 新增文件 | `Cmd+N` | `Ctrl+N` |
 | | 新增分頁 | `Cmd+T` | `Ctrl+T` |
+| | 重新開啟關閉的分頁 | `Cmd+Shift+T` | `Ctrl+Shift+T` |
 | | 開啟檔案 | `Cmd+O` | `Ctrl+O` |
 | | 快速開檔（模糊搜尋與最近開啟） | `Cmd+P` | `Ctrl+P` |
 | | 開啟資料夾至側欄 | `Cmd+Shift+O` | `Ctrl+Shift+O` |
@@ -142,7 +143,7 @@
 | **檢視與模式** | 切換原始碼模式 | `Cmd+/` | `Ctrl+/` |
 | | 顯示 / 隱藏側欄 | `Cmd+Shift+L` | `Ctrl+Shift+L` |
 | | 顯示 / 隱藏大綱 | `Cmd+Shift+1` | `Ctrl+Shift+1` |
-| | 循環切換主題 | `Cmd+Shift+T` | `Ctrl+Shift+T` |
+| | 循環切換主題 | `Ctrl+Cmd+T` | `Ctrl+Alt+Shift+T` |
 | | Ataraxia 專注模式 | `F8` | `F8` |
 | | Stichos 打字機模式 | `F9` | `F9` |
 | | 放大 / 縮小 / 實際大小 | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |

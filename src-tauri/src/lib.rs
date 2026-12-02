@@ -68,6 +68,7 @@ pub fn run() {
             files::open_file,
             files::open_file_snapshot,
             files::stat_file_snapshot,
+            files::check_files_readable,
             files::save_file,
             files::save_file_checked,
             tree::read_tree,

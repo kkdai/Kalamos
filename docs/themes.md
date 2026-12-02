@@ -19,7 +19,7 @@ Kalamos 內建三套主題：**Papyros（莎草紙，淺色）**、**Melan（墨
    - 檔名（不含 `.css` 副檔名）即為選單顯示的主題名稱（內部 ID 為 `custom:<檔名>`）。
    - 例如：`~/Library/Application Support/io.kalamos.app/themes/night.css` 會在右上角主題選單中顯示為 **`night`**。
    - 隱藏檔（以 `.` 開頭，如 `.DS_Store`）或非 `.css` 檔案會自動略過。
-   - 放入新 CSS 檔案後，重啟應用程式或開啟右上角主題選單即可選取套用；也可以使用快捷鍵 **`Cmd+Shift+T`** 循環切換主題。
+   - 放入新 CSS 檔案後，重啟應用程式或開啟右上角主題選單即可選取套用；也可以使用快捷鍵 **`Ctrl+Cmd+T`**（Windows 為 **`Ctrl+Alt+Shift+T`**）循環切換主題。
 
 2. **必須使用 `:root[data-custom-theme]` 選擇器**：
    - 內建主題色票定義在 `:root[data-theme="papyros"]`、`:root[data-theme="melan"]` 與 `:root[data-theme="nyx"]`（CSS 選擇器權重為 `0,2,0`）。

@@ -61,7 +61,7 @@ test("#89 Windows shortcut labels use Ctrl/Alt/Shift everywhere with no macOS sy
     // Theme button tooltip.
     await expect(page.getByTestId("theme-menu-button")).toHaveAttribute(
       "title",
-      "切換主題 (Ctrl+Shift+T)",
+      "切換主題 (Ctrl+Alt+Shift+T)",
     );
 
     // Tab bar tooltips (visible with 2+ tabs).
@@ -127,7 +127,7 @@ test("#89 Windows shortcut labels use Ctrl/Alt/Shift everywhere with no macOS sy
     await expect(prefs).toContainText("Ctrl+Alt+L");
     await expect(prefs).toContainText("Ctrl+Alt+N");
     await page.getByTestId("pref-tab-appearance").click();
-    await expect(prefs).toContainText("Ctrl+Shift+T");
+    await expect(prefs).toContainText("Ctrl+Alt+Shift+T");
     await page.getByTestId("pref-tab-images").click();
     await expect(prefs).toContainText("Ctrl+Alt+R");
     await page.keyboard.press("Escape");

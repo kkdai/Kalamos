@@ -174,18 +174,19 @@ describe("Theme Menu & Custom CSS (TH-01)", () => {
     extraStyle.remove();
   });
 
-  it("cycles through themes via Cmd+Shift+T shortcut and persists choice", async () => {
+  it("cycles through themes via Ctrl+Cmd+T shortcut and persists choice", async () => {
     app = createKalamosApp(document);
     await app.init();
 
     expect(app.themeMenu.getCurrentTheme()).toBe("system");
 
-    // 1st Cmd+Shift+T: system -> papyros
+    // 1st Ctrl+Cmd+T: system -> papyros
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
-        key: "T",
+        key: "t",
+        code: "KeyT",
+        ctrlKey: true,
         metaKey: true,
-        shiftKey: true,
         bubbles: true,
       }),
     );
@@ -194,12 +195,13 @@ describe("Theme Menu & Custom CSS (TH-01)", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("papyros");
     expect((await getSettings()).theme).toBe("papyros");
 
-    // 2nd Cmd+Shift+T: papyros -> melan
+    // 2nd Ctrl+Cmd+T: papyros -> melan
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
-        key: "T",
+        key: "t",
+        code: "KeyT",
+        ctrlKey: true,
         metaKey: true,
-        shiftKey: true,
         bubbles: true,
       }),
     );
@@ -208,12 +210,13 @@ describe("Theme Menu & Custom CSS (TH-01)", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("melan");
     expect((await getSettings()).theme).toBe("melan");
 
-    // 3rd Cmd+Shift+T: melan -> nyx
+    // 3rd Ctrl+Cmd+T: melan -> nyx
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
-        key: "T",
+        key: "t",
+        code: "KeyT",
+        ctrlKey: true,
         metaKey: true,
-        shiftKey: true,
         bubbles: true,
       }),
     );
@@ -222,12 +225,13 @@ describe("Theme Menu & Custom CSS (TH-01)", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("nyx");
     expect((await getSettings()).theme).toBe("nyx");
 
-    // 4th Cmd+Shift+T: nyx -> custom:night
+    // 4th Ctrl+Cmd+T: nyx -> custom:night
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
-        key: "T",
+        key: "t",
+        code: "KeyT",
+        ctrlKey: true,
         metaKey: true,
-        shiftKey: true,
         bubbles: true,
       }),
     );

@@ -568,7 +568,7 @@ function field(testid: string, placeholder: string): HTMLInputElement {
 function isDocumentEditingShortcut(e: KeyboardEvent): boolean {
   if (!(e.metaKey || e.ctrlKey)) return false;
   if (e.altKey) {
-    return ["KeyT", "KeyC", "KeyB", "KeyQ"].includes(e.code);
+    return !e.shiftKey && ["KeyT", "KeyC", "KeyB", "KeyQ"].includes(e.code);
   }
   if (!e.shiftKey) {
     return (

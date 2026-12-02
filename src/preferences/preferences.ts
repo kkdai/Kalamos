@@ -9,6 +9,7 @@ import {
   type UiLocale,
 } from "../i18n";
 import type { HistoryStats, StartupBehavior, SystemDarkTheme } from "../ipc";
+import { actionShortcut } from "../menu/menu-dispatch";
 import { IS_WINDOWS, shortcutLabel, toNativePath } from "../platform";
 
 /**
@@ -648,7 +649,11 @@ export function createPreferences(
       void host.openThemesDir();
     });
     panel.append(
-      row(t("prefs.theme"), select, shortcutLabel(t("prefs.themeHint"))),
+      row(
+        t("prefs.theme"),
+        select,
+        t("prefs.themeHint", { shortcut: actionShortcut("view.cycleTheme") }),
+      ),
       row(
         t("prefs.systemDarkTheme"),
         darkSelect,

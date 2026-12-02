@@ -79,7 +79,7 @@
 
 ### テーマシステム
 - **内蔵テーマ**（`TH-01`）：**Papyros**（温かみのある紙色ライト）、**Melan**（温かみのある墨色ダーク）、**Nyx**（黒に近いダーク）、およびシステム連動（`prefers-color-scheme`、環境設定の「外観」でダーク時のテーマに Melan / Nyx を選択可能）を用意。オープンソース書体（`Source Serif 4`、`Noto Serif TC`、`Inter`、`Noto Sans TC`、`JetBrains Mono`）を同梱しています。
-- **カスタム CSS テーマ**：`~/Library/Application Support/io.kalamos.app/themes/`（macOS）または `%APPDATA%\io.kalamos.app\themes\`（Windows）に `.css` ファイルを配置することで、`--k-*` 変数、文字サイズ、両端揃え、見出しの自動連番まで自由にカスタマイズ可能です。テーマメニューまたは `Cmd+Shift+T` で切り替えられます。詳細は [docs/themes.md](docs/themes.md) を参照してください。
+- **カスタム CSS テーマ**：`~/Library/Application Support/io.kalamos.app/themes/`（macOS）または `%APPDATA%\io.kalamos.app\themes\`（Windows）に `.css` ファイルを配置することで、`--k-*` 変数、文字サイズ、両端揃え、見出しの自動連番まで自由にカスタマイズ可能です。テーマメニューまたは `Ctrl+Cmd+T`（Windows は `Ctrl+Alt+Shift+T`）で切り替えられます。詳細は [docs/themes.md](docs/themes.md) を参照してください。
 
 <p align="center">
   <img src="site/assets/screenshots/dark-theme-melan.png" alt="Kalamos Melan ダークテーマ" width="760" />
@@ -99,7 +99,7 @@
 
 ### クイックオープン・タブ・検索・ファイル管理
 - **クイックオープンと最近使ったファイル**（`Cmd+P` / `Ctrl+P`）：開いているフォルダ内の Markdown ファイルをあいまい検索し、一致文字をハイライト表示します（ファイル名・先頭・連続一致を優先）。入力欄が空のときはフォルダを問わず最近開いた最大 20 件を表示し、`Enter` でタブ規則に従って開くほか、`Cmd+Enter` / `Ctrl+Enter` で常に新しいタブで開けます。macOS・Windows のネイティブメニューにも「**ファイル > 最近使った項目を開く**」（履歴クリア付き）を備えています。
-- **複数ドキュメントのタブ管理**：1 つのウィンドウで複数ファイルを同時に編集可能（`Cmd+T` / `Ctrl+T` 新規タブ、`Cmd+W` / `Ctrl+W` タブを閉じる、`Ctrl+Tab` / `Ctrl+Shift+Tab` タブ切り替え、ドラッグで並び替え）。各タブが Undo 履歴・カーソル・スクロール位置を個別に保持し、ウィンドウ終了前に未保存の変更をまとめて確認します。
+- **複数ドキュメントのタブ管理**：1 つのウィンドウで複数ファイルを同時に編集可能（`Cmd+T` / `Ctrl+T` 新規タブ、`Cmd+Shift+T` / `Ctrl+Shift+T` 閉じたタブを開き直す、`Cmd+W` / `Ctrl+W` タブを閉じる、`Ctrl+Tab` / `Ctrl+Shift+Tab` タブ切り替え、ドラッグで並び替え）。各タブが Undo 履歴・カーソル・スクロール位置を個別に保持し、起動時に前回開いていたタブを自動復元でき（**環境設定 → 一般** で変更可能）、ウィンドウ終了前に未保存の変更をまとめて確認します。
 - **検索・置換とフォルダ内検索**：現在の文書内での検索（`Cmd+F` / `Ctrl+F`）・検索と置換（`Cmd+Opt+F` / `Ctrl+Alt+F`）に加え、サイドバーからフォルダ内の全 Markdown ファイルを横断検索できます（`Cmd+Shift+F` / `Ctrl+Shift+F`）。
 - **ネイティブメニューバーと環境設定**：macOS・Windows 双方でネイティブメニューバーを提供。`Cmd+,` / `Ctrl+,` で環境設定ウィンドウを開き、一般・エディタ・外観・画像の設定を変更できます。
 - **インターフェースの言語**：初回起動時や未設定時はシステム言語に従います（OS 言語が `zh` で始まる場合は繁体字中国語、それ以外は英語）。いつでも **Preferences → General → Interface language**（**偏好設定 → 一般 → 介面語言**）で繁体字中国語と英語を切り替えられます。**Restart Now** を選ぶと再起動後にアプリとネイティブメニューに反映され、**Later** を選ぶと次回の起動時に反映されます。
@@ -128,6 +128,7 @@
 | --- | --- | --- | --- |
 | **ファイル・タブ** | 新規ドキュメント | `Cmd+N` | `Ctrl+N` |
 | | 新規タブ | `Cmd+T` | `Ctrl+T` |
+| | 閉じたタブを開き直す | `Cmd+Shift+T` | `Ctrl+Shift+T` |
 | | ファイルを開く | `Cmd+O` | `Ctrl+O` |
 | | クイックオープン（あいまい検索・最近使った項目） | `Cmd+P` | `Ctrl+P` |
 | | フォルダを開く | `Cmd+Shift+O` | `Ctrl+Shift+O` |
@@ -142,7 +143,7 @@
 | **表示・モード** | ソースモード切り替え | `Cmd+/` | `Ctrl+/` |
 | | サイドバー切り替え | `Cmd+Shift+L` | `Ctrl+Shift+L` |
 | | アウトライン切り替え | `Cmd+Shift+1` | `Ctrl+Shift+1` |
-| | テーマを順番に切り替え | `Cmd+Shift+T` | `Ctrl+Shift+T` |
+| | テーマを順番に切り替え | `Ctrl+Cmd+T` | `Ctrl+Alt+Shift+T` |
 | | Ataraxia フォーカスモード | `F8` | `F8` |
 | | Stichos タイプライターモード | `F9` | `F9` |
 | | 拡大 / 縮小 / 実際のサイズ | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |

@@ -169,6 +169,13 @@ export type SidebarTab = "tree" | "list" | "outline" | "search";
 /** #137: built-in dark theme used when theme === "system" and OS is dark. */
 export type SystemDarkTheme = "melan" | "nyx";
 
+/** #169: one named tab remembered across launches. */
+export interface SavedTab {
+  path: string;
+  cursor: number;
+  scrollTop: number;
+}
+
 export interface Settings {
   uiLocale?: UiLocale;
   theme: string;
@@ -216,6 +223,10 @@ export interface Settings {
   historyMaxTotalMb?: number;
   /** #147: whether the first-launch welcome document has already been shown. */
   welcomeShown?: boolean;
+  /** #169: named tabs to restore on startup (order, cursor offset, scrollTop). */
+  openTabs?: SavedTab[];
+  /** #169: path of the active named tab in the previous session. */
+  activeTab?: string | null;
 }
 
 export type StartupBehavior = "restoreFolder" | "blank";
@@ -247,6 +258,8 @@ export const DEFAULT_SETTINGS: Settings = {
   historyMaxVersions: 50,
   historyMaxTotalMb: 200,
   welcomeShown: true,
+  openTabs: [],
+  activeTab: null,
 };
 
 export const MAX_EXCERPT_CHARS = 120;
@@ -257,10 +270,15 @@ interface MockFileRecord {
 }
 
 const mockFiles = new Map<string, MockFileRecord>();
+const mockUnreadableFiles = new Set<string>();
 const mockDirs = new Set<string>();
 const mockRecovery = new Map<string, RecoveryEntry>();
 const mockCustomThemes = new Map<string, string>();
-let mockSettings: Settings = { ...DEFAULT_SETTINGS, recentFiles: [] };
+let mockSettings: Settings = {
+  ...DEFAULT_SETTINGS,
+  recentFiles: [],
+  openTabs: [],
+};
 let mockActiveUiLocale: UiLocale | undefined;
 let mockSystemLocale: string | null = "zh-TW";
 let mockSettingsWriteError: Error | null = null;
@@ -459,10 +477,11 @@ function seedDefaultCustomThemes(): void {
 
 export function resetMockState(): void {
   mockFiles.clear();
+  mockUnreadableFiles.clear();
   mockDirs.clear();
   mockRecovery.clear();
   mockCustomThemes.clear();
-  mockSettings = { ...DEFAULT_SETTINGS, recentFiles: [] };
+  mockSettings = { ...DEFAULT_SETTINGS, recentFiles: [], openTabs: [] };
   mockActiveUiLocale = undefined;
   mockSystemLocale = "zh-TW";
   mockSettingsWriteError = null;
@@ -573,7 +592,17 @@ export function readMockFile(path: string): string | undefined {
 }
 
 export function deleteMockFile(path: string): boolean {
-  return mockFiles.delete(normalizePath(path));
+  const norm = normalizePath(path);
+  mockUnreadableFiles.delete(norm);
+  return mockFiles.delete(norm);
+}
+
+/** Test hook (#169): simulate permission-denied / unreadable file on disk. */
+export function setMockFileUnreadable(path: string, unreadable = true): void {
+  const norm = normalizePath(path);
+  if (!norm) return;
+  if (unreadable) mockUnreadableFiles.add(norm);
+  else mockUnreadableFiles.delete(norm);
 }
 
 export function getMockWatchedFolder(): string | null {
@@ -618,6 +647,9 @@ export async function openFileSnapshot(path: string): Promise<FileSnapshot> {
     throw createAppError("InvalidPath", "Path must not be empty");
   }
   const norm = normalizePath(path);
+  if (mockUnreadableFiles.has(norm)) {
+    throw createAppError("PermissionDenied", `Permission denied: ${path}`);
+  }
   const entry = mockFiles.get(norm);
   if (!entry) {
     throw createAppError("NotFound", `File not found: ${path}`);
@@ -630,6 +662,21 @@ export async function openFileSnapshot(path: string): Promise<FileSnapshot> {
     size,
     hash: sha256Hex(entry.content),
   };
+}
+
+/** #169: lightweight batch readability check for lazy startup tab restoration. */
+export async function checkFilesReadable(paths: string[]): Promise<boolean[]> {
+  if (paths.length === 0) return [];
+  if (isTauri()) {
+    return invoke<boolean[]>("check_files_readable", {
+      paths: paths.map((p) => toNativePath(p)),
+    });
+  }
+  return paths.map((path) => {
+    if (!path || !path.trim()) return false;
+    const norm = normalizePath(path);
+    return mockFiles.has(norm) && !mockUnreadableFiles.has(norm);
+  });
 }
 
 export async function statFileSnapshot(path: string): Promise<FileDiskState> {
@@ -1400,6 +1447,12 @@ export async function getSettings(): Promise<Settings> {
       lastFolder: toSlashPath(s.lastFolder),
       imageRootDir: toSlashPath(s.imageRootDir),
       recentFiles: (s.recentFiles ?? []).map((p) => toSlashPath(p)),
+      openTabs: (s.openTabs ?? []).map((tab) => ({
+        path: toSlashPath(tab.path),
+        cursor: tab.cursor ?? 0,
+        scrollTop: tab.scrollTop ?? 0,
+      })),
+      activeTab: toSlashPath(s.activeTab ?? null),
     };
   }
   const uiLocale = parseUiLocale(mockSettings.uiLocale);
@@ -1408,6 +1461,12 @@ export async function getSettings(): Promise<Settings> {
     systemDarkTheme: mockSettings.systemDarkTheme === "nyx" ? "nyx" : "melan",
     recentFiles: [...(mockSettings.recentFiles ?? [])],
     welcomeShown: mockSettings.welcomeShown ?? true,
+    openTabs: (mockSettings.openTabs ?? []).map((tab) => ({
+      path: tab.path,
+      cursor: tab.cursor ?? 0,
+      scrollTop: tab.scrollTop ?? 0,
+    })),
+    activeTab: mockSettings.activeTab ?? null,
   };
   if (uiLocale) out.uiLocale = uiLocale;
   else delete out.uiLocale;
@@ -1469,6 +1528,20 @@ export async function setSettings(settings: Settings): Promise<null> {
       settings.welcomeShown ??
       mockSettings.welcomeShown ??
       DEFAULT_SETTINGS.welcomeShown,
+    openTabs: (
+      settings.openTabs ??
+      mockSettings.openTabs ??
+      DEFAULT_SETTINGS.openTabs ??
+      []
+    ).map((tab) => ({
+      path: tab.path,
+      cursor: Math.max(0, Math.floor(tab.cursor ?? 0)),
+      scrollTop: Math.max(0, Math.round(tab.scrollTop ?? 0)),
+    })),
+    activeTab:
+      settings.activeTab !== undefined
+        ? settings.activeTab
+        : (mockSettings.activeTab ?? DEFAULT_SETTINGS.activeTab ?? null),
   };
   return null;
 }
@@ -1483,6 +1556,8 @@ export function seedMockFirstLaunch(): void {
   mockSettings = {
     ...DEFAULT_SETTINGS,
     recentFiles: [],
+    openTabs: [],
+    activeTab: null,
     lastFolder: null,
     welcomeShown: false,
   };
@@ -2521,6 +2596,7 @@ export interface RecentMenuEntry {
 
 export interface MenuSyncState {
   checks: Record<string, boolean>;
+  enabled?: Record<string, boolean>;
   theme: string;
   themes: Array<{ id: string; label: string }>;
   recentFiles?: RecentMenuEntry[];

@@ -78,6 +78,7 @@ import { DEFAULT_UI_LOCALE, getUiLocale, initUiLocale, t } from "./i18n";
 import {
   allowAssetDir,
   askSaveChanges,
+  checkFilesReadable,
   checkForUpdate,
   clearAllHistory,
   clearRecovery,
@@ -118,6 +119,7 @@ import {
   readHistoryVersion,
   restartApp,
   revealExportedFile,
+  type SavedTab,
   type Settings,
   saveChangesLabels,
   saveFileChecked,
@@ -138,7 +140,7 @@ import {
   type MenuCommand,
   type MenuDispatcher,
 } from "./menu/menu-dispatch";
-import { IS_WINDOWS, shortcutLabel, toNativePath } from "./platform";
+import { IS_WINDOWS, shortcutLabel, toNativePath, USES_CTRL } from "./platform";
 import {
   clampContentWidth,
   clampFontSize,
@@ -168,12 +170,18 @@ import { createTabBar, type TabBar } from "./tabs/tab-bar";
 import {
   activeIndexAfterClose,
   baseNameOf,
+  type ClosedTabEntry,
   cycleIndex,
   isMarkdownPath,
   moveItem,
   nextUntitledNumber,
   type OpenMode,
+  pushClosedTab,
+  removeClosedTab,
+  renameClosedTabs,
   resolveOpenTarget,
+  resolveRestoredActiveIndex,
+  sanitizeSavedTabs,
   tabLabels,
   unsavedChangesMessage,
 } from "./tabs/tab-model";
@@ -278,8 +286,12 @@ export interface DocumentTab {
   customLabel?: string;
   /** #147: true while this tab holds the untitled welcome document. */
   isWelcome?: boolean;
-  /** EditorState + saved content + dirty flag. */
-  doc: DocSession;
+  /** EditorState + saved content + dirty flag, or null while deferred (#169). */
+  doc: DocSession | null;
+  /** #169: cursor & scrollTop to apply once a deferred tab is hydrated. */
+  pendingRestore: { cursor: number; scrollTop: number } | null;
+  /** #169: in-flight hydration promise for a deferred tab. */
+  loadingPromise: Promise<boolean> | null;
   scrollTop: number;
   scrollSnapshot: StateEffect<unknown> | null;
   autosaveTimer: ReturnType<typeof setTimeout> | null;
@@ -299,6 +311,8 @@ export interface TabInfo {
   dirty: boolean;
   active: boolean;
   externalStatus: ExternalChangeStatus;
+  /** #169: false while an inactive restored tab is still deferred (lazy). */
+  loaded: boolean;
 }
 
 export interface KalamosApp {
@@ -311,6 +325,10 @@ export interface KalamosApp {
   newTab: () => boolean;
   /** #81: Cmd+W — false when cancelled at the unsaved prompt. */
   closeTab: (id?: string) => Promise<boolean>;
+  /** #170: Cmd+Shift+T / Ctrl+Shift+T — reopens the most recently closed named tab. */
+  reopenClosedTab: () => Promise<boolean>;
+  /** #170: closed named tabs currently in the in-memory reopen stack (oldest first). */
+  getClosedTabs: () => ClosedTabEntry[];
   activateTab: (id: string) => boolean;
   /** #81: Ctrl+Tab / Ctrl+Shift+Tab. */
   cycleTab: (delta: 1 | -1) => boolean;
@@ -457,8 +475,18 @@ export function createKalamosApp(
   let statusClearDeferred = false;
   const statusActionClearMs =
     options?.statusActionClearMs ?? STATUS_ACTION_CLEAR_MS;
-  let currentSettings: Settings = { ...DEFAULT_SETTINGS, recentFiles: [] };
+  let currentSettings: Settings = {
+    ...DEFAULT_SETTINGS,
+    recentFiles: [],
+    openTabs: [],
+    activeTab: null,
+  };
   let recentFiles: string[] = [];
+  let closedTabs: ClosedTabEntry[] = [];
+  let sessionRestoreComplete = false;
+  let openTabsWriteChain: Promise<unknown> = Promise.resolve();
+  let lastPersistedTabsJson = "";
+  let pendingActiveTabId: string | null = null;
   let cachedFolderRoot: string | null = null;
   let cachedFolderPaths: string[] = [];
   let cachedFolderTruncated = false;
@@ -642,7 +670,9 @@ export function createKalamosApp(
         tab.customLabel = undefined;
         tab.isWelcome = false;
         tab.external = outcome.nextState;
-        editor.markSessionClean(tab.doc, contentToSave);
+        if (tab.doc !== null) {
+          editor.markSessionClean(tab.doc, contentToSave);
+        }
         if (tab === active) {
           syncDocumentPath();
           renderExternalBanner();
@@ -652,6 +682,7 @@ export function createKalamosApp(
         await clearRecovery(tab.docId).catch(() => null);
         if (
           tabs.includes(tab) &&
+          tab.doc !== null &&
           editor.isSessionDirty(tab.doc) &&
           tab.path !== null &&
           canAutosave(tab.external)
@@ -661,6 +692,7 @@ export function createKalamosApp(
       }
       if (previousPath !== targetPath) {
         recordRecentFile(targetPath);
+        void persistOpenTabs();
         if (
           cachedFolderRoot &&
           targetPath.startsWith(
@@ -674,14 +706,15 @@ export function createKalamosApp(
       return true;
     } catch (err) {
       const open = tabs.includes(tab);
-      if (open) {
+      if (open && tab.doc !== null) {
         editor.markSessionDirty(tab.doc);
         renderTabs();
       }
       setStatus(formatErrorMessage(t("app.saveFailed"), err), true);
-      const latestContent = open
-        ? editor.getSessionContent(tab.doc)
-        : contentToSave;
+      const latestContent =
+        open && tab.doc !== null
+          ? editor.getSessionContent(tab.doc)
+          : contentToSave;
       await writeRecovery(tab.docId, latestContent, targetPath).catch(
         () => null,
       );
@@ -700,7 +733,7 @@ export function createKalamosApp(
   /** #81: every tab keeps its own autosave timer, so a tab switched away from still saves. */
   function scheduleNamedAutosave(tab: DocumentTab = active): void {
     clearAutosaveTimer(tab);
-    if (tab.path === null) return;
+    if (tab.path === null || tab.doc === null) return;
     // #145: pause autosave while a tab has an unresolved external conflict or missing file.
     if (!canAutosave(tab.external)) return;
     // #74 preference: autosave off = only explicit saves (and switching / closing) write the file.
@@ -711,6 +744,7 @@ export function createKalamosApp(
       if (
         tabs.includes(tab) &&
         tab.path === targetPath &&
+        tab.doc !== null &&
         canAutosave(tab.external) &&
         editor.isSessionDirty(tab.doc)
       ) {
@@ -897,6 +931,8 @@ export function createKalamosApp(
       untitledNumber:
         path === null ? nextUntitledNumber(untitledNumbersInUse()) : 0,
       doc,
+      pendingRestore: null,
+      loadingPromise: null,
       scrollTop: 0,
       scrollSnapshot: null,
       autosaveTimer: null,
@@ -906,6 +942,128 @@ export function createKalamosApp(
       checkingDisk: false,
       recheckPending: false,
     };
+  }
+
+  /** #169: lightweight placeholder tab whose file content & EditorState load on first activation. */
+  function makeDeferredTab(entry: SavedTab): DocumentTab {
+    return {
+      id: `tab-${++tabSeq}`,
+      docId: generateDocId(),
+      path: entry.path,
+      untitledNumber: 0,
+      doc: null,
+      pendingRestore: {
+        cursor: entry.cursor,
+        scrollTop: entry.scrollTop,
+      },
+      loadingPromise: null,
+      scrollTop: entry.scrollTop,
+      scrollSnapshot: null,
+      autosaveTimer: null,
+      external: createExternalChangeState(null),
+      saving: false,
+      recheckAfterSave: false,
+      checkingDisk: false,
+      recheckPending: false,
+    };
+  }
+
+  function isTabDirty(tab: DocumentTab): boolean {
+    return tab.doc !== null && editor.isSessionDirty(tab.doc);
+  }
+
+  function tabCursorOffset(tab: DocumentTab): number {
+    if (tab.doc === null) return tab.pendingRestore?.cursor ?? 0;
+    return editor.getSessionState(tab.doc).selection.main.head;
+  }
+
+  function tabScrollTop(tab: DocumentTab): number {
+    if (tab.doc === null) return tab.pendingRestore?.scrollTop ?? tab.scrollTop;
+    if (tab === active)
+      return Math.max(0, Math.round(editor.view.scrollDOM.scrollTop));
+    return Math.max(0, Math.round(tab.scrollTop));
+  }
+
+  function applySessionCursor(doc: DocSession, cursor: number): void {
+    const clamped = Math.max(
+      0,
+      Math.min(Math.floor(cursor), doc.state.doc.length),
+    );
+    if (clamped > 0) {
+      doc.state = doc.state.update({
+        selection: { anchor: clamped, head: clamped },
+      }).state;
+    }
+  }
+
+  function applyRestoredScroll(target: DocumentTab, scrollTop: number): void {
+    const top = Math.max(0, Math.round(scrollTop));
+    target.scrollTop = top;
+    editor.view.scrollDOM.scrollTop = top;
+    if (top <= 0) return;
+    const apply = () => {
+      if (!destroyed && active === target && target.scrollTop === top) {
+        editor.view.scrollDOM.scrollTop = top;
+      }
+    };
+    editor.view.requestMeasure({ read() {}, write: apply });
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        apply();
+        requestAnimationFrame(apply);
+      });
+    }
+  }
+
+  function buildOpenTabsSnapshot(): {
+    openTabs: SavedTab[];
+    activeTab: string | null;
+  } {
+    const openTabs: SavedTab[] = [];
+    const seen = new Set<string>();
+    for (const tab of tabs) {
+      if (tab.path === null || seen.has(tab.path)) continue;
+      seen.add(tab.path);
+      openTabs.push({
+        path: tab.path,
+        cursor: Math.max(0, Math.floor(tabCursorOffset(tab))),
+        scrollTop: Math.max(0, Math.round(tabScrollTop(tab))),
+      });
+    }
+    const effectiveActive =
+      (pendingActiveTabId ? findTab(pendingActiveTabId) : null) ?? active;
+    const activeTab =
+      effectiveActive.path !== null && seen.has(effectiveActive.path)
+        ? effectiveActive.path
+        : null;
+    return { openTabs, activeTab };
+  }
+
+  function persistOpenTabs(force = false): Promise<void> {
+    if (destroyed || !sessionRestoreComplete) return Promise.resolve();
+    const snapshot = buildOpenTabsSnapshot();
+    const json = JSON.stringify(snapshot);
+    if (!force && json === lastPersistedTabsJson) {
+      return openTabsWriteChain.then(() => undefined);
+    }
+    lastPersistedTabsJson = json;
+    currentSettings = {
+      ...currentSettings,
+      openTabs: snapshot.openTabs,
+      activeTab: snapshot.activeTab,
+    };
+    const write = async () => {
+      if (destroyed) return;
+      const existing = await getSettings().catch(() => null);
+      await setSettings({
+        ...(existing ?? currentSettings),
+        openTabs: snapshot.openTabs,
+        activeTab: snapshot.activeTab,
+      }).catch(() => null);
+    };
+    const next = openTabsWriteChain.then(write, write);
+    openTabsWriteChain = next;
+    return next;
   }
 
   const tabs: DocumentTab[] = [];
@@ -942,7 +1100,12 @@ export function createKalamosApp(
     before: editorContainer.parentElement ? editorContainer : null,
     onKeepMine: async () => {
       const tab = active;
-      if (tab.path === null || tab.external.status !== "conflict") return;
+      if (
+        tab.path === null ||
+        tab.doc === null ||
+        tab.external.status !== "conflict"
+      )
+        return;
       const saved = await persistFileToPath(
         tab.path,
         tab,
@@ -984,7 +1147,12 @@ export function createKalamosApp(
     },
     onRecreate: async () => {
       const tab = active;
-      if (tab.path === null || tab.external.status !== "missing") return;
+      if (
+        tab.path === null ||
+        tab.doc === null ||
+        tab.external.status !== "missing"
+      )
+        return;
       const saved = await persistFileToPath(
         tab.path,
         tab,
@@ -1026,6 +1194,7 @@ export function createKalamosApp(
     snap: FileSnapshot,
     notifyStatus: boolean,
   ): Promise<void> {
+    if (tab.doc === null) return;
     clearAutosaveTimer(tab);
     tab.external = createExternalChangeState({
       hash: snap.hash,
@@ -1049,7 +1218,14 @@ export function createKalamosApp(
   }
 
   async function checkTabExternalChange(tab: DocumentTab): Promise<void> {
-    if (destroyed || !tabs.includes(tab) || tab.path === null) return;
+    // Deferred tabs load fresh from disk on first activation.
+    if (
+      destroyed ||
+      !tabs.includes(tab) ||
+      tab.path === null ||
+      tab.doc === null
+    )
+      return;
     if (tab.saving) {
       tab.recheckAfterSave = true;
       return;
@@ -1067,6 +1243,7 @@ export function createKalamosApp(
         destroyed ||
         !tabs.includes(tab) ||
         tab.path !== targetPath ||
+        tab.doc === null ||
         tab.saving
       ) {
         return;
@@ -1197,6 +1374,7 @@ export function createKalamosApp(
 
   function renderTabs(): void {
     const labels = currentLabels();
+    const highlightedId = pendingActiveTabId ?? active.id;
     tabBar.render(
       tabs.map((tab) => {
         const baseTitle = tab.path
@@ -1212,13 +1390,13 @@ export function createKalamosApp(
           id: tab.id,
           label: labels.get(tab.id) ?? "",
           title,
-          dirty: editor.isSessionDirty(tab.doc),
-          active: tab === active,
+          dirty: isTabDirty(tab),
+          active: tab.id === highlightedId,
           externalStatus: tab.external.status,
         };
       }),
     );
-    const title = labels.get(active.id) ?? "Kalamos";
+    const title = labels.get(highlightedId) ?? "Kalamos";
     if (title !== lastWindowTitle) {
       lastWindowTitle = title;
       void setWindowTitle(title).catch(() => null);
@@ -1229,8 +1407,88 @@ export function createKalamosApp(
     return id === undefined ? active : tabs.find((t) => t.id === id);
   }
 
+  /** #169: loads a deferred tab's file content and creates its EditorState on first activation. */
+  async function hydrateTab(tab: DocumentTab): Promise<boolean> {
+    if (tab.doc !== null) return true;
+    if (tab.loadingPromise) return tab.loadingPromise;
+    const targetPath = tab.path;
+    if (targetPath === null) return false;
+    const promise = (async (): Promise<boolean> => {
+      try {
+        const snapshot = await openFileSnapshot(targetPath);
+        if (destroyed || !tabs.includes(tab) || tab.path !== targetPath) {
+          return false;
+        }
+        const doc = editor.createSession(snapshot.content);
+        if (tab.pendingRestore) {
+          applySessionCursor(doc, tab.pendingRestore.cursor);
+          tab.scrollTop = tab.pendingRestore.scrollTop;
+        }
+        tab.doc = doc;
+        tab.pendingRestore = null;
+        tab.external = createExternalChangeState({
+          hash: snapshot.hash,
+          mtimeMs: snapshot.mtimeMs,
+          size: snapshot.size,
+        });
+        return true;
+      } catch (err) {
+        if (!destroyed && tabs.includes(tab) && tab.path === targetPath) {
+          const idx = tabs.indexOf(tab);
+          if (pendingActiveTabId === tab.id) pendingActiveTabId = null;
+          if (idx >= 0) {
+            if (tabs.length === 1) {
+              tabs.splice(0, 1);
+              const blank = makeTab(editor.createSession(""), null);
+              tabs.push(blank);
+              showTab(blank);
+            } else {
+              tabs.splice(idx, 1);
+              renderTabs();
+            }
+            syncWatchedOpenFiles();
+            void persistOpenTabs();
+          }
+          setStatus(formatErrorMessage(t("app.openFailed"), err), true);
+        }
+        return false;
+      } finally {
+        tab.loadingPromise = null;
+      }
+    })();
+    tab.loadingPromise = promise;
+    return promise;
+  }
+
+  async function activateTabAndLoad(tab: DocumentTab): Promise<boolean> {
+    if (tab.doc !== null) {
+      if (tab !== active || pendingActiveTabId !== null) showTab(tab);
+      return true;
+    }
+    pendingActiveTabId = tab.id;
+    renderTabs();
+    const ok = await hydrateTab(tab);
+    if (!ok || destroyed || !tabs.includes(tab)) {
+      if (pendingActiveTabId === tab.id) {
+        pendingActiveTabId = null;
+        renderTabs();
+      }
+      return false;
+    }
+    if (pendingActiveTabId === tab.id) {
+      pendingActiveTabId = null;
+      showTab(tab);
+    }
+    return true;
+  }
+
   /** Shows `target` in the editor; everything that follows the current document updates with it. */
   function showTab(target: DocumentTab): void {
+    if (target.doc === null) {
+      void activateTabAndLoad(target);
+      return;
+    }
+    pendingActiveTabId = null;
     const { view } = editor;
     if (target !== active && tabs.includes(active)) {
       active.scrollTop = view.scrollDOM.scrollTop;
@@ -1239,29 +1497,44 @@ export function createKalamosApp(
     editor.switchSession(target.doc);
     active = target;
     syncDocumentPath();
-    view.scrollDOM.scrollTop = target.scrollTop;
-    if (target.scrollSnapshot)
+    if (target.scrollSnapshot) {
+      view.scrollDOM.scrollTop = target.scrollTop;
       view.dispatch({ effects: target.scrollSnapshot });
+    } else if (target.scrollTop > 0) {
+      applyRestoredScroll(target, target.scrollTop);
+    } else {
+      view.scrollDOM.scrollTop = 0;
+    }
     sidebar.setActiveFile(target.path);
     sidebar.outline.refreshNow();
     wordCounter.flush();
     renderTabs();
     renderExternalBanner();
     scheduleMenuSync();
+    void persistOpenTabs();
     if (
       !preferences.isOpen() &&
       !quickOpen.isOpen() &&
       !updater.isOpen() &&
       !historyModal.isOpen() &&
       !shortcuts.isOpen()
-    )
-      view.focus();
+    ) {
+      if (target.scrollTop > 0 && !target.scrollSnapshot) {
+        view.contentDOM.focus({ preventScroll: true });
+      } else {
+        view.focus();
+      }
+    }
   }
 
   function activateTab(id: string): boolean {
     const tab = findTab(id);
     if (!tab) return false;
-    if (tab !== active) showTab(tab);
+    if (tab.doc === null) {
+      void activateTabAndLoad(tab);
+      return true;
+    }
+    if (tab !== active || pendingActiveTabId !== null) showTab(tab);
     return true;
   }
 
@@ -1303,6 +1576,7 @@ export function createKalamosApp(
   function isPristine(tab: DocumentTab): boolean {
     return (
       tab.path === null &&
+      tab.doc !== null &&
       !editor.isSessionDirty(tab.doc) &&
       editor.getSessionContent(tab.doc).length === 0
     );
@@ -1310,7 +1584,11 @@ export function createKalamosApp(
 
   function cycleTab(delta: 1 | -1): boolean {
     if (tabs.length < 2) return false;
-    showTab(tabs[cycleIndex(tabs.indexOf(active), tabs.length, delta)]);
+    const currentId = pendingActiveTabId ?? active.id;
+    const currentIdx = tabs.findIndex((t) => t.id === currentId);
+    const nextTab =
+      tabs[cycleIndex(currentIdx < 0 ? 0 : currentIdx, tabs.length, delta)];
+    activateTab(nextTab.id);
     return true;
   }
 
@@ -1320,11 +1598,13 @@ export function createKalamosApp(
     const reordered = moveItem(tabs, from, toIndex);
     tabs.splice(0, tabs.length, ...reordered);
     renderTabs();
+    void persistOpenTabs();
     return true;
   }
 
   /** Unsaved changes in a tab about to close: true = go ahead and close it. */
   async function settleBeforeClose(tab: DocumentTab): Promise<boolean> {
+    if (tab.doc === null) return true;
     const localDirty = editor.isSessionDirty(tab.doc);
     if (!needsAttentionBeforeClose(tab.external, localDirty)) return true;
     // Autosave is on: a synced named file is simply written, as when switching documents.
@@ -1375,6 +1655,15 @@ export function createKalamosApp(
       const index = tabs.indexOf(tab);
       if (index < 0) return true;
       clearAutosaveTimer(tab);
+      if (tab.path !== null) {
+        closedTabs = pushClosedTab(closedTabs, {
+          path: tab.path,
+          index,
+          cursor: tabCursorOffset(tab),
+          scrollTop: tabScrollTop(tab),
+        });
+      }
+      if (pendingActiveTabId === tab.id) pendingActiveTabId = null;
       if (tabs.length === 1) {
         // The last tab: the window stays, with a blank untitled tab.
         tabs.splice(0, 1);
@@ -1386,9 +1675,16 @@ export function createKalamosApp(
         const count = tabs.length;
         tabs.splice(index, 1);
         if (tab === active) {
-          showTab(tabs[activeIndexAfterClose(index, activeIndex, count)]);
+          const next = tabs[activeIndexAfterClose(index, activeIndex, count)];
+          if (next.doc === null) {
+            void activateTabAndLoad(next);
+          } else {
+            showTab(next);
+          }
         } else {
           renderTabs();
+          scheduleMenuSync();
+          void persistOpenTabs();
         }
       }
       setStatus("", false);
@@ -1399,10 +1695,89 @@ export function createKalamosApp(
     }
   }
 
+  // #170: Reopen Closed Tab (⇧⌘T / Ctrl+Shift+T), serialized so rapid presses stay in order.
+  let reopenChain: Promise<boolean> = Promise.resolve(false);
+  function reopenClosedTab(): Promise<boolean> {
+    if (closedTabs.length === 0) return Promise.resolve(false);
+    const run = async (): Promise<boolean> => {
+      let missingNotice: string | null = null;
+      while (closedTabs.length > 0) {
+        const entry = closedTabs[closedTabs.length - 1];
+        closedTabs = closedTabs.slice(0, -1);
+        scheduleMenuSync();
+
+        const existing = tabs.find((t) => t.path === entry.path);
+        if (existing) {
+          const ok = await activateTabAndLoad(existing);
+          if (ok) {
+            if (missingNotice) setStatus(missingNotice, true);
+            else setStatus("", false);
+            return true;
+          }
+          missingNotice = t("app.reopenTabMissing", {
+            path: toNativePath(entry.path),
+          });
+          continue;
+        }
+
+        let snapshot: FileSnapshot;
+        try {
+          snapshot = await openFileSnapshot(entry.path);
+        } catch {
+          missingNotice = t("app.reopenTabMissing", {
+            path: toNativePath(entry.path),
+          });
+          continue;
+        }
+        if (destroyed) return false;
+
+        const raceExisting = tabs.find((t) => t.path === entry.path);
+        if (raceExisting) {
+          const ok = await activateTabAndLoad(raceExisting);
+          if (ok) {
+            if (missingNotice) setStatus(missingNotice, true);
+            else setStatus("", false);
+            return true;
+          }
+          continue;
+        }
+
+        const doc = editor.createSession(snapshot.content);
+        applySessionCursor(doc, entry.cursor);
+        const tab = makeTab(doc, entry.path, undefined, {
+          hash: snapshot.hash,
+          mtimeMs: snapshot.mtimeMs,
+          size: snapshot.size,
+        });
+        tab.scrollTop = entry.scrollTop;
+
+        if (tabs.length === 1 && isPristine(tabs[0])) {
+          replaceActiveTab(tab);
+        } else {
+          const insertAt = Math.max(0, Math.min(entry.index, tabs.length));
+          tabs.splice(insertAt, 0, tab);
+          showTab(tab);
+          syncWatchedOpenFiles();
+        }
+        recordRecentFile(entry.path);
+        if (missingNotice) setStatus(missingNotice, true);
+        else setStatus("", false);
+        return true;
+      }
+
+      if (missingNotice) {
+        setStatus(missingNotice, true);
+      }
+      scheduleMenuSync();
+      return false;
+    };
+    const next = reopenChain.then(run, run);
+    reopenChain = next;
+    return next;
+  }
+
   function openWelcomeDocument(): boolean {
-    const existing = tabs.find(
-      (tab) => tab.isWelcome && !editor.isSessionDirty(tab.doc),
-    );
+    const existing = tabs.find((tab) => tab.isWelcome && !isTabDirty(tab));
     if (existing) {
       activateTab(existing.id);
       return true;
@@ -1419,7 +1794,7 @@ export function createKalamosApp(
     return true;
   }
 
-  // Cmd+T new tab, Cmd+W close tab, Ctrl+Tab / Ctrl+Shift+Tab next / previous tab.
+  // Cmd+T new tab, Cmd+Shift+T reopen closed tab, Cmd+W close tab, Ctrl+Tab / Ctrl+Shift+Tab cycle tabs.
   const onTabKeydown = (event: KeyboardEvent) => {
     if (
       event.defaultPrevented ||
@@ -1440,9 +1815,15 @@ export function createKalamosApp(
       cycleTab(event.shiftKey ? -1 : 1);
       return;
     }
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey)
-      return;
+    if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
     if (event.metaKey && event.ctrlKey) return;
+    if (event.shiftKey) {
+      if (event.code === "KeyT" || event.key.toLowerCase() === "t") {
+        event.preventDefault();
+        void reopenClosedTab();
+      }
+      return;
+    }
     if (event.code === "KeyT" || event.key.toLowerCase() === "t") {
       event.preventDefault();
       newTab();
@@ -1553,10 +1934,11 @@ export function createKalamosApp(
           syncDocumentPath();
           sidebar.setActiveFile(tab.path);
         }
-        if (editor.isSessionDirty(tab.doc)) {
+        if (isTabDirty(tab)) {
           scheduleNamedAutosave(tab);
         }
       }
+      closedTabs = renameClosedTabs(closedTabs, from, to);
       const renamedRecent = renameRecentFiles(recentFiles, from, to);
       if (
         renamedRecent.length !== recentFiles.length ||
@@ -1566,13 +1948,19 @@ export function createKalamosApp(
       }
       renderTabs();
       syncWatchedOpenFiles();
+      void persistOpenTabs();
     },
     onPathTrashed: (trashedPath) => {
-      for (const tab of tabs) {
+      for (const tab of [...tabs]) {
         if (tab.path === null) continue;
         if (tab.path !== trashedPath && !tab.path.startsWith(`${trashedPath}/`))
           continue;
         clearAutosaveTimer(tab);
+        if (tab.doc === null) {
+          const idx = tabs.indexOf(tab);
+          if (idx >= 0) tabs.splice(idx, 1);
+          continue;
+        }
         tab.path = null;
         tab.external = createExternalChangeState(null);
         tab.untitledNumber = nextUntitledNumber(untitledNumbersInUse());
@@ -1587,12 +1975,18 @@ export function createKalamosApp(
           );
         }
       }
+      const nextClosed = removeClosedTab(closedTabs, trashedPath);
+      if (nextClosed.length !== closedTabs.length) {
+        closedTabs = nextClosed;
+        scheduleMenuSync();
+      }
       const prunedRecent = removeRecentFile(recentFiles, trashedPath);
       if (prunedRecent.length !== recentFiles.length) {
         void applyRecentFiles(prunedRecent, true);
       }
       renderTabs();
       syncWatchedOpenFiles();
+      void persistOpenTabs();
     },
     onError: (prefix, err) => {
       setStatus(formatErrorMessage(prefix, err), true);
@@ -1781,6 +2175,7 @@ export function createKalamosApp(
     prepareForRestart: async () => {
       if (!(await requestCloseWindow())) return false;
       for (const tab of tabs) clearAutosaveTimer(tab);
+      await persistOpenTabs(true);
       return true;
     },
     restartApp,
@@ -1829,7 +2224,7 @@ export function createKalamosApp(
       if (plain.fontSize !== undefined || plain.contentWidth !== undefined)
         applyLayoutSettings();
       for (const tab of tabs) {
-        if (plain.autoSave === true && editor.isSessionDirty(tab.doc))
+        if (plain.autoSave === true && isTabDirty(tab))
           scheduleNamedAutosave(tab);
         if (plain.autoSave === false) clearAutosaveTimer(tab);
       }
@@ -1848,6 +2243,9 @@ export function createKalamosApp(
         "view.typewriterMode": editor.isTypewriterMode(),
         "view.codeLineNumbers": editor.isCodeLineNumbers(),
         "view.mathAutoNumber": editor.isMathAutoNumber(),
+      },
+      enabled: {
+        "file.reopenClosedTab": closedTabs.length > 0,
       },
       theme: themeMenu.getCurrentTheme(),
       themes: themeMenu
@@ -1908,6 +2306,7 @@ export function createKalamosApp(
     },
     "file.new": () => newDocument(),
     "file.newTab": () => newTab(),
+    "file.reopenClosedTab": () => reopenClosedTab(),
     "file.closeTab": () => closeTab(),
     "window.nextTab": () => cycleTab(1),
     "window.previousTab": () => cycleTab(-1),
@@ -2159,6 +2558,18 @@ export function createKalamosApp(
 
   const onSidebarKeydown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
+    // #170: Switch to Next Theme — Ctrl+Cmd+T on macOS, Ctrl+Alt+Shift+T on Windows/Linux.
+    const isThemeCycleShortcut = USES_CTRL
+      ? event.ctrlKey && !event.metaKey && event.altKey && event.shiftKey
+      : event.ctrlKey && event.metaKey && !event.altKey && !event.shiftKey;
+    if (
+      isThemeCycleShortcut &&
+      (event.code === "KeyT" || event.key.toLowerCase() === "t")
+    ) {
+      event.preventDefault();
+      void themeMenu.cycleTheme();
+      return;
+    }
     if (
       !(event.metaKey || event.ctrlKey) ||
       (event.metaKey && event.ctrlKey) ||
@@ -2174,9 +2585,6 @@ export function createKalamosApp(
     } else if (key === "o") {
       event.preventDefault();
       void sidebar.openFolder();
-    } else if (key === "t") {
-      event.preventDefault();
-      void themeMenu.cycleTheme();
     } else if (key === "e" || event.code === "KeyE") {
       event.preventDefault();
       void exportDocumentPdf();
@@ -2379,7 +2787,12 @@ export function createKalamosApp(
   // #81: every untitled tab with changes has its own recovery file (its docId), not just the active one.
   const recoveryInterval = setInterval(() => {
     for (const tab of tabs) {
-      if (tab.path !== null || !editor.isSessionDirty(tab.doc)) continue;
+      if (
+        tab.path !== null ||
+        tab.doc === null ||
+        !editor.isSessionDirty(tab.doc)
+      )
+        continue;
       const content = editor.getSessionContent(tab.doc);
       if (content.length > 0) {
         void writeRecovery(tab.docId, content, null).catch((err) => {
@@ -2542,7 +2955,7 @@ export function createKalamosApp(
     return tabs.map((t) => ({
       id: t.id,
       path: t.path,
-      dirty: editor.isSessionDirty(t.doc),
+      dirty: isTabDirty(t),
       pristine: isPristine(t),
     }));
   }
@@ -2555,7 +2968,11 @@ export function createKalamosApp(
   async function openPath(path: string, mode: OpenMode): Promise<boolean> {
     const already = resolveOpenTarget(openTabStates(), active.id, path, mode);
     if (already.kind === "existing") {
-      activateTab(already.id);
+      const existing = findTab(already.id);
+      if (existing) {
+        const ok = await activateTabAndLoad(existing);
+        if (!ok) return false;
+      }
       recordRecentFile(path);
       setStatus("", false);
       return true;
@@ -2592,7 +3009,11 @@ export function createKalamosApp(
     // The tabs may have changed while the file was read.
     const target = resolveOpenTarget(openTabStates(), active.id, path, mode);
     if (target.kind === "existing") {
-      activateTab(target.id);
+      const existing = findTab(target.id);
+      if (existing) {
+        const ok = await activateTabAndLoad(existing);
+        if (!ok) return false;
+      }
     } else {
       const tab = makeTab(
         editor.createSession(snapshot.content),
@@ -2654,6 +3075,7 @@ export function createKalamosApp(
 
   async function saveDocument(): Promise<boolean> {
     const tab = active;
+    if (tab.doc === null) return false;
     clearAutosaveTimer(tab);
     if (tab.path === null || tab.external.status === "missing") {
       return saveDocumentAs();
@@ -2663,6 +3085,7 @@ export function createKalamosApp(
 
   async function saveDocumentAs(explicitPath?: string): Promise<boolean> {
     const tab = active;
+    if (tab.doc === null) return false;
     clearAutosaveTimer(tab);
     let selectedPath: string | null = null;
     try {
@@ -2804,7 +3227,7 @@ export function createKalamosApp(
   async function flushBeforeClose(): Promise<void> {
     for (const tab of [...tabs]) {
       clearAutosaveTimer(tab);
-      if (!editor.isSessionDirty(tab.doc)) continue;
+      if (tab.doc === null || !editor.isSessionDirty(tab.doc)) continue;
       const content = editor.getSessionContent(tab.doc);
       if (tab.path !== null && canAutosave(tab.external)) {
         await persistFileToPath(tab.path, tab, content);
@@ -2812,6 +3235,7 @@ export function createKalamosApp(
         await writeRecovery(tab.docId, content, tab.path).catch(() => null);
       }
     }
+    await persistOpenTabs(true);
   }
 
   /**
@@ -2829,6 +3253,7 @@ export function createKalamosApp(
         for (const tab of [...tabs]) {
           if (
             tab.path === null ||
+            tab.doc === null ||
             !editor.isSessionDirty(tab.doc) ||
             !canAutosave(tab.external)
           ) {
@@ -2843,7 +3268,7 @@ export function createKalamosApp(
         }
       }
       const unsaved = tabs.filter((tab) =>
-        needsAttentionBeforeClose(tab.external, editor.isSessionDirty(tab.doc)),
+        needsAttentionBeforeClose(tab.external, isTabDirty(tab)),
       );
       if (unsaved.length === 0) return true;
       const labels = currentLabels();
@@ -2862,10 +3287,8 @@ export function createKalamosApp(
       for (const tab of unsaved) {
         if (
           !tabs.includes(tab) ||
-          !needsAttentionBeforeClose(
-            tab.external,
-            editor.isSessionDirty(tab.doc),
-          )
+          tab.doc === null ||
+          !needsAttentionBeforeClose(tab.external, isTabDirty(tab))
         ) {
           continue;
         }
@@ -2896,6 +3319,7 @@ export function createKalamosApp(
   async function quit(): Promise<boolean> {
     if (!(await requestCloseWindow())) return false;
     for (const tab of tabs) clearAutosaveTimer(tab);
+    await persistOpenTabs(true);
     await quitApp().catch(() => null);
     return true;
   }
@@ -2904,7 +3328,7 @@ export function createKalamosApp(
     // Restart/install failed while the app is still running: restore recovery copies
     // for any still-dirty tabs whose recovery files were cleared on "Don't Save".
     for (const tab of tabs) {
-      if (!editor.isSessionDirty(tab.doc)) continue;
+      if (tab.doc === null || !editor.isSessionDirty(tab.doc)) continue;
       const content = editor.getSessionContent(tab.doc);
       if (tab.path !== null || content.length > 0) {
         await writeRecovery(tab.docId, content, tab.path).catch(() => null);
@@ -2915,6 +3339,7 @@ export function createKalamosApp(
   async function restartAfterLanguageChange(): Promise<void> {
     if (!(await requestCloseWindow())) return;
     for (const tab of tabs) clearAutosaveTimer(tab);
+    await persistOpenTabs(true);
     try {
       await restartApp();
     } catch (err) {
@@ -2933,10 +3358,110 @@ export function createKalamosApp(
   restoreBtn?.addEventListener("click", onRestoreClick);
   discardBtn?.addEventListener("click", onDiscardClick);
 
+  /**
+   * #169: restores named tabs from the previous session in their saved order.
+   * Only the active tab is loaded into a full CodeMirror EditorState during
+   * startup; inactive tabs stay deferred until activated.
+   */
+  async function restoreSavedTabsOnStartup(
+    savedSettings: Settings | null,
+  ): Promise<void> {
+    const shouldRestore = savedSettings?.startupBehavior !== "blank";
+    const candidates = shouldRestore
+      ? sanitizeSavedTabs(savedSettings?.openTabs)
+      : [];
+    if (candidates.length === 0) {
+      sessionRestoreComplete = true;
+      lastPersistedTabsJson = JSON.stringify(buildOpenTabsSnapshot());
+      return;
+    }
+
+    const readability = await checkFilesReadable(
+      candidates.map((entry) => entry.path),
+    ).catch(() => candidates.map(() => false));
+    if (destroyed) return;
+
+    const readable: SavedTab[] = [];
+    let failedCount = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      if (readability[i]) readable.push(candidates[i]);
+      else failedCount++;
+    }
+
+    let activeIdx = resolveRestoredActiveIndex(
+      readable,
+      savedSettings?.activeTab,
+    );
+    let activeSnapshot: FileSnapshot | null = null;
+    while (readable.length > 0 && activeIdx >= 0) {
+      try {
+        activeSnapshot = await openFileSnapshot(readable[activeIdx].path);
+        break;
+      } catch {
+        failedCount++;
+        readable.splice(activeIdx, 1);
+        if (readable.length === 0) {
+          activeIdx = -1;
+          break;
+        }
+        activeIdx = Math.min(activeIdx, readable.length - 1);
+      }
+    }
+    if (destroyed) return;
+
+    if (readable.length > 0 && activeSnapshot !== null && activeIdx >= 0) {
+      const restoredTabs: DocumentTab[] = readable.map((entry, idx) => {
+        if (idx === activeIdx) {
+          const doc = editor.createSession(activeSnapshot!.content);
+          applySessionCursor(doc, entry.cursor);
+          const tab = makeTab(doc, entry.path, undefined, {
+            hash: activeSnapshot!.hash,
+            mtimeMs: activeSnapshot!.mtimeMs,
+            size: activeSnapshot!.size,
+          });
+          tab.scrollTop = entry.scrollTop;
+          return tab;
+        }
+        return makeDeferredTab(entry);
+      });
+      for (const existing of tabs) clearAutosaveTimer(existing);
+      tabs.splice(0, tabs.length, ...restoredTabs);
+      showTab(restoredTabs[activeIdx]);
+      syncWatchedOpenFiles();
+    }
+
+    sessionRestoreComplete = true;
+    const restoredSnapshot = buildOpenTabsSnapshot();
+    const savedSnapshot = {
+      openTabs: candidates,
+      activeTab: savedSettings?.activeTab ?? null,
+    };
+    if (JSON.stringify(restoredSnapshot) !== JSON.stringify(savedSnapshot)) {
+      await persistOpenTabs(true);
+    } else {
+      lastPersistedTabsJson = JSON.stringify(restoredSnapshot);
+    }
+
+    if (failedCount > 0) {
+      setStatus(
+        t(
+          failedCount === 1
+            ? "app.restoreTabsFailedOne"
+            : "app.restoreTabsFailed",
+          { count: failedCount },
+        ),
+        true,
+      );
+    }
+  }
+
   async function init(): Promise<void> {
     unlistenClose = await onWindowCloseRequested(async () => {
       const close = await requestCloseWindow();
-      if (close) for (const tab of tabs) clearAutosaveTimer(tab);
+      if (close) {
+        for (const tab of tabs) clearAutosaveTimer(tab);
+        await persistOpenTabs(true);
+      }
       return close;
     });
     const unlistenDrop = await onFileDrop(async ({ paths, position }) => {
@@ -3010,6 +3535,9 @@ export function createKalamosApp(
     await sidebar.init({
       restoreFolder: settings?.startupBehavior !== "blank",
     });
+    if (destroyed) return;
+    await restoreSavedTabsOnStartup(settings);
+    if (destroyed) return;
     const unlistenMenuAction = await onMenuAction(({ action, arg }) => {
       menu.dispatch(action, arg ?? null);
     }).catch(() => null);
@@ -3128,19 +3656,23 @@ export function createKalamosApp(
     tabBar,
     getTabs: () => {
       const labels = currentLabels();
+      const highlightedId = pendingActiveTabId ?? active.id;
       return tabs.map((tab) => ({
         id: tab.id,
         label: labels.get(tab.id) ?? "",
         path: tab.path,
         docId: tab.docId,
-        dirty: editor.isSessionDirty(tab.doc),
-        active: tab === active,
+        dirty: isTabDirty(tab),
+        active: tab.id === highlightedId,
         externalStatus: tab.external.status,
+        loaded: tab.doc !== null,
       }));
     },
-    getActiveTabId: () => active.id,
+    getActiveTabId: () => pendingActiveTabId ?? active.id,
     newTab,
     closeTab,
+    reopenClosedTab,
+    getClosedTabs: () => closedTabs.map((entry) => ({ ...entry })),
     activateTab,
     cycleTab,
     moveTab,

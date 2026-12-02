@@ -64,6 +64,7 @@ export function shouldShowWelcomeOnStartup({
   if (!settings) return false;
   if (settings.welcomeShown !== false) return false;
   if ((settings.recentFiles ?? []).length > 0) return false;
+  if ((settings.openTabs ?? []).length > 0) return false;
   if (settings.lastFolder) return false;
   if (hasRecoveryEntries || openedFilesFromOs) return false;
   return true;

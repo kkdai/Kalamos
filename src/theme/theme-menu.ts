@@ -8,7 +8,7 @@ import {
   setSettings,
   type ThemeInfo,
 } from "../ipc";
-import { shortcutLabel } from "../platform";
+import { actionShortcut } from "../menu/menu-dispatch";
 
 export const CUSTOM_THEME_STYLE_ID = "k-custom-theme";
 
@@ -198,7 +198,7 @@ export function createThemeMenu(
   btnEl.id = "theme-menu-btn";
   btnEl.dataset.testid = "theme-menu-button";
   btnEl.title = t("theme.menu.tooltip", {
-    shortcut: shortcutLabel("Cmd+Shift+T"),
+    shortcut: actionShortcut("view.cycleTheme"),
   });
   btnEl.setAttribute("aria-label", t("theme.menu.label"));
   btnEl.setAttribute("aria-haspopup", "menu");

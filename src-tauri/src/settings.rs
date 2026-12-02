@@ -120,6 +120,48 @@ fn default_welcome_shown_on_disk() -> bool {
     true
 }
 
+/// #169: one named tab remembered across launches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedTab {
+    pub path: String,
+    #[serde(default)]
+    pub cursor: usize,
+    #[serde(default)]
+    pub scroll_top: u32,
+}
+
+fn deserialize_open_tabs<'de, D>(deserializer: D) -> Result<Vec<SavedTab>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // A malformed openTabs entry must not reset unrelated settings.
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    let Some(items) = raw.as_array() else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for item in items {
+        if let Ok(tab) = serde_json::from_value::<SavedTab>(item.clone()) {
+            if !tab.path.trim().is_empty() {
+                out.push(tab);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn deserialize_optional_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .map(ToOwned::to_owned))
+}
+
 pub const DEFAULT_FONT_SIZE: u32 = 17;
 pub const DEFAULT_CONTENT_WIDTH: u32 = 720;
 pub const DEFAULT_HISTORY_MAX_VERSIONS: u32 = 50;
@@ -183,6 +225,12 @@ pub struct Settings {
     /// existing users are unaffected; `Settings::default()` (no file yet) is `false`.
     #[serde(default = "default_welcome_shown_on_disk")]
     pub welcome_shown: bool,
+    /// #169: named tabs open in the previous session (order, cursor, scrollTop).
+    #[serde(default, deserialize_with = "deserialize_open_tabs")]
+    pub open_tabs: Vec<SavedTab>,
+    /// #169: path of the active named tab in the previous session.
+    #[serde(default, deserialize_with = "deserialize_optional_string")]
+    pub active_tab: Option<String>,
 }
 
 impl Default for Settings {
@@ -215,6 +263,8 @@ impl Default for Settings {
             history_max_versions: DEFAULT_HISTORY_MAX_VERSIONS,
             history_max_total_mb: DEFAULT_HISTORY_MAX_TOTAL_MB,
             welcome_shown: false,
+            open_tabs: Vec::new(),
+            active_tab: None,
         }
     }
 }
@@ -393,6 +443,8 @@ mod tests {
         assert_eq!(v["historyMaxVersions"], 50);
         assert_eq!(v["historyMaxTotalMb"], 200);
         assert_eq!(v["welcomeShown"], false);
+        assert_eq!(v["openTabs"], serde_json::json!([]));
+        assert!(v["activeTab"].is_null());
     }
 
     #[test]
@@ -430,6 +482,19 @@ mod tests {
             history_max_versions: 25,
             history_max_total_mb: 100,
             welcome_shown: true,
+            open_tabs: vec![
+                SavedTab {
+                    path: "/tmp/kalamos-test/Notes/a.md".to_string(),
+                    cursor: 12,
+                    scroll_top: 240,
+                },
+                SavedTab {
+                    path: "/tmp/kalamos-test/Notes/b.md".to_string(),
+                    cursor: 0,
+                    scroll_top: 0,
+                },
+            ],
+            active_tab: Some("/tmp/kalamos-test/Notes/a.md".to_string()),
         };
         set_settings_in(dir.path(), &updated).expect("set_settings");
         let loaded = get_settings_in(dir.path()).expect("get_settings");
@@ -662,6 +727,8 @@ mod tests {
         assert!(!loaded.upload_on_insert);
         // Existing settings.json without welcomeShown must not trigger first-launch welcome.
         assert!(loaded.welcome_shown);
+        assert!(loaded.open_tabs.is_empty());
+        assert_eq!(loaded.active_tab, None);
     }
 
     #[test]
@@ -946,5 +1013,63 @@ mod tests {
         assert_eq!(raw["historyMaxVersions"], 30);
         assert_eq!(raw["historyMaxTotalMb"], 512);
         assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
+    }
+
+    #[test]
+    fn reads_settings_without_open_tabs_and_handles_legacy_or_malformed_values() {
+        let dir = tempdir().expect("tempdir");
+        let settings_path = dir.path().join("settings.json");
+        // Legacy settings file written before #169 has no openTabs / activeTab keys.
+        fs::write(&settings_path, r#"{ "theme": "melan", "fontSize": 18 }"#)
+            .expect("write legacy settings without openTabs");
+
+        let mut loaded = get_settings_in(dir.path()).expect("load legacy settings");
+        assert!(loaded.open_tabs.is_empty());
+        assert_eq!(loaded.active_tab, None);
+        assert_eq!(loaded.theme, "melan");
+        assert_eq!(loaded.font_size, 18);
+
+        // Partial tab entries without cursor / scrollTop default to 0.
+        fs::write(
+            &settings_path,
+            r#"{
+                "theme": "papyros",
+                "openTabs": [
+                    { "path": "/tmp/kalamos-test/a.md" },
+                    { "path": "/tmp/kalamos-test/b.md", "cursor": 42, "scrollTop": 180 }
+                ],
+                "activeTab": "/tmp/kalamos-test/b.md"
+            }"#,
+        )
+        .unwrap();
+        loaded = get_settings_in(dir.path()).expect("load partial openTabs");
+        assert_eq!(
+            loaded.open_tabs,
+            vec![
+                SavedTab { path: "/tmp/kalamos-test/a.md".into(), cursor: 0, scroll_top: 0 },
+                SavedTab { path: "/tmp/kalamos-test/b.md".into(), cursor: 42, scroll_top: 180 },
+            ]
+        );
+        assert_eq!(loaded.active_tab.as_deref(), Some("/tmp/kalamos-test/b.md"));
+
+        set_settings_in(dir.path(), &loaded).expect("save settings");
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(raw["openTabs"][1]["cursor"], 42);
+        assert_eq!(raw["openTabs"][1]["scrollTop"], 180);
+        assert_eq!(raw["activeTab"], "/tmp/kalamos-test/b.md");
+        assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
+
+        // Malformed openTabs / activeTab values must not reset unrelated settings.
+        fs::write(
+            &settings_path,
+            r#"{ "theme": "nyx", "fontSize": 21, "openTabs": "bad", "activeTab": 123 }"#,
+        )
+        .unwrap();
+        let recovered = get_settings_in(dir.path()).expect("load with malformed openTabs");
+        assert_eq!(recovered.theme, "nyx");
+        assert_eq!(recovered.font_size, 21);
+        assert!(recovered.open_tabs.is_empty());
+        assert_eq!(recovered.active_tab, None);
     }
 }

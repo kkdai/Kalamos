@@ -357,9 +357,31 @@ pub fn open_file_snapshot(app: tauri::AppHandle, path: String) -> Result<FileSna
     Ok(snapshot)
 }
 
+/// #169: lightweight batch readability check for lazy tab restoration.
+/// Opens each path for reading (no content read or hashing) and ensures it is a regular file.
+pub fn check_files_readable_impl(paths: &[String]) -> Vec<bool> {
+    paths
+        .iter()
+        .map(|raw| {
+            if raw.trim().is_empty() {
+                return false;
+            }
+            match fs::File::open(raw) {
+                Ok(file) => file.metadata().map(|m| m.is_file()).unwrap_or(false),
+                Err(_) => false,
+            }
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn stat_file_snapshot(path: String) -> Result<FileDiskState, AppError> {
     stat_file_snapshot_impl(&path)
+}
+
+#[tauri::command]
+pub fn check_files_readable(paths: Vec<String>) -> Vec<bool> {
+    check_files_readable_impl(&paths)
 }
 
 #[tauri::command]
@@ -689,6 +711,27 @@ mod tests {
             list_history_in(app_data.path(), path_str).unwrap().len(),
             2,
             "Missing must not create a history snapshot"
+        );
+    }
+
+    #[test]
+    fn check_files_readable_distinguishes_files_missing_and_directories() {
+        let dir = tempdir().expect("tempdir");
+        let existing = dir.path().join("ok.md");
+        fs::write(&existing, "# OK\n").expect("write ok.md");
+        let missing = dir.path().join("missing.md");
+        let subdir = dir.path().join("sub");
+        fs::create_dir(&subdir).expect("mkdir sub");
+
+        let paths = vec![
+            existing.to_str().unwrap().to_string(),
+            missing.to_str().unwrap().to_string(),
+            subdir.to_str().unwrap().to_string(),
+            String::new(),
+        ];
+        assert_eq!(
+            check_files_readable_impl(&paths),
+            vec![true, false, false, false]
         );
     }
 }

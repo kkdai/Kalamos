@@ -93,6 +93,10 @@ pub enum SubmenuRole {
     Help,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum MenuNode {
@@ -125,6 +129,8 @@ pub enum MenuNode {
         accel: Option<String>,
         #[serde(default)]
         check: bool,
+        #[serde(default = "default_true")]
+        enabled: bool,
         #[serde(default)]
         platforms: Option<Vec<MenuPlatform>>,
     },
@@ -293,12 +299,14 @@ pub struct RecentFileEntry {
     pub label: String,
 }
 
-/// Sent by the frontend whenever a checkable state changes.
+/// Sent by the frontend whenever a checkable or enabled state changes.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MenuSyncState {
     #[serde(default)]
     pub checks: HashMap<String, bool>,
+    #[serde(default)]
+    pub enabled: HashMap<String, bool>,
     #[serde(default)]
     pub theme: String,
     #[serde(default)]
@@ -310,6 +318,7 @@ pub struct MenuSyncState {
 /// Handles to the items whose state follows the app.
 pub struct MenuHandles<R: Runtime> {
     checks: HashMap<String, CheckMenuItem<R>>,
+    items: HashMap<String, MenuItem<R>>,
     theme_submenu: Option<Submenu<R>>,
     theme_items: Vec<(String, CheckMenuItem<R>)>,
     theme_list: Vec<ThemeEntry>,
@@ -425,21 +434,22 @@ fn build_items<R: Runtime>(
                 handles.recent_items.push(empty_item);
                 out.push(MenuItemKind::Submenu(submenu));
             }
-            MenuNode::Action { id, label_key, accel, check, .. } => {
+            MenuNode::Action { id, label_key, accel, check, enabled, .. } => {
                 let label = labels.get(label_key);
                 if *check {
                     let item = CheckMenuItem::with_id(
                         app,
                         id.as_str(),
                         label,
-                        true,
+                        *enabled,
                         false,
                         accel.as_deref(),
                     )?;
                     handles.checks.insert(id.clone(), item.clone());
                     out.push(MenuItemKind::Check(item));
                 } else {
-                    let item = MenuItem::with_id(app, id.as_str(), label, true, accel.as_deref())?;
+                    let item = MenuItem::with_id(app, id.as_str(), label, *enabled, accel.as_deref())?;
+                    handles.items.insert(id.clone(), item.clone());
                     out.push(MenuItemKind::MenuItem(item));
                 }
             }
@@ -463,6 +473,7 @@ pub fn build_app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> 
     let labels = MenuLabels::for_locale(active_ui_locale(app));
     let mut handles = MenuHandles {
         checks: HashMap::new(),
+        items: HashMap::new(),
         theme_submenu: None,
         theme_items: Vec::new(),
         theme_list: Vec::new(),
@@ -509,6 +520,14 @@ fn apply_sync_state<R: Runtime>(
     for (id, checked) in &state.checks {
         if let Some(item) = handles.checks.get(id) {
             item.set_checked(*checked)?;
+        }
+    }
+    for (id, enabled) in &state.enabled {
+        if let Some(item) = handles.items.get(id) {
+            item.set_enabled(*enabled)?;
+        }
+        if let Some(item) = handles.checks.get(id) {
+            item.set_enabled(*enabled)?;
         }
     }
     if let Some(submenu) = handles.theme_submenu.clone() {
@@ -811,8 +830,9 @@ mod tests {
         )));
         assert!(help_items.iter().any(|n| matches!(n, MenuNode::Predefined { item, .. } if item == "about")));
 
-        // macOS and Windows expose the exact same set of custom action ids and accelerators.
-        let action_pairs = |platform: MenuPlatform| -> HashSet<(String, Option<String>)> {
+        // macOS and Windows expose the exact same set of custom action ids,
+        // and the same accelerators except for view.cycleTheme (#170).
+        let action_map = |platform: MenuPlatform| -> HashMap<String, Option<String>> {
             all_nodes(&menu_spec_for(platform))
                 .into_iter()
                 .filter_map(|n| match n {
@@ -821,7 +841,38 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(action_pairs(MenuPlatform::Macos), action_pairs(MenuPlatform::Windows));
+        let mac_actions = action_map(MenuPlatform::Macos);
+        let win_actions = action_map(MenuPlatform::Windows);
+        let mac_ids: HashSet<&String> = mac_actions.keys().collect();
+        let win_ids: HashSet<&String> = win_actions.keys().collect();
+        assert_eq!(mac_ids, win_ids);
+        assert_eq!(
+            mac_actions.get("file.reopenClosedTab").and_then(|a| a.as_deref()),
+            Some("CmdOrCtrl+Shift+T")
+        );
+        assert_eq!(
+            win_actions.get("file.reopenClosedTab").and_then(|a| a.as_deref()),
+            Some("CmdOrCtrl+Shift+T")
+        );
+        assert_eq!(
+            mac_actions.get("view.cycleTheme").and_then(|a| a.as_deref()),
+            Some("Ctrl+Cmd+T")
+        );
+        assert_eq!(
+            win_actions.get("view.cycleTheme").and_then(|a| a.as_deref()),
+            Some("Ctrl+Alt+Shift+T")
+        );
+        for (id, accel) in &mac_actions {
+            if id == "view.cycleTheme" {
+                continue;
+            }
+            assert_eq!(win_actions.get(id), Some(accel), "accelerator mismatch for {id}");
+        }
+        // #170: Reopen Closed Tab starts disabled until a named tab is closed.
+        assert!(all_nodes(&win).iter().any(|n| matches!(
+            n,
+            MenuNode::Action { id, enabled: false, .. } if id == "file.reopenClosedTab"
+        )));
     }
 
     #[test]
@@ -886,16 +937,24 @@ mod tests {
     #[test]
     fn sync_state_deserializes_camel_case_with_defaults() {
         let s: MenuSyncState = serde_json::from_str(
-            r#"{ "checks": { "view.focusMode": true }, "theme": "melan",
+            r#"{ "checks": { "view.focusMode": true },
+                 "enabled": { "file.reopenClosedTab": true },
+                 "theme": "melan",
                  "themes": [{ "id": "melan", "label": "Melan" }],
                  "recentFiles": [{ "path": "/tmp/kalamos-test/a.md", "label": "a.md" }] }"#,
         )
         .unwrap();
         assert_eq!(s.checks.get("view.focusMode"), Some(&true));
+        assert_eq!(s.enabled.get("file.reopenClosedTab"), Some(&true));
         assert_eq!(s.themes[0].label, "Melan");
         assert_eq!(s.recent_files.len(), 1);
         assert_eq!(s.recent_files[0].path, "/tmp/kalamos-test/a.md");
         let empty: MenuSyncState = serde_json::from_str("{}").unwrap();
-        assert!(empty.checks.is_empty() && empty.themes.is_empty() && empty.recent_files.is_empty());
+        assert!(
+            empty.checks.is_empty()
+                && empty.enabled.is_empty()
+                && empty.themes.is_empty()
+                && empty.recent_files.is_empty()
+        );
     }
 }

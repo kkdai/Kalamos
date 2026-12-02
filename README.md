@@ -79,7 +79,7 @@
 
 ### Themes
 - **Built-in Themes** (`TH-01`): **Papyros** (warm papyrus light), **Melan** (warm ink dark), **Nyx** (near-black dark), and **System** auto-switching (`prefers-color-scheme`, configurable in **Preferences → Appearance** to use Melan or Nyx in dark mode), paired with bundled open-source typography (`Source Serif 4`, `Noto Serif TC`, `Inter`, `Noto Sans TC`, `JetBrains Mono`).
-- **Custom CSS Themes**: Place `.css` files in `~/Library/Application Support/io.kalamos.app/themes/` (macOS) or `%APPDATA%\io.kalamos.app\themes\` (Windows) to customize `--k-*` variables, typography, paragraph alignment, or automatic heading counters. Switch via the theme menu or `Cmd+Shift+T`. See [docs/themes.md](docs/themes.md).
+- **Custom CSS Themes**: Place `.css` files in `~/Library/Application Support/io.kalamos.app/themes/` (macOS) or `%APPDATA%\io.kalamos.app\themes\` (Windows) to customize `--k-*` variables, typography, paragraph alignment, or automatic heading counters. Switch via the theme menu or `Ctrl+Cmd+T` (`Ctrl+Alt+Shift+T` on Windows). See [docs/themes.md](docs/themes.md).
 
 <p align="center">
   <img src="site/assets/screenshots/dark-theme-melan.png" alt="Kalamos Melan dark theme" width="760" />
@@ -99,7 +99,7 @@
 
 ### Quick Open, Tabs, Search & Files
 - **Quick Open & Recent Files** (`Cmd+P` / `Ctrl+P`): Fuzzy-search Markdown files across the open folder with highlighted match characters (prioritizing filename, prefix, and consecutive hits). With an empty input, lists up to 20 recently opened files across folders; press `Enter` to open following tab rules or `Cmd+Enter` / `Ctrl+Enter` to always open in a new tab. Also available under **File > Open Recent** (with **Clear Recent**) on macOS and Windows.
-- **Multi-Document Tabs**: Work on multiple files in one window (`Cmd+T` / `Ctrl+T` new tab, `Cmd+W` / `Ctrl+W` close tab, `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, drag to reorder), each preserving independent undo history, cursor, and scroll position, with unsaved-change prompts before closing.
+- **Multi-Document Tabs**: Work on multiple files in one window (`Cmd+T` / `Ctrl+T` new tab, `Cmd+Shift+T` / `Ctrl+Shift+T` reopen closed tab, `Cmd+W` / `Ctrl+W` close tab, `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, drag to reorder), each preserving independent undo history, cursor, and scroll position, with automatic restoration on launch (configurable in **Preferences → General**) and unsaved-change prompts before closing.
 - **Find, Replace & Folder Search**: Search within the active document (`Cmd+F` / `Ctrl+F`), find and replace (`Cmd+Opt+F` / `Ctrl+Alt+F`), or search across every Markdown file in the open folder (`Cmd+Shift+F` / `Ctrl+Shift+F`) directly from the sidebar.
 - **Native Menu Bar & Preferences**: Native application menu bar on both macOS and Windows, plus a Preferences window (`Cmd+,` / `Ctrl+,`) for general, editor, appearance, and image settings.
 - **Interface Language**: Follows your system language on first launch or when not set (Traditional Chinese when the OS language starts with `zh`, English otherwise). You can switch between Traditional Chinese and English anytime in **Preferences → General → Interface language** (**偏好設定 → 一般 → 介面語言**). Choose **Restart Now** to apply it to the app and its native menu, or **Later** to apply it the next time you launch Kalamos.
@@ -128,6 +128,7 @@
 | --- | --- | --- | --- |
 | **File & Tabs** | New document | `Cmd+N` | `Ctrl+N` |
 | | New tab | `Cmd+T` | `Ctrl+T` |
+| | Reopen closed tab | `Cmd+Shift+T` | `Ctrl+Shift+T` |
 | | Open file | `Cmd+O` | `Ctrl+O` |
 | | Quick Open (fuzzy search & recent files) | `Cmd+P` | `Ctrl+P` |
 | | Open folder in sidebar | `Cmd+Shift+O` | `Ctrl+Shift+O` |
@@ -142,7 +143,7 @@
 | **View & Modes** | Toggle Source Mode | `Cmd+/` | `Ctrl+/` |
 | | Toggle Sidebar | `Cmd+Shift+L` | `Ctrl+Shift+L` |
 | | Toggle Outline | `Cmd+Shift+1` | `Ctrl+Shift+1` |
-| | Cycle Theme | `Cmd+Shift+T` | `Ctrl+Shift+T` |
+| | Cycle Theme | `Ctrl+Cmd+T` | `Ctrl+Alt+Shift+T` |
 | | Ataraxia Focus Mode | `F8` | `F8` |
 | | Stichos Typewriter Mode | `F9` | `F9` |
 | | Zoom in / out / actual size | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |

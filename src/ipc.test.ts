@@ -117,6 +117,8 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
       historyMaxVersions: 50,
       historyMaxTotalMb: 200,
       welcomeShown: true,
+      openTabs: [],
+      activeTab: null,
     });
 
     await setSettings({ ...updated, focusMode: true, typewriterMode: true });

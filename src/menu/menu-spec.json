@@ -63,6 +63,13 @@
       },
       {
         "type": "action",
+        "id": "file.reopenClosedTab",
+        "labelKey": "menu.file.reopenClosedTab",
+        "accel": "CmdOrCtrl+Shift+T",
+        "enabled": false
+      },
+      {
+        "type": "action",
         "id": "file.open",
         "labelKey": "menu.file.open",
         "accel": "CmdOrCtrl+O"
@@ -419,7 +426,15 @@
             "type": "action",
             "id": "view.cycleTheme",
             "labelKey": "menu.view.cycleTheme",
-            "accel": "CmdOrCtrl+Shift+T"
+            "accel": "Ctrl+Cmd+T",
+            "platforms": ["macos"]
+          },
+          {
+            "type": "action",
+            "id": "view.cycleTheme",
+            "labelKey": "menu.view.cycleTheme",
+            "accel": "Ctrl+Alt+Shift+T",
+            "platforms": ["windows", "linux"]
           }
         ]
       },

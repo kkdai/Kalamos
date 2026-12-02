@@ -101,6 +101,13 @@ describe("#147 keyboard shortcuts single-source cheatsheet", () => {
     expect(macById.get("file.exportPdf")?.category).toBe("file");
     expect(macById.get("file.exportPandoc")?.category).toBe("file");
     expect(macById.get("file.newTab")?.category).toBe("tabs");
+    expect(macById.get("file.reopenClosedTab")?.category).toBe("tabs");
+    expect(macById.get("file.reopenClosedTab")?.displayKey).toBe("⇧⌘T");
+    expect(winById.get("file.reopenClosedTab")?.displayKey).toBe(
+      "Ctrl+Shift+T",
+    );
+    expect(macById.get("view.cycleTheme")?.displayKey).toBe("⌃⌘T");
+    expect(winById.get("view.cycleTheme")?.displayKey).toBe("Ctrl+Alt+Shift+T");
     expect(macById.get("edit.find")?.category).toBe("search");
     expect(winById.get("help.shortcuts")?.displayKey).toBe("Ctrl+Alt+/");
     expect(macById.get("view.sourceMode")?.displayKey).toBe("⌘/");
@@ -114,6 +121,22 @@ describe("#147 keyboard shortcuts single-source cheatsheet", () => {
 
     for (const entry of winById.values()) {
       expect(entry.displayKey, entry.id).not.toMatch(/[⌘⌥⇧⌃⇥⌫↩]/);
+    }
+
+    // No accelerator conflicts across all shortcuts (menu + extra keymaps) per platform.
+    for (const [label, groups] of [
+      ["macos", macGroups],
+      ["windows", winGroups],
+    ] as const) {
+      const seen = new Map<string, string>();
+      for (const entry of groups.flatMap((g) => g.items)) {
+        const key = entry.displayKey.toLowerCase();
+        expect(
+          seen.has(key),
+          `${label}: duplicate shortcut ${entry.displayKey} between ${seen.get(key)} and ${entry.id}`,
+        ).toBe(false);
+        seen.set(key, entry.id);
+      }
     }
   });
 

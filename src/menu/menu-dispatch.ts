@@ -45,6 +45,7 @@ export type MenuNode =
       labelKey: string;
       accel?: string;
       check?: boolean;
+      enabled?: boolean;
       platforms?: MenuPlatform[];
     }
   | {
@@ -181,6 +182,7 @@ export interface MenuActionNode {
   labelKey: string;
   accel?: string;
   check?: boolean;
+  enabled?: boolean;
 }
 
 export function menuActions(
@@ -200,6 +202,17 @@ export function menuActions(
   };
   walk(spec);
   return out;
+}
+
+/** Returns the platform-formatted shortcut for a menu action id (or "" if none). */
+export function actionShortcut(
+  actionId: string,
+  platform: MenuPlatform = currentMenuPlatform(),
+): string {
+  const action = menuActions(menuSpecFor(platform)).find(
+    (node) => node.id === actionId,
+  );
+  return action?.accel ? formatAccelerator(action.accel, platform) : "";
 }
 
 export interface KeyMatcher {
