@@ -1,8 +1,13 @@
 import "@fontsource/source-serif-4";
+import "@fontsource/source-serif-4/700.css";
 import "@fontsource/noto-serif-tc";
+import "@fontsource/noto-serif-tc/700.css";
 import "@fontsource/inter";
+import "@fontsource/inter/700.css";
 import "@fontsource/noto-sans-tc";
+import "@fontsource/noto-sans-tc/700.css";
 import "@fontsource/jetbrains-mono";
+import "@fontsource/jetbrains-mono/700.css";
 import "./styles/tokens.css";
 import "./styles/themes/papyros.css";
 import "./styles/themes/melan.css";

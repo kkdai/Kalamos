@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -144,4 +144,43 @@ test("createExportFontsPlugin resolves and loads the virtual module id only", ()
   assert.equal(typeof loaded, "string");
   assert.ok(loaded.includes("EXPORT_FONT_FACES"));
   assert.equal(plugin.load("other"), null);
+});
+
+test("#160 src/main.ts imports 700.css for every bundled fontsource family without extra weights", () => {
+  const mainTs = readFileSync(join(rootDir, "src/main.ts"), "utf8");
+  const families = [...new Set(EXPORT_FONT_SPECS.map((s) => s.pkg))];
+
+  for (const pkg of families) {
+    assert.ok(
+      mainTs.includes(`import "${pkg}";`) ||
+        mainTs.includes(`import "${pkg}/400.css";`),
+      `expected src/main.ts to import 400 weight for ${pkg}`,
+    );
+    assert.ok(
+      mainTs.includes(`import "${pkg}/700.css";`),
+      `expected src/main.ts to import 700.css for ${pkg}`,
+    );
+  }
+
+  // Only 400 + 700 normal weights are shared with EXPORT_FONT_SPECS;
+  // importing 600 or italic would bundle megabytes of extra WOFF2 files.
+  assert.doesNotMatch(
+    mainTs,
+    /@fontsource\/[^"']+\/(?:[1235689]00|.*italic)\.css/,
+    "src/main.ts must not import unbundled weights or italic fontsource CSS",
+  );
+
+  // Strip-woff pre-plugin must also strip legacy .woff URLs from 700.css imports.
+  const plugin = createStripFontsourceWoffPlugin();
+  const sample =
+    "src: url(./files/noto-serif-tc-0-700-normal.woff2) format('woff2'), url(./files/noto-serif-tc-0-700-normal.woff) format('woff');";
+  const transformed = plugin.transform(
+    sample,
+    "/repo/node_modules/@fontsource/noto-serif-tc/700.css",
+  );
+  assert.ok(transformed);
+  assert.equal(
+    transformed.code,
+    "src: url(./files/noto-serif-tc-0-700-normal.woff2) format('woff2');",
+  );
 });
