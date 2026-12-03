@@ -203,6 +203,8 @@ export interface Settings {
   autoPairBrackets?: boolean;
   /** ED-09: auto-close Markdown * _ ` ~ (default off). */
   autoPairMarkdown?: boolean;
+  /** #174: convert pasted HTML (web pages, Google Docs, Word) to Markdown (default on). */
+  smartPaste?: boolean;
   /** #74: reopen the last folder on launch, or start blank. */
   startupBehavior?: StartupBehavior;
   /** #74: autosave named documents (default on). */
@@ -248,6 +250,7 @@ export const DEFAULT_SETTINGS: Settings = {
   uploadOnInsert: false,
   autoPairBrackets: true,
   autoPairMarkdown: false,
+  smartPaste: true,
   startupBehavior: "restoreFolder",
   autoSave: true,
   autoCheckUpdates: true,
@@ -527,6 +530,8 @@ export function resetMockState(): void {
   mockImageDataUris.clear();
   mockLastClipboardHtml = null;
   mockClipboardHtmlHandler = null;
+  mockClipboardText = null;
+  mockClipboardTextHandler = null;
   mockHistory.clear();
   mockHistoryThrottleMs = DEFAULT_MOCK_HISTORY_THROTTLE_MS;
   seedDemoFolder();
@@ -1509,6 +1514,7 @@ export async function setSettings(settings: Settings): Promise<null> {
       settings.autoPairBrackets ?? DEFAULT_SETTINGS.autoPairBrackets,
     autoPairMarkdown:
       settings.autoPairMarkdown ?? DEFAULT_SETTINGS.autoPairMarkdown,
+    smartPaste: settings.smartPaste ?? DEFAULT_SETTINGS.smartPaste,
     startupBehavior:
       settings.startupBehavior ?? DEFAULT_SETTINGS.startupBehavior,
     autoSave: settings.autoSave ?? DEFAULT_SETTINGS.autoSave,
@@ -2750,10 +2756,13 @@ export interface ClipboardHtmlPayload {
 type MockClipboardHtmlHandler = (
   payload: ClipboardHtmlPayload,
 ) => void | Promise<void>;
+type MockClipboardTextHandler = () => string | Promise<string>;
 
 const mockImageDataUris = new Map<string, { dataUri: string; size: number }>();
 let mockLastClipboardHtml: ClipboardHtmlPayload | null = null;
 let mockClipboardHtmlHandler: MockClipboardHtmlHandler | null = null;
+let mockClipboardText: string | null = null;
+let mockClipboardTextHandler: MockClipboardTextHandler | null = null;
 
 /** Seed a mock local image for `readImageDataUri` in non-Tauri environments. */
 export function seedMockImageDataUri(
@@ -2841,6 +2850,47 @@ export function setMockClipboardHtmlHandler(
   handler: MockClipboardHtmlHandler | null,
 ): void {
   mockClipboardHtmlHandler = handler;
+}
+
+/**
+ * #174: Read plain text from the system clipboard (used by Paste as Plain Text).
+ * - Tauri desktop: uses `@tauri-apps/plugin-clipboard-manager` (`readText`).
+ * - Browser / test environment: uses `mockClipboardTextHandler`, or
+ *   `navigator.clipboard.readText()`, falling back to mock clipboard state.
+ */
+export async function readClipboardText(): Promise<string> {
+  if (isTauri()) {
+    const { readText } = await loadTauriClipboard();
+    return (await readText()) ?? "";
+  }
+  if (mockClipboardTextHandler) {
+    return (await mockClipboardTextHandler()) ?? "";
+  }
+  if (mockClipboardText !== null) {
+    return mockClipboardText;
+  }
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.readText === "function"
+  ) {
+    try {
+      return await navigator.clipboard.readText();
+    } catch {
+      // Browser environments without clipboard-read permission fall back to mock state.
+    }
+  }
+  return mockLastClipboardHtml?.plainText ?? "";
+}
+
+export function setMockClipboardText(text: string | null): void {
+  mockClipboardText = text;
+}
+
+export function setMockClipboardTextHandler(
+  handler: MockClipboardTextHandler | null,
+): void {
+  mockClipboardTextHandler = handler;
 }
 
 // ---------------------------------------------------------------------------

@@ -52,6 +52,7 @@ import {
 import { createMarkdownSupport } from "./markdown-lang";
 import { mathAutoNumberFacet, mathMarkdownExtension } from "./math";
 import { kalamosSearchExtension, kalamosSearchKeymap } from "./search";
+import { smartPasteExtension, smartPasteFacet } from "./smart-paste";
 import { createSourceModeController } from "./source-mode";
 import { focusModeExtension, typewriterModeExtension } from "./writing-modes";
 
@@ -82,6 +83,8 @@ export interface CreateEditorOptions {
   initialAutoPairBrackets?: boolean;
   /** ED-09 (default false). */
   initialAutoPairMarkdown?: boolean;
+  /** #174 (default true). */
+  initialSmartPaste?: boolean;
   handlers: FileCommandHandlers;
   onUserChange?: (content: string, info?: { skipAutosave?: boolean }) => void;
   onSourceModeChange?: (sourceMode: boolean) => void;
@@ -91,6 +94,7 @@ export interface CreateEditorOptions {
   onTypewriterModeChange?: (enabled: boolean) => void;
   onAutoPairBracketsChange?: (enabled: boolean) => void;
   onAutoPairMarkdownChange?: (enabled: boolean) => void;
+  onSmartPasteChange?: (enabled: boolean) => void;
   onOpenRelativeLink?: RelativeLinkHandler;
   onPasteImages?: PasteImagesHandler;
   /** IM-04: the image root (setting or front matter) was refused as too broad. */
@@ -152,6 +156,10 @@ export interface KalamosEditor {
   isAutoPairMarkdown: () => boolean;
   setAutoPairMarkdown: (enabled: boolean, notify?: boolean) => void;
   toggleAutoPairMarkdown: () => boolean;
+  /** #174 smart paste (convert pasted HTML to Markdown). */
+  isSmartPaste: () => boolean;
+  setSmartPaste: (enabled: boolean, notify?: boolean) => void;
+  toggleSmartPaste: () => boolean;
   isDirty: () => boolean;
   markClean: (savedContent: string) => void;
   markDirty: () => void;
@@ -191,6 +199,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
   const typewriterModeCompartment = new Compartment();
   const autoPairBracketsCompartment = new Compartment();
   const autoPairMarkdownCompartment = new Compartment();
+  const smartPasteCompartment = new Compartment();
   const initialContent = options.initialContent ?? "";
   let codeLineNumbers = Boolean(options.initialCodeLineNumbers);
   let mathAutoNumber = Boolean(options.initialMathAutoNumber);
@@ -198,6 +207,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
   let typewriterMode = Boolean(options.initialTypewriterMode);
   let autoPairBrackets = options.initialAutoPairBrackets ?? true;
   let autoPairMarkdown = Boolean(options.initialAutoPairMarkdown);
+  let smartPaste = options.initialSmartPaste ?? true;
 
   let imageRootDir: string | null = null;
 
@@ -213,6 +223,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     mathAutoNumberFacet.of(false),
     mathAutoNumberFacet.of(true),
   ];
+  const smartPasteExt = [smartPasteFacet.of(false), smartPasteFacet.of(true)];
   const flag = (on: boolean) => (on ? 1 : 0);
   const globalCompartments = (): Array<[Compartment, Extension]> => [
     [codeLineNumbersCompartment, codeLineNumbersExt[flag(codeLineNumbers)]],
@@ -230,6 +241,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
       autoPairMarkdownCompartment,
       autoPairMarkdown ? autoPairMarkdownExtension : NONE,
     ],
+    [smartPasteCompartment, smartPasteExt[flag(smartPaste)]],
   ];
   const lineSeparatorFor = (content: string): Extension =>
     detectLineSeparator(content) === "\r\n" ? CRLF : NONE;
@@ -314,6 +326,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     ...(options.onPasteImages
       ? [imagePasteHandler(options.onPasteImages)]
       : []),
+    smartPasteExtension,
     history(),
     EditorView.lineWrapping,
     createMarkdownSupport({
@@ -637,6 +650,25 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     return autoPairMarkdown;
   }
 
+  function isSmartPaste(): boolean {
+    return smartPaste;
+  }
+
+  function setSmartPaste(enabled: boolean, notify = false): void {
+    smartPaste = enabled;
+    view.dispatch({
+      effects: smartPasteCompartment.reconfigure(
+        smartPasteExt[flag(smartPaste)],
+      ),
+    });
+    if (notify) options.onSmartPasteChange?.(smartPaste);
+  }
+
+  function toggleSmartPaste(): boolean {
+    setSmartPaste(!smartPaste, true);
+    return smartPaste;
+  }
+
   function isDirty(): boolean {
     return current.dirty;
   }
@@ -794,6 +826,9 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     isAutoPairMarkdown,
     setAutoPairMarkdown,
     toggleAutoPairMarkdown,
+    isSmartPaste,
+    setSmartPaste,
+    toggleSmartPaste,
     isDirty,
     markClean,
     markDirty,

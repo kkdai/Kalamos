@@ -107,6 +107,7 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
       uploadOnInsert: false,
       autoPairBrackets: true,
       autoPairMarkdown: false,
+      smartPaste: true,
       startupBehavior: "restoreFolder",
       autoSave: true,
       autoCheckUpdates: true,
