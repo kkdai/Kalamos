@@ -11,6 +11,12 @@ name = "kalamos_lib"
 # Desktop-only build; add "staticlib" and "cdylib" if mobile targets are enabled.
 crate-type = ["rlib"]
 
+[features]
+default = []
+# Real-app smoke test harness (#175): isolated app data dir, macOS self-driving
+# smoke mode, and test-only helper IPC commands. Never enabled in release builds.
+smoke-test = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

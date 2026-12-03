@@ -1,0 +1,101 @@
+name: Real App Smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  smoke:
+    name: Smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: "src-tauri -> target"
+          key: "smoke-${{ matrix.os }}"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build frontend dist
+        run: npm run build
+
+      - name: Build Tauri app with smoke-test feature (debug + embedded dist)
+        run: cargo build --manifest-path src-tauri/Cargo.toml --features smoke-test,tauri/custom-protocol
+
+      - name: Verify smoke binary contains smoke harness marker
+        shell: bash
+        run: |
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            node scripts/check-no-smoke-in-binary.mjs --expect-present src-tauri/target/debug/kalamos.exe
+          else
+            node scripts/check-no-smoke-in-binary.mjs --expect-present src-tauri/target/debug/kalamos
+          fi
+
+      - name: Cache tauri-driver binary (Windows)
+        if: runner.os == 'Windows'
+        id: cache-tauri-driver
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cargo/bin/tauri-driver.exe
+          key: tauri-driver-2.1.0-${{ runner.os }}
+
+      - name: Install pinned tauri-driver (Windows)
+        if: runner.os == 'Windows' && steps.cache-tauri-driver.outputs.cache-hit != 'true'
+        run: cargo install tauri-driver --version "=2.1.0" --locked
+
+      - name: Ensure matching msedgedriver (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/setup-msedgedriver.ps1
+
+      - name: Run macOS real-app smoke test
+        if: runner.os == 'macOS'
+        env:
+          KALAMOS_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/smoke-artifacts-macos
+        run: node scripts/smoke-macos.mjs
+
+      - name: Run Windows real-app smoke test (tauri-driver + msedgedriver)
+        if: runner.os == 'Windows'
+        env:
+          KALAMOS_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}\smoke-artifacts-windows
+        run: node scripts/smoke-windows.mjs
+
+      - name: Upload smoke artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: smoke-artifacts-${{ matrix.os }}
+          path: ${{ runner.temp }}/smoke-artifacts-*
+          if-no-files-found: warn
+          retention-days: 7

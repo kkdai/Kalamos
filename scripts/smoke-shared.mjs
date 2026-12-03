@@ -1,0 +1,425 @@
+import {
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
+
+export const SMOKE_EDIT_MARKER = "SMOKE_EDIT_MARKER_175";
+export const SMOKE_PRIMARY_EXPECTED_TEXT = "Kalamos 煙霧測試文件";
+export const SMOKE_SECONDARY_EXPECTED_TEXT = "第二個分頁";
+
+export const PRIMARY_MARKDOWN = [
+  "# Kalamos 煙霧測試文件",
+  "",
+  "這是一段包含 **粗體中文** 與 **Bold English** 的內文段落，用來驗證真實 App 的開啟、編輯、存檔與 PDF 內嵌字型。",
+  "",
+  "## 程式碼區段",
+  "",
+  "```js",
+  'const greeting = "Hello Kalamos";',
+  "```",
+  "",
+].join("\n");
+
+export const SECONDARY_MARKDOWN = [
+  "# 第二個分頁",
+  "",
+  "用來確認關閉後重開會還原多分頁與作用中分頁。",
+  "",
+].join("\n");
+
+/**
+ * Built-in font families bundled by Kalamos (`@fontsource/*`) and embedded into
+ * exported PDFs (#157). Matched against PDF `/BaseFont` and `/FontName` tokens
+ * after stripping subset prefixes (`ABCDEF+`) and non-alphanumeric separators.
+ */
+export const BUILTIN_PDF_FONT_PATTERNS = [
+  /sourceserif/i,
+  /notoseriftc/i,
+  /notosanstc/i,
+  /jetbrainsmono/i,
+  /^inter(?:[-_]|$)/i,
+];
+
+/**
+ * Resolve the isolated smoke test base directory.
+ * Always keeps local runs under `/tmp/kalamos-test` (or `$RUNNER_TEMP/kalamos-test`
+ * in CI) and never touches real user home/config directories.
+ */
+export function resolveSmokeBaseDir(
+  env = process.env,
+  platform = process.platform,
+) {
+  if (env.KALAMOS_SMOKE_DIR?.trim()) {
+    return resolve(env.KALAMOS_SMOKE_DIR.trim());
+  }
+  if (env.RUNNER_TEMP?.trim()) {
+    return join(resolve(env.RUNNER_TEMP.trim()), "kalamos-test");
+  }
+  if (platform === "darwin" || platform === "linux") {
+    return "/tmp/kalamos-test";
+  }
+  return join(tmpdir(), "kalamos-test");
+}
+
+/**
+ * Prepare an isolated workspace containing app data, test Markdown fixtures,
+ * output directory, and artifact directory.
+ */
+export function prepareSmokeWorkspace(baseDir, label = "smoke") {
+  const runId = `${label}-${Date.now()}-${process.pid}`;
+  const rootDir = join(resolve(baseDir), runId);
+  const appDataDir = join(rootDir, "app-data");
+  const docsDir = join(rootDir, "docs");
+  const outDir = join(rootDir, "out");
+  const artifactsDir = join(rootDir, "artifacts");
+
+  mkdirSync(appDataDir, { recursive: true });
+  mkdirSync(docsDir, { recursive: true });
+  mkdirSync(outDir, { recursive: true });
+  mkdirSync(artifactsDir, { recursive: true });
+
+  // Seed minimal isolated settings:
+  // - autoCheckUpdates: false -> no outbound network requests or update modals
+  // - welcomeShown: true -> start with a clean empty tab
+  // - autoSave: false -> Step 3 explicitly verifies manual Cmd/Ctrl+S / file.save IPC
+  writeFileSync(
+    join(appDataDir, "settings.json"),
+    JSON.stringify(
+      {
+        autoCheckUpdates: false,
+        welcomeShown: true,
+        autoSave: false,
+      },
+      null,
+      2,
+    ),
+    "utf8",
+  );
+
+  const primaryFile = join(docsDir, "smoke-primary.md");
+  const secondaryFile = join(docsDir, "smoke-secondary.md");
+  const pdfOut = join(outDir, "smoke-export.pdf");
+
+  writeFileSync(primaryFile, PRIMARY_MARKDOWN, "utf8");
+  writeFileSync(secondaryFile, SECONDARY_MARKDOWN, "utf8");
+
+  return {
+    rootDir,
+    appDataDir,
+    docsDir,
+    outDir,
+    artifactsDir,
+    primaryFile,
+    secondaryFile,
+    pdfOut,
+  };
+}
+
+export function cleanupSmokeWorkspace(rootDir) {
+  if (!rootDir) return;
+  rmSync(rootDir, { recursive: true, force: true });
+}
+
+/**
+ * Strip PDF subset prefix (`ABCDEF+`), decode PDF `#XX` name escapes (e.g.
+ * `#20` for space), and normalize a PDF font name token.
+ */
+export function normalizePdfFontName(raw) {
+  const decoded = String(raw).replace(/#([0-9a-fA-F]{2})/g, (_, hex) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+  return decoded.replace(/^[A-Z]{6}\+/, "").trim();
+}
+
+export function isBuiltinKalamosFont(rawFontName) {
+  const name = normalizePdfFontName(rawFontName);
+  const compact = name.replace(/[^a-z0-9]/gi, "");
+  return (
+    BUILTIN_PDF_FONT_PATTERNS.some((re) => re.test(name)) ||
+    BUILTIN_PDF_FONT_PATTERNS.some((re) => re.test(compact))
+  );
+}
+
+/**
+ * Extract readable PDF dictionary text, including any FlateDecode-compressed
+ * `/ObjStm` object streams (PDF 1.5+).
+ */
+function extractPdfObjectText(buffer) {
+  const latin1 = buffer.toString("latin1");
+  const parts = [latin1];
+
+  // Also inflate `/ObjStm` streams so PDF 1.5+ compressed object dictionaries
+  // are inspected accurately.
+  const objStmRe = /\/Type\s*\/ObjStm\b[\s\S]*?stream\r?\n/g;
+  for (const match of latin1.matchAll(objStmRe)) {
+    const streamStart = match.index + match[0].length;
+    const endIdx = latin1.indexOf("endstream", streamStart);
+    if (endIdx <= streamStart) continue;
+    let streamEnd = endIdx;
+    while (
+      streamEnd > streamStart &&
+      (buffer[streamEnd - 1] === 0x0a || buffer[streamEnd - 1] === 0x0d)
+    ) {
+      streamEnd -= 1;
+    }
+    try {
+      const inflated = inflateSync(buffer.subarray(streamStart, streamEnd));
+      parts.push(inflated.toString("latin1"));
+    } catch {
+      // Ignore non-zlib or malformed stream segments.
+    }
+  }
+
+  return parts.join("\n");
+}
+
+/**
+ * Parse and validate an exported PDF buffer:
+ * - Valid `%PDF-` header and `%%EOF` trailer
+ * - At least 1 page
+ * - At least one embedded font descriptor (`/FontFile`, `/FontFile2`, or `/FontFile3`)
+ * - At least one Kalamos built-in font (`Source Serif 4`, `Noto Serif TC`,
+ *   `Inter`, `Noto Sans TC`, or `JetBrains Mono`) present and embedded
+ */
+export function inspectPdfBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 100) {
+    throw new Error(
+      `PDF is empty or too small (${buffer ? buffer.length : 0} bytes)`,
+    );
+  }
+  const head = buffer.subarray(0, 5).toString("ascii");
+  if (head !== "%PDF-") {
+    throw new Error(
+      `Invalid PDF header: expected "%PDF-", got ${JSON.stringify(head)}`,
+    );
+  }
+  const tail = buffer
+    .subarray(Math.max(0, buffer.length - 1024))
+    .toString("latin1");
+  if (!tail.includes("%%EOF")) {
+    throw new Error("Invalid PDF trailer: missing %%EOF");
+  }
+
+  const text = extractPdfObjectText(buffer);
+
+  // Page count from `/Type /Pages ... /Count N` or individual `/Type /Page` dictionaries.
+  const pageCountMatches = Array.from(
+    text.matchAll(/\/Type\s*\/Pages\b[\s\S]{0,400}?\/Count\s+(\d+)/g),
+    (m) => Number.parseInt(m[1], 10),
+  ).filter((n) => Number.isFinite(n) && n > 0);
+  const leafPages = (text.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length;
+  const pageCount =
+    pageCountMatches.length > 0 ? Math.max(...pageCountMatches) : leafPages;
+  if (pageCount < 1) {
+    throw new Error("Parsed PDF has 0 pages");
+  }
+
+  // Collect all `/BaseFont /...` and `/FontName /...` names.
+  const allFontNames = new Set();
+  for (const m of text.matchAll(
+    /\/(?:BaseFont|FontName)\s*\/([^\s/<>[\]()]+)/g,
+  )) {
+    allFontNames.add(m[1]);
+  }
+
+  // Collect font descriptors that actually embed font data (`/FontFile`, `/FontFile2`, `/FontFile3`).
+  const embeddedFontNames = new Set();
+  const descriptorRe =
+    /<<[\s\S]{0,2000}?\/Type\s*\/FontDescriptor\b[\s\S]{0,2000}?>>/g;
+  for (const m of text.matchAll(descriptorRe)) {
+    const dict = m[0];
+    if (!/\/FontFile[23]?\s+\d+\s+\d+\s+R\b/.test(dict)) {
+      continue;
+    }
+    const nameMatch = /\/FontName\s*\/([^\s/<>[\]()]+)/.exec(dict);
+    if (nameMatch) {
+      embeddedFontNames.add(nameMatch[1]);
+    }
+  }
+
+  // Fallback check: some PDF generators place `/FontDescriptor` and `/FontFile2`
+  // in separate formatting or nested dicts; verify `/FontFile[23]?` exists globally too.
+  const hasAnyEmbeddedFontStream = /\/FontFile[23]?\s+\d+\s+\d+\s+R\b/.test(
+    text,
+  );
+  const builtinFonts = Array.from(allFontNames).filter(isBuiltinKalamosFont);
+  const embeddedBuiltinFonts =
+    embeddedFontNames.size > 0
+      ? Array.from(embeddedFontNames).filter(isBuiltinKalamosFont)
+      : hasAnyEmbeddedFontStream
+        ? builtinFonts
+        : [];
+
+  if (!hasAnyEmbeddedFontStream) {
+    throw new Error(
+      `PDF has no embedded font streams (/FontFile, /FontFile2, or /FontFile3). Fonts found: ${Array.from(allFontNames).join(", ") || "(none)"}`,
+    );
+  }
+  if (embeddedBuiltinFonts.length === 0) {
+    throw new Error(
+      `PDF does not embed any Kalamos built-in font (Source Serif 4 / Noto Serif TC / Inter / Noto Sans TC / JetBrains Mono). Embedded fonts: ${Array.from(embeddedFontNames).join(", ") || "(none)"}; all fonts: ${Array.from(allFontNames).join(", ") || "(none)"}`,
+    );
+  }
+
+  return {
+    sizeBytes: buffer.length,
+    pageCount,
+    allFonts: Array.from(allFontNames),
+    embeddedFonts: Array.from(embeddedFontNames),
+    embeddedBuiltinFonts,
+  };
+}
+
+export function inspectPdfFile(pdfPath) {
+  const stats = statSync(pdfPath);
+  if (!stats.isFile() || stats.size === 0) {
+    throw new Error(`Exported PDF file is missing or empty: ${pdfPath}`);
+  }
+  return inspectPdfBuffer(readFileSync(pdfPath));
+}
+
+export function verifySavedMarkdown(filePath, editMarker = SMOKE_EDIT_MARKER) {
+  const content = readFileSync(filePath, "utf8");
+  if (!content.includes(SMOKE_PRIMARY_EXPECTED_TEXT)) {
+    throw new Error(
+      `Saved Markdown missing original heading (${SMOKE_PRIMARY_EXPECTED_TEXT}): ${filePath}`,
+    );
+  }
+  if (!content.includes(editMarker)) {
+    throw new Error(
+      `Saved Markdown missing edited marker (${editMarker}): ${filePath}`,
+    );
+  }
+  return content;
+}
+
+export function verifyPersistedWindowState(appDataDir) {
+  const statePath = join(appDataDir, ".window-state.json");
+  const raw = readFileSync(statePath, "utf8");
+  const parsed = JSON.parse(raw);
+  const main = parsed?.main;
+  if (!main || !(main.width > 0) || !(main.height > 0)) {
+    throw new Error(
+      `Invalid .window-state.json main entry in ${statePath}: ${raw}`,
+    );
+  }
+  return main;
+}
+
+function normalizePathForCompare(p) {
+  return String(p).replace(/\\/g, "/").toLowerCase();
+}
+
+export function verifyPersistedTabs(appDataDir, primaryFile, secondaryFile) {
+  const settingsPath = join(appDataDir, "settings.json");
+  const raw = readFileSync(settingsPath, "utf8");
+  const settings = JSON.parse(raw);
+  const openTabs = Array.isArray(settings.openTabs) ? settings.openTabs : [];
+  const names = openTabs.map((t) => basename(String(t.path ?? "")));
+  if (
+    openTabs.length !== 2 ||
+    names[0] !== basename(primaryFile) ||
+    names[1] !== basename(secondaryFile)
+  ) {
+    throw new Error(
+      `Persisted openTabs mismatch in ${settingsPath}: expected [${basename(primaryFile)}, ${basename(secondaryFile)}], got ${JSON.stringify(openTabs)}`,
+    );
+  }
+  const activeTab = settings.activeTab ?? "";
+  if (
+    basename(String(activeTab)) !== basename(secondaryFile) &&
+    normalizePathForCompare(activeTab) !==
+      normalizePathForCompare(secondaryFile)
+  ) {
+    throw new Error(
+      `Persisted activeTab mismatch in ${settingsPath}: expected ${secondaryFile}, got ${JSON.stringify(activeTab)}`,
+    );
+  }
+  return settings;
+}
+
+/**
+ * Compute an on-screen target window rectangle distinct from `initial`,
+ * clamped safely inside the monitor's work area.
+ */
+export function computeTargetWindowRect(initial) {
+  const scale =
+    Number.isFinite(initial.scaleFactor) && initial.scaleFactor > 0
+      ? initial.scaleFactor
+      : 1;
+  const work = initial.monitor?.workArea ?? {
+    x: 0,
+    y: Math.round(40 * scale),
+    width: Math.round(1440 * scale),
+    height: Math.round(900 * scale),
+  };
+  const marginX = Math.round(60 * scale);
+  const marginY = Math.round(50 * scale);
+  const maxW = Math.max(
+    Math.round(520 * scale),
+    work.width - Math.round(120 * scale),
+  );
+  const maxH = Math.max(
+    Math.round(420 * scale),
+    work.height - Math.round(120 * scale),
+  );
+  let width = Math.min(Math.round(820 * scale), maxW);
+  let height = Math.min(Math.round(600 * scale), maxH);
+  if (
+    Math.abs(width - initial.width) < Math.round(30 * scale) &&
+    Math.abs(height - initial.height) < Math.round(30 * scale)
+  ) {
+    width = Math.max(Math.round(640 * scale), width - Math.round(80 * scale));
+    height = Math.max(Math.round(480 * scale), height - Math.round(60 * scale));
+  }
+  let x = work.x + marginX;
+  let y = work.y + marginY;
+  if (
+    Math.abs(x - initial.x) < Math.round(30 * scale) &&
+    Math.abs(y - initial.y) < Math.round(30 * scale)
+  ) {
+    x = Math.min(
+      work.x + Math.max(0, work.width - width - Math.round(20 * scale)),
+      x + Math.round(70 * scale),
+    );
+    y = Math.min(
+      work.y + Math.max(0, work.height - height - Math.round(20 * scale)),
+      y + Math.round(50 * scale),
+    );
+  }
+  return { x, y, width, height };
+}
+
+/**
+ * Verify that Launch 2 restored the window rectangle saved at the end of Launch 1.
+ * Allows a small OS window-chrome / DPI tolerance (default 24 logical px).
+ */
+export function verifyWindowRectRestored(
+  settled,
+  restored,
+  toleranceLogicalPx = 24,
+) {
+  const scale =
+    Number.isFinite(restored.scaleFactor) && restored.scaleFactor > 0
+      ? restored.scaleFactor
+      : 1;
+  const tol = Math.round(toleranceLogicalPx * scale);
+  const diffs = {
+    dx: Math.abs(restored.x - settled.x),
+    dy: Math.abs(restored.y - settled.y),
+    dw: Math.abs(restored.width - settled.width),
+    dh: Math.abs(restored.height - settled.height),
+  };
+  if (diffs.dx > tol || diffs.dy > tol || diffs.dw > tol || diffs.dh > tol) {
+    throw new Error(
+      `Restored window rect does not match saved rect (tolerance ${tol}px): saved=${JSON.stringify({ x: settled.x, y: settled.y, width: settled.width, height: settled.height })}, restored=${JSON.stringify({ x: restored.x, y: restored.y, width: restored.width, height: restored.height })}, diffs=${JSON.stringify(diffs)}`,
+    );
+  }
+  return diffs;
+}

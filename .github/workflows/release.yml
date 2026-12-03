@@ -94,6 +94,19 @@ jobs:
           TARGET: ${{ matrix.target }}
           BUNDLES: ${{ matrix.bundles }}
 
+      - name: Verify release binary excludes smoke-test code
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          RUNNER_OS: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            node scripts/check-no-smoke-in-binary.mjs "src-tauri/target/${TARGET}/release/kalamos.exe"
+          else
+            node scripts/check-no-smoke-in-binary.mjs "src-tauri/target/${TARGET}/release/kalamos"
+          fi
+
       - name: Verify macOS code signature and DMG layout
         if: runner.os == 'macOS'
         shell: bash
@@ -283,6 +296,19 @@ jobs:
           CI: "true"
           TARGET: ${{ matrix.target }}
           BUNDLES: ${{ matrix.bundles }}
+
+      - name: Verify release binary excludes smoke-test code
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          RUNNER_OS: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            node scripts/check-no-smoke-in-binary.mjs "src-tauri/target/${TARGET}/release/kalamos.exe"
+          else
+            node scripts/check-no-smoke-in-binary.mjs "src-tauri/target/${TARGET}/release/kalamos"
+          fi
 
       - name: Verify macOS code signature and DMG layout
         if: runner.os == 'macOS'

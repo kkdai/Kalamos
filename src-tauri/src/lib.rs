@@ -11,60 +11,17 @@ pub mod platform;
 pub mod recovery;
 pub mod search;
 pub mod settings;
+#[cfg(feature = "smoke-test")]
+pub mod smoke;
 pub mod themes;
 pub mod tree;
 pub mod upload;
 pub mod watch;
 pub mod window_state;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    let builder = tauri::Builder::default()
-        .manage(watch::WatcherManager::new())
-        .manage(watch::FileWatcherManager::new())
-        .manage(open_with::PendingOpenFiles::new())
-        .manage(settings::ActiveUiLocale::new())
-        .manage(export::RevealAllowlist::new());
-
-    // Windows / Linux: a second instance launched by Explorer ("Open with")
-    // forwards its argv to the running instance and exits.
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
-        open_with::focus_main_window(app);
-        open_with::handle_cli_args(app, &argv, Some(std::path::Path::new(&cwd)));
-    }));
-
-    // #74 / #89: native menu bar (macOS app menu bar; Windows / Linux window menu bar).
-    // Custom items emit `menu-action` to the frontend.
-    let builder = builder
-        .menu(menu::build_app_menu)
-        .on_menu_event(menu::handle_menu_event);
-
-    #[cfg(desktop)]
-    let builder = builder
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(window_state::init());
-
-    builder
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .setup(|app| {
-            // Ensure startup UI locale is initialized even if menu building is deferred.
-            settings::active_ui_locale(app.handle());
-            #[cfg(desktop)]
-            window_state::restore_main_window(app.handle());
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
-            {
-                let args: Vec<String> = std::env::args().collect();
-                if args.len() > 1 {
-                    let cwd = std::env::current_dir().ok();
-                    open_with::handle_cli_args(app.handle(), &args, cwd.as_deref());
-                }
-            }
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
+macro_rules! register_handlers {
+    ($($extra:path),* $(,)?) => {
+        tauri::generate_handler![
             files::open_file,
             files::open_file_snapshot,
             files::stat_file_snapshot,
@@ -109,8 +66,96 @@ pub fn run() {
             menu::sync_menu_state,
             menu::quit_app,
             menu::restart_app,
-        ])
-        .build(tauri::generate_context!())
+            $($extra,)*
+        ]
+    };
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let builder = tauri::Builder::default()
+        .manage(watch::WatcherManager::new())
+        .manage(watch::FileWatcherManager::new())
+        .manage(open_with::PendingOpenFiles::new())
+        .manage(settings::ActiveUiLocale::new())
+        .manage(export::RevealAllowlist::new());
+
+    #[cfg(feature = "smoke-test")]
+    let builder = builder
+        .manage(smoke::SmokeDialogState::new())
+        .plugin(smoke::init());
+
+    // Windows / Linux: a second instance launched by Explorer ("Open with")
+    // forwards its argv to the running instance and exits.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        open_with::focus_main_window(app);
+        open_with::handle_cli_args(app, &argv, Some(std::path::Path::new(&cwd)));
+    }));
+
+    // #74 / #89: native menu bar (macOS app menu bar; Windows / Linux window menu bar).
+    // Custom items emit `menu-action` to the frontend.
+    let builder = builder
+        .menu(menu::build_app_menu)
+        .on_menu_event(menu::handle_menu_event);
+
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(window_state::init());
+
+    #[cfg(not(feature = "smoke-test"))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(feature = "smoke-test")]
+    let builder = if smoke::is_smoke_mode() {
+        builder.plugin(smoke::dialog_plugin())
+    } else {
+        builder.plugin(tauri_plugin_dialog::init())
+    };
+
+    let builder = builder
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            // Ensure startup UI locale is initialized even if menu building is deferred.
+            settings::active_ui_locale(app.handle());
+            #[cfg(desktop)]
+            window_state::restore_main_window(app.handle());
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            {
+                let args: Vec<String> = std::env::args().collect();
+                if args.len() > 1 {
+                    let cwd = std::env::current_dir().ok();
+                    open_with::handle_cli_args(app.handle(), &args, cwd.as_deref());
+                }
+            }
+            Ok(())
+        });
+
+    #[cfg(not(feature = "smoke-test"))]
+    let builder = builder.invoke_handler(register_handlers![]);
+    #[cfg(feature = "smoke-test")]
+    let builder = builder.invoke_handler(register_handlers![
+        smoke::smoke_get_config,
+        smoke::smoke_is_frontend_ready,
+        smoke::smoke_open_files,
+        smoke::smoke_emit_menu_action,
+        smoke::smoke_set_next_save_path,
+        smoke::smoke_get_window_rect,
+        smoke::smoke_set_window_rect,
+        smoke::smoke_request_close,
+        smoke::smoke_exit,
+        smoke::smoke_read_file_text,
+        smoke::smoke_write_report,
+    ]);
+
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "smoke-test")]
+    smoke::configure_context(&mut context);
+
+    builder
+        .build(context)
         .expect("error while building tauri application")
         .run(|_app, _event| {
             // #67: Finder / Dock / `open -a Kalamos x.md` (macOS only event).

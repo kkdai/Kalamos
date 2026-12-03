@@ -132,6 +132,15 @@ impl PendingOpenFiles {
         inner.frontend_ready = true;
         std::mem::take(&mut inner.pending)
     }
+
+    /// Returns `true` once the frontend has called `take_pending_open_files`
+    /// at the end of startup initialization.
+    pub fn is_frontend_ready(&self) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .frontend_ready
+    }
 }
 
 /// Handle a `RunEvent::Opened`: filter, then queue or emit.
@@ -321,6 +330,7 @@ mod tests {
     #[test]
     fn queues_until_frontend_takes_then_passes_through() {
         let q = PendingOpenFiles::new();
+        assert!(!q.is_frontend_ready());
         let first = OpenFilesRequest {
             paths: vec!["/tmp/kalamos-test/a.md".into()],
             rejected: vec![],
@@ -334,6 +344,7 @@ mod tests {
         assert_eq!(q.offer(OpenFilesRequest::default()), None);
 
         let taken = q.take();
+        assert!(q.is_frontend_ready());
         assert_eq!(
             taken.paths,
             vec!["/tmp/kalamos-test/a.md", "/tmp/kalamos-test/b.md"]

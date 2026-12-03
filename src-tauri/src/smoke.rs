@@ -1,0 +1,496 @@
+//! Real-app smoke test harness (#175).
+//!
+//! Compiled ONLY when the `smoke-test` Cargo feature is explicitly enabled, and
+//! forbidden in release builds via `compile_error!`. Provides:
+//! - Isolated app data / config / WebView storage (`KALAMOS_SMOKE_DATA_DIR`) so
+//!   smoke tests never touch real user settings or a running Kalamos instance.
+//! - A non-blocking `"dialog"` plugin replacement (active ONLY when
+//!   `KALAMOS_SMOKE_MODE` is set) so `file.exportPdf` runs the real export
+//!   pipeline without blocking on an OS Save File dialog.
+//! - Early JS error capture (`window.__kalamosSmokeErrors`) and, on macOS
+//!   (`KALAMOS_SMOKE_MODE=macos`), the self-driving smoke driver.
+//! - Narrow test-only IPC commands (`smoke_*`) used by both the macOS
+//!   self-driving runner and the Windows `tauri-driver` WebDriver runner.
+
+#[cfg(not(debug_assertions))]
+compile_error!(
+    "The `smoke-test` Cargo feature must never be enabled in release builds."
+);
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::Serialize;
+use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime, Url};
+use tauri::utils::config::AppDirectoriesOverride;
+
+use crate::error::{AppError, ErrorKind};
+use crate::menu::{MenuActionPayload, MENU_ACTION_EVENT};
+use crate::open_with::{handle_opened_urls, PendingOpenFiles};
+use crate::window_state::{MonitorBounds, MAIN_WINDOW_LABEL};
+
+/// Distinctive marker embedded ONLY in `smoke-test` builds so CI and release
+/// verification (`scripts/check-no-smoke-in-binary.mjs`) can confirm release
+/// binaries contain zero smoke-test code.
+#[used]
+static SMOKE_BINARY_MARKER: &[u8] = b"KALAMOS_SMOKE_TEST_HARNESS_ENABLED";
+
+const ENV_SMOKE_MODE: &str = "KALAMOS_SMOKE_MODE";
+const ENV_SMOKE_DATA_DIR: &str = "KALAMOS_SMOKE_DATA_DIR";
+const ENV_SMOKE_WORK_DIR: &str = "KALAMOS_SMOKE_WORK_DIR";
+const ENV_SMOKE_PHASE: &str = "KALAMOS_SMOKE_PHASE";
+const ENV_SMOKE_PRIMARY_FILE: &str = "KALAMOS_SMOKE_PRIMARY_FILE";
+const ENV_SMOKE_SECONDARY_FILE: &str = "KALAMOS_SMOKE_SECONDARY_FILE";
+const ENV_SMOKE_PDF_OUT: &str = "KALAMOS_SMOKE_PDF_OUT";
+const ENV_SMOKE_REPORT_PATH: &str = "KALAMOS_SMOKE_REPORT_PATH";
+const ENV_SMOKE_EDIT_MARKER: &str = "KALAMOS_SMOKE_EDIT_MARKER";
+const ENV_SMOKE_PRIMARY_EXPECTED: &str = "KALAMOS_SMOKE_PRIMARY_EXPECTED";
+const ENV_SMOKE_SECONDARY_EXPECTED: &str = "KALAMOS_SMOKE_SECONDARY_EXPECTED";
+
+const EARLY_ERROR_COLLECTOR_JS: &str = r#"
+(() => {
+  if (!Array.isArray(window.__kalamosSmokeErrors)) {
+    window.__kalamosSmokeErrors = [];
+  }
+  window.addEventListener("error", (event) => {
+    window.__kalamosSmokeErrors.push({
+      kind: "error",
+      message: event.message || String(event.error || "Unknown error"),
+      source: event.filename || "",
+      line: event.lineno || 0,
+      col: event.colno || 0,
+    });
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    window.__kalamosSmokeErrors.push({
+      kind: "unhandledrejection",
+      message:
+        reason instanceof Error
+          ? reason.stack || reason.message
+          : String(reason),
+    });
+  });
+})();
+"#;
+
+const MACOS_DRIVER_JS: &str = include_str!("smoke_macos_driver.js");
+
+/// Managed state holding the next path returned by the smoke dialog `save` command.
+#[derive(Default)]
+pub struct SmokeDialogState {
+    next_save_path: Mutex<Option<String>>,
+}
+
+impl SmokeDialogState {
+    pub fn new() -> Self {
+        let initial = std::env::var(ENV_SMOKE_PDF_OUT)
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        Self {
+            next_save_path: Mutex::new(initial),
+        }
+    }
+
+    pub fn set_next_save_path(&self, path: Option<String>) {
+        let mut guard = self
+            .next_save_path
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *guard = path.filter(|v| !v.trim().is_empty());
+    }
+
+    pub fn take_next_save_path(&self) -> Option<String> {
+        let mut guard = self
+            .next_save_path
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.take()
+    }
+}
+
+/// Returns the active smoke mode (`"macos"` or `"webdriver"`), if enabled via env.
+pub fn smoke_mode() -> Option<String> {
+    std::env::var(ENV_SMOKE_MODE)
+        .ok()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| s == "macos" || s == "webdriver")
+}
+
+/// Returns `true` when running inside an automated smoke session.
+pub fn is_smoke_mode() -> bool {
+    smoke_mode().is_some()
+}
+
+/// Overrides the Tauri context so smoke runs use an isolated app data directory,
+/// isolated bundle identifier (avoiding Windows single-instance mutex collisions),
+/// and ephemeral WebKit storage on macOS.
+pub fn configure_context(context: &mut tauri::Context<tauri::Wry>) {
+    // Keep the static marker reachable so the linker cannot dead-strip it.
+    let _ = std::hint::black_box(SMOKE_BINARY_MARKER);
+
+    let Some(raw_dir) = std::env::var_os(ENV_SMOKE_DATA_DIR).filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let dir = PathBuf::from(raw_dir);
+    if let Err(err) = fs::create_dir_all(&dir) {
+        eprintln!(
+            "[smoke] Failed to create KALAMOS_SMOKE_DATA_DIR ({}): {err}",
+            dir.display()
+        );
+        return;
+    }
+    let resolved = crate::platform::canonicalize(&dir).unwrap_or(dir);
+    let config = context.config_mut();
+    config.identifier = "io.kalamos.app.smoke".to_string();
+    config.app.app_directories_override = Some(AppDirectoriesOverride::Root(resolved));
+
+    #[cfg(target_os = "macos")]
+    for window in &mut config.app.windows {
+        window.incognito = true;
+    }
+}
+
+/// Builds the smoke init-script plugin (injects early JS error capture and, on
+/// macOS self-driving mode, the automated smoke driver).
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    let mut builder = PluginBuilder::new("smoke-test");
+    if let Some(mode) = smoke_mode() {
+        let script = if mode == "macos" {
+            format!("{EARLY_ERROR_COLLECTOR_JS}\n{MACOS_DRIVER_JS}")
+        } else {
+            EARLY_ERROR_COLLECTOR_JS.to_string()
+        };
+        builder = builder.js_init_script(script);
+    }
+    builder.build()
+}
+
+mod dialog_commands {
+    use super::SmokeDialogState;
+
+    #[tauri::command]
+    pub fn save(state: tauri::State<'_, SmokeDialogState>) -> Option<String> {
+        state.take_next_save_path()
+    }
+
+    #[tauri::command]
+    pub fn open() -> Option<String> {
+        None
+    }
+
+    #[tauri::command]
+    pub fn message() -> String {
+        "Ok".to_string()
+    }
+
+    #[tauri::command]
+    pub fn ask() -> bool {
+        false
+    }
+
+    #[tauri::command]
+    pub fn confirm() -> bool {
+        false
+    }
+}
+
+/// Non-blocking replacement for `tauri-plugin-dialog` active ONLY during smoke
+/// runs so `file.exportPdf` never hangs on an OS Save File dialog.
+pub fn dialog_plugin<R: Runtime>() -> TauriPlugin<R> {
+    PluginBuilder::new("dialog")
+        .invoke_handler(tauri::generate_handler![
+            dialog_commands::save,
+            dialog_commands::open,
+            dialog_commands::message,
+            dialog_commands::ask,
+            dialog_commands::confirm,
+        ])
+        .build()
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmokeConfig {
+    pub mode: String,
+    pub phase: u32,
+    pub pid: u32,
+    pub primary_file: String,
+    pub secondary_file: String,
+    pub pdf_out: String,
+    pub edit_marker: String,
+    pub primary_expected_text: String,
+    pub secondary_expected_text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmokeRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmokeMonitorInfo {
+    pub bounds: SmokeRect,
+    pub work_area: SmokeRect,
+    pub scale_factor: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SmokeWindowRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f64,
+    pub title: String,
+    pub pid: u32,
+    pub monitor: Option<SmokeMonitorInfo>,
+}
+
+fn require_smoke_mode() -> Result<String, AppError> {
+    smoke_mode().ok_or_else(|| {
+        AppError::new(
+            ErrorKind::PermissionDenied,
+            "smoke commands require KALAMOS_SMOKE_MODE to be set",
+        )
+    })
+}
+
+#[tauri::command]
+pub fn smoke_get_config() -> Result<SmokeConfig, AppError> {
+    let mode = require_smoke_mode()?;
+    let phase = std::env::var(ENV_SMOKE_PHASE)
+        .ok()
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .unwrap_or(1);
+    Ok(SmokeConfig {
+        mode,
+        phase,
+        pid: std::process::id(),
+        primary_file: std::env::var(ENV_SMOKE_PRIMARY_FILE).unwrap_or_default(),
+        secondary_file: std::env::var(ENV_SMOKE_SECONDARY_FILE).unwrap_or_default(),
+        pdf_out: std::env::var(ENV_SMOKE_PDF_OUT).unwrap_or_default(),
+        edit_marker: std::env::var(ENV_SMOKE_EDIT_MARKER)
+            .unwrap_or_else(|_| "SMOKE_EDIT_MARKER_175".to_string()),
+        primary_expected_text: std::env::var(ENV_SMOKE_PRIMARY_EXPECTED)
+            .unwrap_or_else(|_| "Kalamos 煙霧測試文件".to_string()),
+        secondary_expected_text: std::env::var(ENV_SMOKE_SECONDARY_EXPECTED)
+            .unwrap_or_else(|_| "第二個分頁".to_string()),
+    })
+}
+
+#[tauri::command]
+pub fn smoke_is_frontend_ready(
+    pending: tauri::State<'_, PendingOpenFiles>,
+) -> Result<bool, AppError> {
+    require_smoke_mode()?;
+    Ok(pending.is_frontend_ready())
+}
+
+#[tauri::command]
+pub fn smoke_open_files(app: AppHandle, paths: Vec<String>) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    let mut urls = Vec::with_capacity(paths.len());
+    for raw in paths {
+        let url = Url::from_file_path(Path::new(&raw)).map_err(|()| {
+            AppError::invalid_path(format!("Cannot convert path to file URL: {raw}"))
+        })?;
+        urls.push(url);
+    }
+    handle_opened_urls(&app, &urls);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn smoke_emit_menu_action(
+    app: AppHandle,
+    action: String,
+    arg: Option<String>,
+) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    app.emit(MENU_ACTION_EVENT, MenuActionPayload { action, arg })
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("emit menu-action failed: {e}")))
+}
+
+#[tauri::command]
+pub fn smoke_set_next_save_path(
+    state: tauri::State<'_, SmokeDialogState>,
+    path: String,
+) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    state.set_next_save_path(Some(path));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn smoke_get_window_rect(app: AppHandle) -> Result<SmokeWindowRect, AppError> {
+    require_smoke_mode()?;
+    let window = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or_else(|| AppError::not_found("main window not found"))?;
+    let pos = window
+        .outer_position()
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("outer_position failed: {e}")))?;
+    let size = window
+        .inner_size()
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("inner_size failed: {e}")))?;
+    let scale_factor = window.scale_factor().unwrap_or(1.0);
+    let title = window.title().unwrap_or_default();
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .map(|m| {
+            let mb = MonitorBounds::from_tauri(&m);
+            SmokeMonitorInfo {
+                bounds: SmokeRect {
+                    x: mb.bounds.x,
+                    y: mb.bounds.y,
+                    width: mb.bounds.width,
+                    height: mb.bounds.height,
+                },
+                work_area: SmokeRect {
+                    x: mb.work_area.x,
+                    y: mb.work_area.y,
+                    width: mb.work_area.width,
+                    height: mb.work_area.height,
+                },
+                scale_factor: mb.scale_factor,
+            }
+        });
+    Ok(SmokeWindowRect {
+        x: pos.x,
+        y: pos.y,
+        width: size.width,
+        height: size.height,
+        scale_factor,
+        title,
+        pid: std::process::id(),
+        monitor,
+    })
+}
+
+#[tauri::command]
+pub fn smoke_set_window_rect(
+    app: AppHandle,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    let window = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or_else(|| AppError::not_found("main window not found"))?;
+    window
+        .set_size(PhysicalSize::new(width, height))
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("set_size failed: {e}")))?;
+    window
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("set_position failed: {e}")))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn smoke_request_close(app: AppHandle) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    let window = app
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or_else(|| AppError::not_found("main window not found"))?;
+    window
+        .close()
+        .map_err(|e| AppError::new(ErrorKind::Io, format!("window.close failed: {e}")))
+}
+
+#[tauri::command]
+pub fn smoke_exit(app: AppHandle, code: i32) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    app.exit(code);
+    Ok(())
+}
+
+fn ensure_within_work_dir(path: &Path) -> Result<PathBuf, AppError> {
+    let work_dir = std::env::var_os(ENV_SMOKE_WORK_DIR)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorKind::PermissionDenied,
+                "KALAMOS_SMOKE_WORK_DIR is not set",
+            )
+        })?;
+    let canon_work = crate::platform::canonicalize(&work_dir)?;
+    let canon_path = crate::platform::canonicalize(path)?;
+    if !canon_path.starts_with(&canon_work) {
+        return Err(AppError::new(
+            ErrorKind::PermissionDenied,
+            format!(
+                "smoke_read_file_text refused path outside KALAMOS_SMOKE_WORK_DIR: {}",
+                path.display()
+            ),
+        ));
+    }
+    Ok(canon_path)
+}
+
+#[tauri::command]
+pub fn smoke_read_file_text(path: String) -> Result<String, AppError> {
+    require_smoke_mode()?;
+    let verified = ensure_within_work_dir(Path::new(&path))?;
+    fs::read_to_string(verified).map_err(AppError::from)
+}
+
+#[tauri::command]
+pub fn smoke_write_report(report_json: String) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    let report_path = std::env::var_os(ENV_SMOKE_REPORT_PATH)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorKind::InvalidPath,
+                "KALAMOS_SMOKE_REPORT_PATH is not set",
+            )
+        })?;
+    if let Some(parent) = report_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = report_path.with_extension("json.tmp");
+    fs::write(&tmp, report_json.as_bytes())?;
+    fs::rename(&tmp, &report_path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn smoke_dialog_state_consumes_save_path_once() {
+        let state = SmokeDialogState {
+            next_save_path: Mutex::new(None),
+        };
+        assert_eq!(state.take_next_save_path(), None);
+        state.set_next_save_path(Some("/tmp/kalamos-test/out.pdf".to_string()));
+        assert_eq!(
+            state.take_next_save_path().as_deref(),
+            Some("/tmp/kalamos-test/out.pdf")
+        );
+        assert_eq!(state.take_next_save_path(), None);
+    }
+
+    #[test]
+    fn smoke_marker_is_non_empty_ascii() {
+        assert!(SMOKE_BINARY_MARKER.is_ascii());
+        assert!(!SMOKE_BINARY_MARKER.is_empty());
+    }
+}

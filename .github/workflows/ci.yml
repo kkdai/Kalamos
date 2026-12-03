@@ -66,6 +66,16 @@ jobs:
       - name: Run Rust clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
+      - name: Verify default binary excludes smoke-test code
+        shell: bash
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml --bin kalamos
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            node scripts/check-no-smoke-in-binary.mjs src-tauri/target/debug/kalamos.exe
+          else
+            node scripts/check-no-smoke-in-binary.mjs src-tauri/target/debug/kalamos
+          fi
+
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
