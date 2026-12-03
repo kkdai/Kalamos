@@ -21,6 +21,7 @@ function makeValues(
     contentWidth: 720,
     autoPairBrackets: true,
     autoPairMarkdown: false,
+    smartPaste: true,
     codeLineNumbers: false,
     mathAutoNumber: false,
     theme: "papyros",

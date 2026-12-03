@@ -15,6 +15,7 @@ const MERMAID_URL_RE = /diagram-engine|mermaid|dompurify/i;
 const EXPORT_URL_RE =
   /\/src\/export\/|\/assets\/(?:html|pandoc|pdf|format-picker|rich-text)-/i;
 const EMOJI_URL_RE = /gemoji/i;
+const SMART_PASTE_URL_RE = /smart-paste-convert|turndown/i;
 
 function trackRequests(page: import("@playwright/test").Page): string[] {
   const urls: string[] = [];
@@ -54,18 +55,22 @@ test("#146 plain document never loads MathJax, Mermaid, gemoji, or export module
   const engineState = await page.evaluate(async () => {
     const math = await import("/src/editor/math.ts" as string);
     const diagrams = await import("/src/editor/diagrams.ts" as string);
+    const smartPaste = await import("/src/editor/smart-paste.ts" as string);
     return {
       mathLoaded: math.isMathEngineLoaded(),
       diagramLoaded: diagrams.isDiagramEngineLoaded(),
+      smartPasteLoaded: smartPaste.isSmartPasteEngineLoaded(),
     };
   });
 
   expect(engineState.mathLoaded).toBe(false);
   expect(engineState.diagramLoaded).toBe(false);
+  expect(engineState.smartPasteLoaded).toBe(false);
   expect(urls.filter((u) => MATH_URL_RE.test(u))).toEqual([]);
   expect(urls.filter((u) => MERMAID_URL_RE.test(u))).toEqual([]);
   expect(urls.filter((u) => EXPORT_URL_RE.test(u))).toEqual([]);
   expect(urls.filter((u) => EMOJI_URL_RE.test(u))).toEqual([]);
+  expect(urls.filter((u) => SMART_PASTE_URL_RE.test(u))).toEqual([]);
 });
 
 test("#146 math loads MathJax on demand without loading Mermaid", async ({

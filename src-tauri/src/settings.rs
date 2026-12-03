@@ -120,6 +120,10 @@ fn default_welcome_shown_on_disk() -> bool {
     true
 }
 
+fn default_smart_paste() -> bool {
+    true
+}
+
 /// #169: one named tab remembered across launches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -202,6 +206,9 @@ pub struct Settings {
     pub auto_pair_brackets: bool,
     /// ED-09: auto-close Markdown * _ ` ~ (Cmd+Opt+Shift+P).
     pub auto_pair_markdown: bool,
+    /// #174: convert pasted HTML (web pages, Google Docs, Word) to Markdown (default on).
+    #[serde(default = "default_smart_paste")]
+    pub smart_paste: bool,
     /// #74 preferences: startup behaviour.
     pub startup_behavior: StartupBehavior,
     /// #74 preferences: autosave named documents after typing stops.
@@ -253,6 +260,7 @@ impl Default for Settings {
             upload_on_insert: false,
             auto_pair_brackets: true,
             auto_pair_markdown: false,
+            smart_paste: true,
             startup_behavior: StartupBehavior::RestoreFolder,
             auto_save: true,
             auto_check_updates: true,
@@ -433,6 +441,7 @@ mod tests {
         assert_eq!(v["uploadOnInsert"], false);
         assert_eq!(v["autoPairBrackets"], true);
         assert_eq!(v["autoPairMarkdown"], false);
+        assert_eq!(v["smartPaste"], true);
         assert_eq!(v["startupBehavior"], "restoreFolder");
         assert_eq!(v["autoSave"], true);
         assert_eq!(v["autoCheckUpdates"], true);
@@ -469,6 +478,7 @@ mod tests {
             upload_on_insert: true,
             auto_pair_brackets: false,
             auto_pair_markdown: true,
+            smart_paste: false,
             startup_behavior: StartupBehavior::Blank,
             auto_save: false,
             auto_check_updates: false,
@@ -727,6 +737,7 @@ mod tests {
         assert!(!loaded.upload_on_insert);
         // Existing settings.json without welcomeShown must not trigger first-launch welcome.
         assert!(loaded.welcome_shown);
+        assert!(loaded.smart_paste);
         assert!(loaded.open_tabs.is_empty());
         assert_eq!(loaded.active_tab, None);
     }
@@ -1071,5 +1082,24 @@ mod tests {
         assert_eq!(recovered.font_size, 21);
         assert!(recovered.open_tabs.is_empty());
         assert_eq!(recovered.active_tab, None);
+    }
+
+    #[test]
+    fn reads_settings_without_smart_paste_and_roundtrips_it() {
+        let dir = tempdir().expect("tempdir");
+        let settings_path = dir.path().join("settings.json");
+        // Legacy settings file written before #174 has no smartPaste key.
+        fs::write(&settings_path, r#"{ "theme": "papyros", "autoPairBrackets": true }"#)
+            .expect("write legacy settings without smartPaste");
+
+        let mut loaded = get_settings_in(dir.path()).expect("load legacy settings");
+        assert!(loaded.smart_paste);
+
+        loaded.smart_paste = false;
+        set_settings_in(dir.path(), &loaded).expect("save settings");
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(raw["smartPaste"], false);
+        assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
     }
 }

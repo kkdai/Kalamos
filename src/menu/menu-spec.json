@@ -190,6 +190,12 @@
       },
       { "type": "predefined", "item": "paste", "labelKey": "menu.edit.paste" },
       {
+        "type": "action",
+        "id": "edit.pastePlainText",
+        "labelKey": "menu.edit.pastePlainText",
+        "accel": "CmdOrCtrl+Alt+Shift+V"
+      },
+      {
         "type": "predefined",
         "item": "selectAll",
         "labelKey": "menu.edit.selectAll"

@@ -51,6 +51,8 @@ import {
   openFind,
   revealRange,
 } from "./editor/search";
+import { insertPastedText } from "./editor/smart-paste";
+import { pastePlainTextIntoTableCell } from "./editor/tables";
 import { createWordCounter, type WordCounter } from "./editor/word-count-view";
 import {
   FOCUS_MODE_MESSAGE,
@@ -116,6 +118,7 @@ import {
   pickSavePdfPath,
   quitApp,
   type RecoveryEntry,
+  readClipboardText,
   readHistoryVersion,
   restartApp,
   revealExportedFile,
@@ -399,6 +402,8 @@ export interface KalamosApp {
   /** #144: copy selection or whole document as rich text / HTML (Cmd+Opt+Shift+C). */
   copyRichText: () => Promise<boolean>;
   isCopyingRichText: () => boolean;
+  /** #174: paste clipboard content as plain text (Cmd+Opt+Shift+V). */
+  pastePlainText: () => Promise<boolean>;
   dropImageFiles: (
     paths: string[],
     position?: { x: number; y: number },
@@ -775,6 +780,7 @@ export function createKalamosApp(
       typewriterMode: editor.isTypewriterMode(),
       autoPairBrackets: editor.isAutoPairBrackets(),
       autoPairMarkdown: editor.isAutoPairMarkdown(),
+      smartPaste: editor.isSmartPaste(),
       recentFiles: [...recentFiles],
       ...patch,
     };
@@ -894,6 +900,9 @@ export function createKalamosApp(
     onAutoPairMarkdownChange: (autoPairMarkdown) => {
       setStatus(AUTO_PAIR_MARKDOWN_MESSAGE(autoPairMarkdown), false);
       void persistEditorSettingPatch({ autoPairMarkdown });
+    },
+    onSmartPasteChange: (smartPaste) => {
+      void persistEditorSettingPatch({ smartPaste });
     },
     onOpenRelativeLink: async (relativePath, slug, view) => {
       if (active.path === null) {
@@ -2105,6 +2114,7 @@ export function createKalamosApp(
       contentWidth: clampContentWidth(currentSettings.contentWidth ?? 720),
       autoPairBrackets: editor.isAutoPairBrackets(),
       autoPairMarkdown: editor.isAutoPairMarkdown(),
+      smartPaste: editor.isSmartPaste(),
       codeLineNumbers: editor.isCodeLineNumbers(),
       mathAutoNumber: editor.isMathAutoNumber(),
       theme: themeMenu.getCurrentTheme(),
@@ -2191,6 +2201,8 @@ export function createKalamosApp(
       editor.setAutoPairBrackets(patch.autoPairBrackets, true);
     if (patch.autoPairMarkdown !== undefined)
       editor.setAutoPairMarkdown(patch.autoPairMarkdown, true);
+    if (patch.smartPaste !== undefined)
+      editor.setSmartPaste(patch.smartPaste, true);
     if (patch.codeLineNumbers !== undefined)
       editor.setCodeLineNumbers(patch.codeLineNumbers, true);
     if (patch.mathAutoNumber !== undefined)
@@ -2332,6 +2344,7 @@ export function createKalamosApp(
     "file.exportPandoc": () => exportDocumentAs(),
     "file.import": () => importDocument(),
     "edit.copyRichText": () => copyRichText(),
+    "edit.pastePlainText": () => pastePlainText(),
     "edit.find": () => openFind(editor.view),
     "edit.replace": () => openFind(editor.view, { replace: true }),
     "edit.findNext": () => findNextMatch(editor.view),
@@ -2543,6 +2556,11 @@ export function createKalamosApp(
     if (event.altKey && event.shiftKey && event.code === "KeyC") {
       event.preventDefault();
       void copyRichText();
+      return;
+    }
+    if (event.altKey && event.shiftKey && event.code === "KeyV") {
+      event.preventDefault();
+      void pastePlainText();
       return;
     }
     if (event.code === "KeyF" && !event.shiftKey) {
@@ -3108,6 +3126,47 @@ export function createKalamosApp(
     return newTab();
   }
 
+  async function pastePlainText(): Promise<boolean> {
+    let text = "";
+    try {
+      text = await readClipboardText();
+    } catch {
+      return false;
+    }
+    if (!text) return false;
+    const activeEl = document.activeElement;
+    if (
+      activeEl instanceof HTMLInputElement ||
+      activeEl instanceof HTMLTextAreaElement
+    ) {
+      if (activeEl.readOnly || activeEl.disabled) return false;
+      const start = activeEl.selectionStart ?? activeEl.value.length;
+      const end = activeEl.selectionEnd ?? activeEl.value.length;
+      const normalized = text.replace(/\r\n?/g, "\n");
+      if (typeof activeEl.setRangeText === "function") {
+        activeEl.setRangeText(normalized, start, end, "end");
+      } else {
+        activeEl.value =
+          activeEl.value.slice(0, start) +
+          normalized +
+          activeEl.value.slice(end);
+      }
+      activeEl.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }
+    if (activeEl instanceof HTMLElement) {
+      const cell = activeEl.closest<HTMLElement>(".k-table-cell-content");
+      if (cell && editor.view.dom.contains(cell)) {
+        return pastePlainTextIntoTableCell(editor.view, cell, text);
+      }
+    }
+    const inserted = insertPastedText(editor.view, text);
+    if (inserted && !editor.view.dom.contains(document.activeElement)) {
+      editor.view.focus();
+    }
+    return inserted;
+  }
+
   let copyingRichText = false;
 
   async function copyRichText(): Promise<boolean> {
@@ -3501,6 +3560,7 @@ export function createKalamosApp(
       editor.setTypewriterMode(Boolean(settings.typewriterMode), false);
       editor.setAutoPairBrackets(settings.autoPairBrackets ?? true, false);
       editor.setAutoPairMarkdown(Boolean(settings.autoPairMarkdown), false);
+      editor.setSmartPaste(settings.smartPaste ?? true, false);
       recentFiles = sanitizeRecentFiles(settings.recentFiles);
       quickOpen.setRecentFiles(recentFiles);
     } else {
@@ -3716,6 +3776,7 @@ export function createKalamosApp(
     isExportingPdf: () => exportingPdf,
     copyRichText,
     isCopyingRichText: () => copyingRichText,
+    pastePlainText,
     dropImageFiles,
     insertPastedImages,
     restoreRecovery,
