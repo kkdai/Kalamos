@@ -1,5 +1,8 @@
 import {
+  cpSync,
+  existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -422,4 +425,118 @@ export function verifyWindowRectRestored(
     );
   }
   return diffs;
+}
+
+/**
+ * Parse a 4-part dotted version string (e.g. `157.0.4341.60`).
+ */
+export function parseFourPartVersion(raw) {
+  const match = /^\s*(\d+)\.(\d+)\.(\d+)\.(\d+)\s*$/.exec(String(raw ?? ""));
+  if (!match) return null;
+  return {
+    full: `${match[1]}.${match[2]}.${match[3]}.${match[4]}`,
+    major: Number.parseInt(match[1], 10),
+    minor: Number.parseInt(match[2], 10),
+    build: Number.parseInt(match[3], 10),
+    patch: Number.parseInt(match[4], 10),
+  };
+}
+
+/**
+ * Extract the 4-part version from `msedgedriver --version` output, e.g.:
+ * `Microsoft Edge WebDriver 157.0.4341.60 (fbcb2989...)`
+ */
+export function parseEdgeDriverVersionOutput(output) {
+  const match = /(\d+\.\d+\.\d+\.\d+)/.exec(String(output ?? ""));
+  return match ? parseFourPartVersion(match[1]) : null;
+}
+
+export function isExactVersionMatch(wv2VersionRaw, driverVersionRaw) {
+  const wv2 = parseFourPartVersion(wv2VersionRaw);
+  const drv = parseFourPartVersion(driverVersionRaw);
+  return Boolean(wv2 && drv && wv2.full === drv.full);
+}
+
+export function isMajorVersionMatch(wv2VersionRaw, driverVersionRaw) {
+  const wv2 = parseFourPartVersion(wv2VersionRaw);
+  const drv = parseFourPartVersion(driverVersionRaw);
+  return Boolean(wv2 && drv && wv2.major === drv.major);
+}
+
+/**
+ * Return the last `maxLines` lines of `text` (handles both LF and CRLF).
+ */
+export function tailLines(text, maxLines = 100) {
+  const raw = String(text ?? "").replace(/\r\n/g, "\n");
+  if (!raw.trim()) return "";
+  const lines = raw.split("\n");
+  // Drop a single trailing empty entry caused by a final newline.
+  if (lines.length > 0 && lines[lines.length - 1] === "") {
+    lines.pop();
+  }
+  return lines.slice(-Math.max(1, maxLines)).join("\n");
+}
+
+/**
+ * Copy all smoke logs, screenshots, reports, and persisted app-data files into
+ * `destDir` (e.g. `KALAMOS_SMOKE_ARTIFACT_DIR`).
+ */
+export function copyFailureArtifacts(workspace, destDir) {
+  if (!destDir) return null;
+  const target = resolve(destDir);
+  mkdirSync(target, { recursive: true });
+  if (existsSync(workspace.artifactsDir)) {
+    for (const entry of readdirSync(workspace.artifactsDir)) {
+      cpSync(join(workspace.artifactsDir, entry), join(target, entry), {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
+  for (const name of ["settings.json", ".window-state.json"]) {
+    const src = join(workspace.appDataDir, name);
+    if (existsSync(src)) {
+      cpSync(src, join(target, `app-data-${name}`), { force: true });
+    }
+  }
+  return target;
+}
+
+/**
+ * Collect the last `maxLines` lines from every `.log` and `.json` artifact in
+ * `artifactsDir` so CI failure logs display diagnostics inline.
+ */
+export function collectLogTails(artifactsDir, maxLines = 100) {
+  if (!artifactsDir || !existsSync(artifactsDir)) return [];
+  const entries = readdirSync(artifactsDir)
+    .filter((name) => name.endsWith(".log") || name.endsWith(".json"))
+    .sort();
+  return entries.map((name) => {
+    const fullPath = join(artifactsDir, name);
+    let content = "";
+    try {
+      content = readFileSync(fullPath, "utf8");
+    } catch (err) {
+      content = `(failed to read: ${String(err)})`;
+    }
+    return {
+      name,
+      bytes: Buffer.byteLength(content, "utf8"),
+      tail: tailLines(content, maxLines),
+    };
+  });
+}
+
+export function dumpFailureLogsToConsole(artifactsDir, prefix, maxLines = 100) {
+  const logs = collectLogTails(artifactsDir, maxLines);
+  if (logs.length === 0) {
+    console.error(`${prefix} No log files found in ${artifactsDir}`);
+    return;
+  }
+  for (const entry of logs) {
+    console.error(
+      `${prefix} ===== ${entry.name} (${entry.bytes} bytes, last ${maxLines} lines) =====`,
+    );
+    console.error(entry.tail || "(empty)");
+  }
 }

@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -11,11 +17,18 @@ import {
   scanBufferForSmokeMarkers,
 } from "../scripts/check-no-smoke-in-binary.mjs";
 import {
+  collectLogTails,
   computeTargetWindowRect,
+  copyFailureArtifacts,
   inspectPdfBuffer,
   isBuiltinKalamosFont,
+  isExactVersionMatch,
+  isMajorVersionMatch,
   normalizePdfFontName,
+  parseEdgeDriverVersionOutput,
+  parseFourPartVersion,
   resolveSmokeBaseDir,
+  tailLines,
   verifyWindowRectRestored,
 } from "../scripts/smoke-shared.mjs";
 
@@ -242,6 +255,98 @@ describe("check-no-smoke-in-binary", () => {
       assert.ok(presentResult.found.includes(SMOKE_BINARY_MARKERS[0]));
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("smoke-shared Windows WebView2/msedgedriver version helpers", () => {
+  it("parses strict 4-part version strings and msedgedriver --version output", () => {
+    assert.deepEqual(parseFourPartVersion("157.0.4341.60"), {
+      full: "157.0.4341.60",
+      major: 157,
+      minor: 0,
+      build: 4341,
+      patch: 60,
+    });
+    assert.equal(parseFourPartVersion("157.0"), null);
+    assert.equal(parseFourPartVersion("not-a-version"), null);
+
+    const parsed = parseEdgeDriverVersionOutput(
+      "Microsoft Edge WebDriver 157.0.4341.60 (fbcb2989a6c61b72a4919fe1028e58e70131cd46)\r\n",
+    );
+    assert.equal(parsed?.full, "157.0.4341.60");
+    assert.equal(parsed?.major, 157);
+    assert.equal(parseEdgeDriverVersionOutput("unknown output"), null);
+  });
+
+  it("distinguishes exact and major version matches", () => {
+    assert.equal(isExactVersionMatch("157.0.4341.60", "157.0.4341.60"), true);
+    assert.equal(isExactVersionMatch("157.0.4341.60", "157.0.4341.59"), false);
+    assert.equal(isExactVersionMatch("157.0.4341.60", "158.0.4400.1"), false);
+    assert.equal(isMajorVersionMatch("157.0.4341.60", "157.0.4341.59"), true);
+    assert.equal(isMajorVersionMatch("157.0.4341.60", "158.0.4400.1"), false);
+  });
+});
+
+describe("smoke-shared failure log collection and artifact copying", () => {
+  it("tails the last N lines across LF and CRLF inputs", () => {
+    assert.equal(tailLines("", 100), "");
+    assert.equal(tailLines("a\r\nb\r\nc\r\n", 2), "b\nc");
+    const many = Array.from({ length: 150 }, (_, i) => `line-${i + 1}`).join(
+      "\n",
+    );
+    const tailed = tailLines(many, 100).split("\n");
+    assert.equal(tailed.length, 100);
+    assert.equal(tailed[0], "line-51");
+    assert.equal(tailed[99], "line-150");
+  });
+
+  it("copies all logs and app data files to KALAMOS_SMOKE_ARTIFACT_DIR and summarizes tails", () => {
+    const base = mkdtempSync(join(tmpdir(), "kalamos-smoke-artifacts-"));
+    try {
+      const workspace = {
+        artifactsDir: join(base, "run", "artifacts"),
+        appDataDir: join(base, "run", "app-data"),
+      };
+      const destDir = join(base, "uploaded");
+      mkdirSync(workspace.artifactsDir, { recursive: true });
+      mkdirSync(workspace.appDataDir, { recursive: true });
+
+      writeFileSync(
+        join(workspace.artifactsDir, "tauri-driver.log"),
+        "driver line 1\ndriver line 2\n",
+      );
+      writeFileSync(
+        join(workspace.artifactsDir, "app.log"),
+        "app startup line\n",
+      );
+      writeFileSync(
+        join(workspace.appDataDir, "settings.json"),
+        '{"autoSave":false}',
+      );
+
+      copyFailureArtifacts(workspace, destDir);
+      assert.equal(
+        readFileSync(join(destDir, "tauri-driver.log"), "utf8"),
+        "driver line 1\ndriver line 2\n",
+      );
+      assert.equal(
+        readFileSync(join(destDir, "app.log"), "utf8"),
+        "app startup line\n",
+      );
+      assert.equal(
+        readFileSync(join(destDir, "app-data-settings.json"), "utf8"),
+        '{"autoSave":false}',
+      );
+
+      const tails = collectLogTails(destDir, 100);
+      assert.deepEqual(
+        tails.map((t) => t.name),
+        ["app-data-settings.json", "app.log", "tauri-driver.log"],
+      );
+      assert.equal(tails[2].tail, "driver line 1\ndriver line 2");
+    } finally {
+      rmSync(base, { recursive: true, force: true });
     }
   });
 });

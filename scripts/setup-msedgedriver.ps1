@@ -1,16 +1,19 @@
-<#
+﻿<#
 .SYNOPSIS
-Ensures an `msedgedriver.exe` matching the installed WebView2 Runtime major
-version is available for `tauri-driver` on Windows.
+Ensures an `msedgedriver.exe` matching the installed Microsoft Edge WebView2
+Runtime version is available for `tauri-driver` on Windows.
 
 .DESCRIPTION
-Detects the installed Microsoft Edge WebView2 Runtime version from the Windows
-registry (falling back to installed `msedge.exe`), reuses an existing
-`msedgedriver.exe` if its major version matches, or downloads the matching
-`edgedriver_win64.zip` from Microsoft's official Edge WebDriver CDN into a
-temporary directory.
+Reads the installed WebView2 Runtime version strictly from the Windows registry
+(`EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}` `pv` value — never
+from the standalone Edge browser binary). Reuses an existing `msedgedriver.exe`
+only when its exact 4-part version matches the WebView2 Runtime; otherwise
+downloads the exact matching `edgedriver_win64.zip` from Microsoft's official
+Edge WebDriver CDN (falling back to `LATEST_RELEASE_<major>_WINDOWS` only if
+the exact build zip is not published).
 
-If `GITHUB_ENV` is set, writes `KALAMOS_SMOKE_EDGE_DRIVER=<path>` to it.
+If `GITHUB_ENV` is set, exports `KALAMOS_SMOKE_EDGE_DRIVER=<path>` and
+`KALAMOS_SMOKE_WEBVIEW2_VERSION=<version>`.
 #>
 [CmdletBinding()]
 param(
@@ -18,45 +21,35 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
 
 function Get-WebView2Version {
+  $clientKey = "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
   $regPaths = @(
-    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
-    "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
-    "HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    "HKLM:\SOFTWARE\WOW6432Node\$clientKey",
+    "HKLM:\SOFTWARE\$clientKey",
+    "HKCU:\SOFTWARE\WOW6432Node\$clientKey",
+    "HKCU:\SOFTWARE\$clientKey"
   )
   foreach ($path in $regPaths) {
     if (Test-Path $path) {
       $pv = (Get-ItemProperty -Path $path -Name "pv" -ErrorAction SilentlyContinue).pv
-      if ($pv -and $pv -match '^\d+\.\d+\.\d+\.\d+$') {
-        return $pv
+      if ($pv -and $pv.Trim() -match '^\d+\.\d+\.\d+\.\d+$') {
+        return $pv.Trim()
       }
     }
   }
-  $edgeCandidates = @(
-    "$env:ProgramFiles (x86)\Microsoft\Edge\Application\msedge.exe",
-    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
-    "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe"
-  )
-  foreach ($edge in $edgeCandidates) {
-    if (Test-Path $edge) {
-      $ver = (Get-Item $edge).VersionInfo.ProductVersion
-      if ($ver -and $ver -match '^\d+\.\d+\.\d+\.\d+$') {
-        return $ver
-      }
-    }
-  }
-  throw "Could not detect installed Microsoft Edge WebView2 Runtime version."
+  throw "Could not detect installed WebView2 Runtime version from EdgeUpdate registry keys ({F3017226-FE2A-4295-8BDF-00C3A9A7E4C5})."
 }
 
-function Get-DriverMajorVersion([string]$ExePath) {
+function Get-DriverExactVersion([string]$ExePath) {
   if (-not $ExePath -or -not (Test-Path $ExePath)) {
     return $null
   }
   try {
     $out = (& $ExePath --version 2>&1 | Out-String).Trim()
-    if ($out -match '(\d+)\.\d+\.\d+\.\d+') {
-      return [int]$Matches[1]
+    if ($out -match '(\d+\.\d+\.\d+\.\d+)') {
+      return $Matches[1]
     }
   } catch {
     return $null
@@ -122,7 +115,7 @@ function Download-EdgeDriver([string]$Version, [string]$DestDir) {
 
 $wv2Version = Get-WebView2Version
 $wv2Major = [int]($wv2Version.Split('.')[0])
-Write-Host "Detected WebView2 Runtime version: $wv2Version (major $wv2Major)"
+Write-Host "Detected WebView2 Runtime version from registry: $wv2Version (major $wv2Major)"
 
 $candidates = @()
 if ($env:EDGEWEBDRIVER) {
@@ -135,31 +128,31 @@ if ($cmd -and $cmd.Source) {
 
 $selected = $null
 foreach ($candidate in $candidates | Select-Object -Unique) {
-  $driverMajor = Get-DriverMajorVersion $candidate
-  if ($driverMajor -eq $wv2Major) {
-    Write-Host "Reusing matching pre-installed msedgedriver: $candidate (major $driverMajor)"
+  $driverVer = Get-DriverExactVersion $candidate
+  if ($driverVer -eq $wv2Version) {
+    Write-Host "Reusing exact-matching pre-installed msedgedriver: $candidate ($driverVer)"
     $selected = $candidate
     break
-  } elseif ($driverMajor) {
-    Write-Host "Skipping mismatched msedgedriver at $candidate (major $driverMajor != $wv2Major)"
+  } elseif ($driverVer) {
+    Write-Host "Skipping mismatched msedgedriver at $candidate ($driverVer != $wv2Version)"
   }
 }
 
 if (-not $selected) {
   if (-not $OutDir) {
     $baseTemp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
-    $OutDir = Join-Path $baseTemp "kalamos-test\msedgedriver-$wv2Major"
+    $OutDir = Join-Path $baseTemp "kalamos-test\msedgedriver-$wv2Version"
   }
   $cachedExe = Join-Path $OutDir "msedgedriver.exe"
-  if ((Get-DriverMajorVersion $cachedExe) -eq $wv2Major) {
-    Write-Host "Reusing cached msedgedriver: $cachedExe"
+  if ((Get-DriverExactVersion $cachedExe) -eq $wv2Version) {
+    Write-Host "Reusing cached exact-matching msedgedriver: $cachedExe ($wv2Version)"
     $selected = $cachedExe
   } else {
     $selected = Download-EdgeDriver -Version $wv2Version -DestDir $OutDir
     if (-not $selected) {
       $resolved = Resolve-LatestVersionForMajor -Major $wv2Major
       if ($resolved) {
-        Write-Host "Resolved latest msedgedriver for major ${wv2Major}: $resolved"
+        Write-Host "Exact build zip unavailable; falling back to latest msedgedriver for major ${wv2Major}: $resolved"
         $selected = Download-EdgeDriver -Version $resolved -DestDir $OutDir
       }
     }
@@ -167,14 +160,19 @@ if (-not $selected) {
 }
 
 if (-not $selected -or -not (Test-Path $selected)) {
-  throw "Unable to obtain msedgedriver.exe matching WebView2 major version $wv2Major."
+  throw "Unable to obtain msedgedriver.exe matching WebView2 Runtime version $wv2Version."
 }
 
+$selectedVer = Get-DriverExactVersion $selected
 $versionOut = (& $selected --version 2>&1 | Out-String).Trim()
 Write-Host "Selected msedgedriver: $selected ($versionOut)"
+if (-not $selectedVer -or ([int]($selectedVer.Split('.')[0]) -ne $wv2Major)) {
+  throw "Selected msedgedriver version ($selectedVer) does not match WebView2 Runtime major version ($wv2Major)."
+}
 
 if ($env:GITHUB_ENV) {
   "KALAMOS_SMOKE_EDGE_DRIVER=$selected" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+  "KALAMOS_SMOKE_WEBVIEW2_VERSION=$wv2Version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 }
 
 Write-Output $selected

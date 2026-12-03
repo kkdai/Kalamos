@@ -12,17 +12,13 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import {
-  cpSync,
-  createWriteStream,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-} from "node:fs";
+import { createWriteStream, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checkBinaryForSmokeMarkers } from "./check-no-smoke-in-binary.mjs";
 import {
   cleanupSmokeWorkspace,
+  copyFailureArtifacts,
+  dumpFailureLogsToConsole,
   inspectPdfFile,
   prepareSmokeWorkspace,
   resolveSmokeBaseDir,
@@ -72,19 +68,6 @@ function captureMacScreenshot(outPath) {
   }
 }
 
-function copyArtifactsOut(workspace, destDir) {
-  if (!destDir) return;
-  const target = resolve(destDir);
-  mkdirSync(target, { recursive: true });
-  cpSync(workspace.artifactsDir, target, { recursive: true });
-  for (const name of ["settings.json", ".window-state.json"]) {
-    const src = join(workspace.appDataDir, name);
-    if (existsSync(src)) {
-      cpSync(src, join(target, `app-data-${name}`));
-    }
-  }
-}
-
 function tailLog(logPath, maxChars = 2000) {
   if (!existsSync(logPath)) return "(no log output)";
   const raw = readFileSync(logPath, "utf8").trim();
@@ -110,6 +93,10 @@ async function runPhase(phaseNum, workspace, binaryPath) {
     KALAMOS_SMOKE_SECONDARY_FILE: workspace.secondaryFile,
     KALAMOS_SMOKE_PDF_OUT: workspace.pdfOut,
     KALAMOS_SMOKE_REPORT_PATH: reportPath,
+    KALAMOS_SMOKE_APP_LOG: join(
+      workspace.artifactsDir,
+      `app-phase${phaseNum}.log`,
+    ),
     KALAMOS_SMOKE_EDIT_MARKER: SMOKE_EDIT_MARKER,
     KALAMOS_SMOKE_PRIMARY_EXPECTED: SMOKE_PRIMARY_EXPECTED_TEXT,
     KALAMOS_SMOKE_SECONDARY_EXPECTED: SMOKE_SECONDARY_EXPECTED_TEXT,
@@ -270,10 +257,14 @@ async function main() {
       );
     }
   } catch (err) {
-    copyArtifactsOut(workspace, process.env.KALAMOS_SMOKE_ARTIFACT_DIR);
-    console.error(
-      `[smoke:macos] FAILED. Artifacts retained at: ${workspace.artifactsDir}`,
+    const copiedTo = copyFailureArtifacts(
+      workspace,
+      process.env.KALAMOS_SMOKE_ARTIFACT_DIR,
     );
+    console.error(
+      `[smoke:macos] FAILED. Artifacts retained at: ${workspace.artifactsDir}${copiedTo ? ` (copied to ${copiedTo})` : ""}`,
+    );
+    dumpFailureLogsToConsole(workspace.artifactsDir, "[smoke:macos]", 100);
     throw err;
   }
 }

@@ -11,13 +11,13 @@
  *   node scripts/smoke-windows.mjs [--binary <path>] [--native-driver <path>] [--keep-artifacts]
  */
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
-  cpSync,
   createWriteStream,
   existsSync,
-  mkdirSync,
   readFileSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -26,7 +26,12 @@ import { checkBinaryForSmokeMarkers } from "./check-no-smoke-in-binary.mjs";
 import {
   cleanupSmokeWorkspace,
   computeTargetWindowRect,
+  copyFailureArtifacts,
+  dumpFailureLogsToConsole,
   inspectPdfFile,
+  isExactVersionMatch,
+  isMajorVersionMatch,
+  parseEdgeDriverVersionOutput,
   prepareSmokeWorkspace,
   resolveSmokeBaseDir,
   SMOKE_EDIT_MARKER,
@@ -349,15 +354,59 @@ async function requestCleanCloseAndWait(driver, pid, waitBeforeDeleteSession) {
   );
 }
 
-function copyArtifactsOut(workspace, destDir) {
-  if (!destDir) return;
-  const target = resolve(destDir);
-  mkdirSync(target, { recursive: true });
-  cpSync(workspace.artifactsDir, target, { recursive: true });
-  for (const name of ["settings.json", ".window-state.json"]) {
-    const src = join(workspace.appDataDir, name);
-    if (existsSync(src)) {
-      cpSync(src, join(target, `app-data-${name}`));
+function logWindowsEnvironmentDiagnostics(
+  binaryPath,
+  nativeDriverPath,
+  workspace,
+) {
+  const binStats = statSync(binaryPath);
+  console.log(`[smoke:windows] Binary: ${binaryPath} (${binStats.size} bytes)`);
+
+  // Confirm isolated app data dir is writable before spawning the app.
+  const probePath = join(workspace.appDataDir, ".write-probe");
+  writeFileSync(probePath, "ok", "utf8");
+  rmSync(probePath, { force: true });
+  console.log(
+    `[smoke:windows] Verified writable app data dir: ${workspace.appDataDir}`,
+  );
+
+  // Log process integrity level (WebView2 >= 150 drops WEBVIEW2_* env vars when High/Elevated).
+  const whoami = spawnSync("whoami", ["/groups"], {
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  const integrityLine = (whoami.stdout ?? "")
+    .split(/\r?\n/)
+    .find((line) => /Mandatory Label/i.test(line));
+  if (integrityLine) {
+    console.log(`[smoke:windows] Integrity: ${integrityLine.trim()}`);
+  }
+
+  // Log & verify msedgedriver version against WebView2 Runtime version if provided.
+  const driverExe = nativeDriverPath || "msedgedriver";
+  const drv = spawnSync(driverExe, ["--version"], {
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  const versionLine = `${drv.stdout ?? ""}${drv.stderr ?? ""}`.trim();
+  console.log(
+    `[smoke:windows] msedgedriver (${driverExe}): ${versionLine || "(no output)"}`,
+  );
+  const parsedDrv = parseEdgeDriverVersionOutput(versionLine);
+  const expectedWv2 = process.env.KALAMOS_SMOKE_WEBVIEW2_VERSION?.trim();
+  if (expectedWv2 && parsedDrv) {
+    if (isExactVersionMatch(expectedWv2, parsedDrv.full)) {
+      console.log(
+        `[smoke:windows] msedgedriver matches WebView2 Runtime exactly (${parsedDrv.full}).`,
+      );
+    } else if (isMajorVersionMatch(expectedWv2, parsedDrv.full)) {
+      console.log(
+        `[smoke:windows] msedgedriver (${parsedDrv.full}) matches WebView2 Runtime major (${expectedWv2}).`,
+      );
+    } else {
+      throw fatalError(
+        `msedgedriver version (${parsedDrv.full}) does not match WebView2 Runtime version (${expectedWv2})`,
+      );
     }
   }
 }
@@ -372,9 +421,11 @@ async function startTauriDriver(workspace, nativeDriverPath) {
   }
 
   const logPath = join(workspace.artifactsDir, "tauri-driver.log");
+  const appLogPath = join(workspace.artifactsDir, "app.log");
+  writeFileSync(appLogPath, "", "utf8");
   const logStream = createWriteStream(logPath, { flags: "w" });
   console.log(
-    `[smoke:windows] Spawning ${driverBin} ${args.join(" ")} (log: ${logPath})...`,
+    `[smoke:windows] Spawning ${driverBin} ${args.join(" ")} (log: ${logPath}, appLog: ${appLogPath})...`,
   );
 
   const child = spawn(driverBin, args, {
@@ -384,6 +435,8 @@ async function startTauriDriver(workspace, nativeDriverPath) {
       KALAMOS_SMOKE_DATA_DIR: workspace.appDataDir,
       KALAMOS_SMOKE_WORK_DIR: workspace.rootDir,
       KALAMOS_SMOKE_PDF_OUT: workspace.pdfOut,
+      KALAMOS_SMOKE_APP_LOG: appLogPath,
+      RUST_BACKTRACE: "1",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -453,11 +506,13 @@ async function main() {
   const baseDir = resolveSmokeBaseDir();
   const workspace = prepareSmokeWorkspace(baseDir, "windows-smoke");
   console.log(`[smoke:windows] Isolated workspace: ${workspace.rootDir}`);
+  logWindowsEnvironmentDiagnostics(binaryPath, nativeDriver, workspace);
 
   const totalStart = Date.now();
   const tauriDriver = await startTauriDriver(workspace, nativeDriver);
   const driver = new WebDriverClient(tauriDriver.baseUrl);
   let currentPhase = 1;
+  let failed = false;
 
   try {
     // ------------------------------------------------------------------
@@ -734,6 +789,7 @@ async function main() {
       );
     }
   } catch (err) {
+    failed = true;
     await driver.captureScreenshot(
       join(workspace.artifactsDir, `failure-phase${currentPhase}.png`),
     );
@@ -745,16 +801,23 @@ async function main() {
         "utf8",
       );
     } catch {
-      // Session may already be closed.
+      // Session may already be closed or never created.
     }
     await driver.deleteSession();
-    copyArtifactsOut(workspace, process.env.KALAMOS_SMOKE_ARTIFACT_DIR);
-    console.error(
-      `[smoke:windows] FAILED during phase ${currentPhase}. Artifacts retained at: ${workspace.artifactsDir}`,
-    );
     throw err;
   } finally {
+    // Stop tauri-driver and flush log streams BEFORE copying/dumping artifacts.
     await tauriDriver.stop();
+    if (failed) {
+      const copiedTo = copyFailureArtifacts(
+        workspace,
+        process.env.KALAMOS_SMOKE_ARTIFACT_DIR,
+      );
+      console.error(
+        `[smoke:windows] FAILED during phase ${currentPhase}. Artifacts retained at: ${workspace.artifactsDir}${copiedTo ? ` (copied to ${copiedTo})` : ""}`,
+      );
+      dumpFailureLogsToConsole(workspace.artifactsDir, "[smoke:windows]", 100);
+    }
   }
 }
 

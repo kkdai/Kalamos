@@ -17,7 +17,8 @@ compile_error!(
     "The `smoke-test` Cargo feature must never be enabled in release builds."
 );
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -40,6 +41,7 @@ static SMOKE_BINARY_MARKER: &[u8] = b"KALAMOS_SMOKE_TEST_HARNESS_ENABLED";
 const ENV_SMOKE_MODE: &str = "KALAMOS_SMOKE_MODE";
 const ENV_SMOKE_DATA_DIR: &str = "KALAMOS_SMOKE_DATA_DIR";
 const ENV_SMOKE_WORK_DIR: &str = "KALAMOS_SMOKE_WORK_DIR";
+const ENV_SMOKE_APP_LOG: &str = "KALAMOS_SMOKE_APP_LOG";
 const ENV_SMOKE_PHASE: &str = "KALAMOS_SMOKE_PHASE";
 const ENV_SMOKE_PRIMARY_FILE: &str = "KALAMOS_SMOKE_PRIMARY_FILE";
 const ENV_SMOKE_SECONDARY_FILE: &str = "KALAMOS_SMOKE_SECONDARY_FILE";
@@ -124,6 +126,24 @@ pub fn is_smoke_mode() -> bool {
     smoke_mode().is_some()
 }
 
+/// Appends a timestamped diagnostic line to `KALAMOS_SMOKE_APP_LOG` (if set)
+/// and stderr so CI failure logs always capture real app lifecycle events.
+pub fn log_event(message: &str) {
+    let line = format!("[smoke-app pid={}] {message}", std::process::id());
+    eprintln!("{line}");
+    let Some(log_path) = std::env::var_os(ENV_SMOKE_APP_LOG).filter(|v| !v.is_empty()) else {
+        return;
+    };
+    let path = PathBuf::from(log_path);
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(file, "{line}");
+        let _ = file.flush();
+    }
+}
+
 /// Overrides the Tauri context so smoke runs use an isolated app data directory,
 /// isolated bundle identifier (avoiding Windows single-instance mutex collisions),
 /// and ephemeral WebKit storage on macOS.
@@ -131,26 +151,61 @@ pub fn configure_context(context: &mut tauri::Context<tauri::Wry>) {
     // Keep the static marker reachable so the linker cannot dead-strip it.
     let _ = std::hint::black_box(SMOKE_BINARY_MARKER);
 
+    if is_smoke_mode() {
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            log_event(&format!("PANIC: {info}"));
+            default_hook(info);
+        }));
+        let args: Vec<String> = std::env::args().collect();
+        let wv2_args = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+            .unwrap_or_else(|_| "<unset>".to_string());
+        let wv2_udf = std::env::var("WEBVIEW2_USER_DATA_FOLDER")
+            .unwrap_or_else(|_| "<unset>".to_string());
+        log_event(&format!(
+            "configure_context start: mode={:?} args={args:?} WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS={wv2_args:?} WEBVIEW2_USER_DATA_FOLDER={wv2_udf:?}",
+            smoke_mode()
+        ));
+    }
+
     let Some(raw_dir) = std::env::var_os(ENV_SMOKE_DATA_DIR).filter(|v| !v.is_empty()) else {
         return;
     };
     let dir = PathBuf::from(raw_dir);
     if let Err(err) = fs::create_dir_all(&dir) {
-        eprintln!(
-            "[smoke] Failed to create KALAMOS_SMOKE_DATA_DIR ({}): {err}",
+        log_event(&format!(
+            "Failed to create KALAMOS_SMOKE_DATA_DIR ({}): {err}",
             dir.display()
-        );
+        ));
         return;
     }
     let resolved = crate::platform::canonicalize(&dir).unwrap_or(dir);
     let config = context.config_mut();
     config.identifier = "io.kalamos.app.smoke".to_string();
-    config.app.app_directories_override = Some(AppDirectoriesOverride::Root(resolved));
+    config.app.app_directories_override = Some(AppDirectoriesOverride::Root(resolved.clone()));
+    log_event(&format!(
+        "configured isolated app data dir={} identifier={}",
+        resolved.display(),
+        config.identifier
+    ));
 
     #[cfg(target_os = "macos")]
     for window in &mut config.app.windows {
         window.incognito = true;
     }
+}
+
+/// Logs resolved Tauri paths once the app enters `.setup()`.
+pub fn log_setup<R: Runtime>(app: &AppHandle<R>) {
+    if !is_smoke_mode() {
+        return;
+    }
+    log_event(&format!(
+        "setup: app_data_dir={:?} app_config_dir={:?} app_local_data_dir={:?}",
+        app.path().app_data_dir(),
+        app.path().app_config_dir(),
+        app.path().app_local_data_dir()
+    ));
 }
 
 /// Builds the smoke init-script plugin (injects early JS error capture and, on

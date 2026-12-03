@@ -61,6 +61,8 @@ cargo build --manifest-path src-tauri\Cargo.toml --features smoke-test,tauri/cus
 node scripts\smoke-windows.mjs --native-driver "$edgeDriver"
 ```
 
+> **Windows 權限提醒（WebView2 Runtime ≥ 150）**：WebView2 Runtime 150 起在高權限（系統管理員 / High Integrity）行程中會忽略 `msedgedriver` 注入的 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`（見 `tauri-apps/wry#1782`、`MicrosoftEdge/WebView2Feedback#5645`），導致連線逾時並報 `DevToolsActivePort file doesn't exist`。在本機請使用一般使用者權限（Medium Integrity）的終端機執行；GitHub Actions `windows-latest` 預設為系統管理員，因此 `.github/workflows/smoke.yml` 會以 SHA-256 校驗後的固定版本 `gsudo v2.6.1 --integrity Medium` 降權執行。
+
 ## 驗證正式版不含測試碼
 
 ```bash

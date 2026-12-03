@@ -79,23 +79,66 @@ jobs:
         shell: pwsh
         run: ./scripts/setup-msedgedriver.ps1
 
+      - name: Download pinned gsudo v2.6.1 for Medium Integrity WebView2 automation (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # WebView2 Runtime >= 150 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+        # in elevated (High Integrity) processes, which GitHub-hosted Windows
+        # runners use by default (tauri-apps/wry#1782, WebView2Feedback#5645).
+        # Match Tauri's official test-api-e2e.yml workaround by running the
+        # WebDriver suite at Medium Integrity using SHA-256 verified gsudo.
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          $gsudoDir = Join-Path $env:RUNNER_TEMP "kalamos-test\gsudo-2.6.1"
+          $gsudoExe = Join-Path $gsudoDir "x64\gsudo.exe"
+          if (-not (Test-Path $gsudoExe)) {
+            New-Item -ItemType Directory -Force -Path $gsudoDir | Out-Null
+            $zipPath = Join-Path $gsudoDir "gsudo.portable.zip"
+            $url = "https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.portable.zip"
+            $expectedSha = "21130bf178d7b9891207f00bff56f05b6b363ce9cec7b2d084e45fb12ee51f44"
+            Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing -TimeoutSec 60
+            $actualSha = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualSha -ne $expectedSha) {
+              throw "gsudo.portable.zip SHA-256 mismatch: expected $expectedSha, got $actualSha"
+            }
+            Expand-Archive -Path $zipPath -DestinationPath $gsudoDir -Force
+            Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
+          }
+          if (-not (Test-Path $gsudoExe)) {
+            throw "Expected gsudo executable not found at $gsudoExe"
+          }
+          "KALAMOS_SMOKE_GSUDO=$gsudoExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Run macOS real-app smoke test
         if: runner.os == 'macOS'
         env:
           KALAMOS_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/smoke-artifacts-macos
         run: node scripts/smoke-macos.mjs
 
-      - name: Run Windows real-app smoke test (tauri-driver + msedgedriver)
+      - name: Run Windows real-app smoke test (tauri-driver + msedgedriver at Medium Integrity)
         if: runner.os == 'Windows'
+        shell: pwsh
         env:
           KALAMOS_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}\smoke-artifacts-windows
-        run: node scripts/smoke-windows.mjs
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\kalamos-test" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$env:KALAMOS_SMOKE_ARTIFACT_DIR" | Out-Null
+          icacls "$env:GITHUB_WORKSPACE" /grant "Everyone:(OI)(CI)F" /Q
+          icacls "$env:RUNNER_TEMP" /grant "Everyone:(OI)(CI)F" /Q
+          $cargoBin = if ($env:CARGO_HOME) { Join-Path $env:CARGO_HOME "bin" } else { Join-Path $env:USERPROFILE ".cargo\bin" }
+          if (Test-Path $cargoBin) {
+            icacls "$cargoBin" /grant "Everyone:(OI)(CI)F" /Q
+          }
+          & "$env:KALAMOS_SMOKE_GSUDO" --integrity Medium node scripts/smoke-windows.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload smoke artifacts on failure
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: smoke-artifacts-${{ matrix.os }}
-          path: ${{ runner.temp }}/smoke-artifacts-*
+          path: ${{ runner.temp }}/smoke-artifacts-${{ runner.os == 'Windows' && 'windows' || 'macos' }}
           if-no-files-found: warn
           retention-days: 7

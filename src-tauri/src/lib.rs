@@ -117,6 +117,8 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            #[cfg(feature = "smoke-test")]
+            smoke::log_setup(app.handle());
             // Ensure startup UI locale is initialized even if menu building is deferred.
             settings::active_ui_locale(app.handle());
             #[cfg(desktop)]
