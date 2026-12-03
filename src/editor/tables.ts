@@ -2333,3 +2333,16 @@ export const tablePreviewStateField = StateField.define<TableFieldState>({
     tableCellFocusPlugin,
   ],
 });
+
+/** #174: insert plain text into an active table cell (used by Paste as Plain Text). */
+export function pastePlainTextIntoTableCell(
+  view: EditorView,
+  el: HTMLElement,
+  rawText: string,
+): boolean {
+  const text = rawText.replace(/\r\n?/g, "\n");
+  if (!text) return false;
+  insertTextInCell(el, text);
+  writeCellFromElement(view, el);
+  return true;
+}
