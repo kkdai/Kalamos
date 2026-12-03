@@ -167,6 +167,20 @@
               <p>按住 <kbd>Ctrl</kbd> 滾動滑鼠滾輪即可流暢放大或縮小介面，與「<strong>檢視 → 放大／縮小／實際大小</strong>」共用縮放比例。</p>
             </div>
           </div>
+          <div class="pillars-grid pillars-grid--three">
+            <div class="pillar">
+              <h3>智慧貼上</h3>
+              <p>從網頁、Google Docs、Word 或 GitHub 貼上，自動轉成乾淨的 Markdown，標題、清單、連結、程式碼與表格都保留。想原樣貼上時，按 <kbd>Cmd+Opt+Shift+V</kbd> 貼上純文字。</p>
+            </div>
+            <div class="pillar">
+              <h3>還原與重新開啟分頁</h3>
+              <p>啟動時自動還原上次開啟的分頁、游標與捲動位置；不小心關掉的分頁，按 <kbd>Cmd+Shift+T</kbd> 就能在原位置重新開啟。</p>
+            </div>
+            <div class="pillar">
+              <h3>記住視窗大小與位置</h3>
+              <p>下次開啟時回到上次的視窗大小與位置；如果外接螢幕已經拔掉，視窗會回到主螢幕中央。</p>
+            </div>
+          </div>
           <p class="pillars-note">啟動也更快了：數學公式、圖表與匯出模組改為需要時才載入，啟動時載入的主程式從約 970&nbsp;kB 減為約 390&nbsp;kB。</p>
         </div>
       </section>
@@ -366,12 +380,12 @@
 
             <article class="feature-card">
               <h3>多文件分頁與全文搜尋</h3>
-              <p>在同一視窗開啟多份文件（<kbd>Cmd+T</kbd> / <kbd>Cmd+W</kbd> / <kbd>Ctrl+Tab</kbd>），支援拖曳排序與各自獨立的復原紀錄。搭配文件內尋找取代（<kbd>Cmd+F</kbd>）、資料夾跨檔搜尋（<kbd>Cmd+Shift+F</kbd>）與偏好設定（<kbd>Cmd+,</kbd>）。</p>
+              <p>在同一視窗開啟多份文件（<kbd>Cmd+T</kbd> / <kbd>Cmd+W</kbd> / <kbd>Ctrl+Tab</kbd>），支援拖曳排序與各自獨立的復原紀錄；啟動時自動還原分頁，按 <kbd>Cmd+Shift+T</kbd> 可重新開啟剛關閉的分頁。搭配文件內尋找取代（<kbd>Cmd+F</kbd>）、資料夾跨檔搜尋（<kbd>Cmd+Shift+F</kbd>）與偏好設定（<kbd>Cmd+,</kbd>）。</p>
               <ul class="feature-tags">
                 <li>多文件分頁</li>
+                <li>還原與重開分頁</li>
                 <li>尋找與取代</li>
                 <li>資料夾搜尋</li>
-                <li>偏好設定視窗</li>
               </ul>
             </article>
 
@@ -388,7 +402,7 @@
 
             <article class="feature-card">
               <h3>原生 PDF 書籤與 Pandoc</h3>
-              <p>按 <kbd>Cmd+Shift+E</kbd> 匯出 A4 PDF，自動建立對應標題層級的巢狀 PDF 書籤，數學公式與圖表完整呈現（macOS 使用原生 PDFKit，Windows 使用無頭 Edge／Chrome）。選用安裝 Pandoc 後更可匯出 DOCX、ODT、LaTeX、MediaWiki、EPUB，或反向匯入為乾淨的 Markdown。</p>
+              <p>按 <kbd>Cmd+Shift+E</kbd> 匯出 A4 PDF，自動建立對應標題層級的巢狀 PDF 書籤，數學公式與圖表完整呈現（macOS 使用原生 PDFKit，Windows 使用無頭 Edge／Chrome）。選用安裝 Pandoc 後更可匯出 DOCX、ODT、LaTeX、MediaWiki、EPUB，或反向匯入為乾淨的 Markdown。匯出完成後，點狀態列的「<strong>在 Finder 中顯示</strong>」（Windows 為「<strong>在檔案總管中顯示</strong>」）就能直接找到檔案。</p>
               <ul class="feature-tags">
                 <li>PDF + 巢狀書籤</li>
                 <li>DOCX · ODT · EPUB</li>
@@ -597,8 +611,50 @@
         </div>
       </section>
 
+      <!-- Showcase 10: Smart Paste -->
+      <section class="showcase" id="smart-paste">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">智慧貼上</span>
+            <h2 class="section-title">從網頁貼上，得到乾淨的 Markdown</h2>
+            <p class="section-desc">從網頁、Google Docs、Microsoft Word 或 GitHub 複製後照常貼上，標題、粗斜體、刪除線、程式碼、連結、圖片網址、清單、引用與表格都會轉成標準 Markdown，不留多餘的 HTML。需要原樣貼上時，選擇「<strong>編輯 &gt; 貼上純文字</strong>」（<kbd>Cmd+Opt+Shift+V</kbd>）。</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">偏好設定 — Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/smart-paste-prefs.png"
+                alt="Kalamos 偏好設定的「編輯器」分頁，「貼上」區塊勾選了「貼上網頁內容時轉成 Markdown」"
+                width="1200"
+                height="800"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>連結更乾淨</strong>
+              <span>自動移除 <code>utm_*</code> 等追蹤參數，Google Docs 的轉址連結也會還原成原始網址。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>該貼純文字的地方就貼純文字</strong>
+              <span>在程式碼區塊、數學公式、Front Matter 與表格內，或貼上從 Kalamos 複製的 Markdown 時，一律保持純文字。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>隨時可以關閉</strong>
+              <span>在「偏好設定 → 編輯器」取消勾選即可；按一次 <kbd>Cmd+Z</kbd> 就能復原整段貼上。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Shortcuts Summary -->
-      <section class="showcase" id="shortcuts">
+      <section class="showcase showcase--tinted" id="shortcuts">
         <div class="container container--narrow">
           <div class="showcase-header">
             <span class="eyebrow">鍵盤優先</span>
@@ -654,7 +710,7 @@
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">循環切換內建與自訂主題</span>
-              <span><kbd>Ctrl+Cmd+T</kbd> / <kbd>Ctrl+Alt+Shift+T</kbd></span>
+              <span><kbd>Ctrl+Cmd+T</kbd>（Windows：<kbd>Ctrl+Alt+Shift+T</kbd>）</span>
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">匯出 PDF（含書籤）</span>
@@ -685,6 +741,10 @@
               <kbd>Cmd+Opt+Shift+C</kbd>
             </div>
             <div class="shortcut-row">
+              <span class="shortcut-label">貼上純文字</span>
+              <kbd>Cmd+Opt+Shift+V</kbd>
+            </div>
+            <div class="shortcut-row">
               <span class="shortcut-label">鍵盤快捷鍵速查表</span>
               <kbd>Cmd+Opt+/</kbd>
             </div>
@@ -710,7 +770,7 @@
       </section>
 
       <!-- FAQ -->
-      <section class="showcase showcase--tinted" id="faq">
+      <section class="showcase" id="faq">
         <div class="container container--narrow">
           <div class="showcase-header">
             <span class="eyebrow">FAQ</span>

@@ -37,6 +37,10 @@
 - **Emoji 自動完成**（`ED-08`）：輸入 `:名稱` 離線提示 GitHub `gemoji` 候選清單（首次觸發才延遲載入）。
 - **自動配對**（`ED-09`）：預設自動配對半形與中文全形括號引號（`() [] {} "" ''` 與 `「」『』（）【】《》“”‘’`，`Cmd+Opt+P` 切換），另可選配 Markdown 符號 `* _ ` ~` 自動配對（`Cmd+Opt+Shift+P`）。
 
+### 智慧貼上
+- **網頁內容自動轉成 Markdown**：從網頁、Google Docs、Microsoft Word 或 GitHub 複製內容後照常貼上（`Cmd+V` / `Ctrl+V`），Kalamos 會把剪貼簿中的 HTML 轉成乾淨的 GFM Markdown：標題、粗體、斜體、刪除線、行內程式碼與程式碼區塊（能判斷時保留語言標記）、連結（自動移除 `utm_*` 等追蹤參數）、遠端圖片網址、清單與任務清單、引用及表格。游標在程式碼區塊、行內程式碼、數學公式、YAML Front Matter 或表格內，或是貼上從 Kalamos 本身複製的 Markdown 時，一律貼上純文字。按一次 `Cmd+Z` / `Ctrl+Z` 即可復原整段貼上的內容。
+- **貼上純文字**（`Cmd+Opt+Shift+V` / `Ctrl+Alt+Shift+V`，**編輯 > 貼上純文字**）：不做任何轉換，直接貼上剪貼簿中的文字。若要完全關閉智慧貼上，請在 **偏好設定 → 編輯器** 取消勾選「**貼上網頁內容時轉成 Markdown**」。詳見 [docs/smart-paste.md](docs/smart-paste.md)。
+
 ### 表格
 - **所見即所得 GFM 表格**（`BL-01`）：直接在表格儲存格內編輯文字，支援 `Tab` / `Shift+Tab` / `Enter` 移動游標，按 `Cmd+Enter` 跳出表格。
 - **快速插入**：按 `Cmd+Opt+T` 開啟「插入表格」對話框（支援格線預覽選取或輸入列數與欄數），或在段落行尾輸入 `|a|b|` 後按 `Enter` 直接轉成表格。
@@ -68,6 +72,7 @@
 - **原生 PDF 匯出**（`EX-01`，`Cmd+Shift+E`）：自動進行 A4 分頁並寫入對應標題層級的巢狀 PDF 書籤，完整保留數學公式與圖表（macOS 使用 `WKWebView`、`NSPrintOperation` 與 `PDFKit`；Windows 使用無頭 Microsoft Edge 或 Google Chrome）。
 - **Pandoc 多格式匯出**（`EX-02`，`Cmd+Opt+E`）：支援匯出 **DOCX**、**ODT**（OpenOffice / LibreOffice）、**LaTeX**、**MediaWiki** 與 **EPUB**（需選用安裝 Pandoc），自動轉換 `[TOC]`、本機圖片路徑與 `<img>` 尺寸。
 - **Pandoc 匯入**（`EX-03`，`Cmd+Opt+I`）：可將 **DOCX**、**ODT**、**EPUB**、**LaTeX**、**HTML** 與 **MediaWiki** 匯入為乾淨的 GFM Markdown，保留 `$...$` / `$$...$$` 數學公式並提取內嵌媒體（需 Pandoc 2.15 以上以啟用 `--sandbox`）。
+- **在 Finder／檔案總管中顯示**：匯出 PDF、Pandoc 格式或匯入文件完成時，狀態列會在完成訊息旁顯示「**在 Finder 中顯示**」（Windows 為「**在檔案總管中顯示**」）按鈕，點一下或用鍵盤操作即可開啟所在資料夾並選取該檔案；按鈕會在幾秒後隨訊息一起消失。
 
 <p align="center">
   <img src="site/assets/screenshots/copy-rich-text.png" alt="Kalamos 複製為富文字後，狀態列顯示「已複製為富文字」" width="760" />
@@ -99,7 +104,9 @@
 
 ### 快速開檔、多分頁、搜尋與檔案管理
 - **快速開檔與最近開啟**（`Cmd+P` / `Ctrl+P`）：模糊搜尋目前開啟資料夾內的 Markdown 檔並標亮命中字元（優先排序檔名、字首與連續命中）。輸入框為空時列出最多 20 筆最近開啟的檔案（不限資料夾）；按 `Enter` 依分頁規則開啟、`Cmd+Enter` / `Ctrl+Enter` 一律開在新分頁，原生選單列亦提供「**檔案 > 打開最近使用**」（含清除清單）。
-- **多文件分頁**：在同一視窗同時開啟多份文件（`Cmd+T` / `Ctrl+T` 開新分頁、`Cmd+Shift+T` / `Ctrl+Shift+T` 重新開啟關閉的分頁、`Cmd+W` / `Ctrl+W` 關閉分頁、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切換分頁、支援拖曳排序），各分頁獨立保留復原紀錄、游標與捲動位置，支援啟動時自動還原上次開啟的分頁（可在 **偏好設定 → 一般** 調整），關閉視窗或結束前會檢查所有未儲存變更。
+- **多文件分頁**：在同一視窗同時開啟多份文件（`Cmd+T` / `Ctrl+T` 開新分頁、`Cmd+Shift+T` / `Ctrl+Shift+T` 重新開啟關閉的分頁、`Cmd+W` / `Ctrl+W` 關閉分頁、`Ctrl+Tab` / `Ctrl+Shift+Tab` 切換分頁、支援拖曳排序），各分頁獨立保留復原紀錄、游標與捲動位置，關閉視窗或結束前會檢查所有未儲存變更。
+- **還原與重新開啟分頁**：在 **偏好設定 → 一般** 的「啟動時」選擇「**還原上次的資料夾與分頁**」（預設值）時，Kalamos 會記住已命名分頁的路徑、順序、作用中分頁以及游標與捲動位置，下次啟動時依序還原；非作用中的分頁等到切換過去時才載入，檔案不存在或無法讀取時會略過並在狀態列提示。**檔案 > 重新開啟關閉的分頁**（`Cmd+Shift+T` / `Ctrl+Shift+T`）會依「最後關閉、最先重開」的順序，還原最近關閉的最多 20 個已命名分頁，並回到原本的分頁位置、游標與捲動位置。
+- **記住視窗大小與位置**：下次開啟時自動還原主視窗的大小、位置與最大化／全螢幕狀態；如果原本所在的外接螢幕已經拔掉，視窗會回到主螢幕並置中顯示。
 - **文件內尋找取代與資料夾搜尋**：支援目前文件內尋找（`Cmd+F` / `Ctrl+F`）、尋找與取代（`Cmd+Opt+F` / `Ctrl+Alt+F`），以及在側欄對整個資料夾進行跨檔全文搜尋（`Cmd+Shift+F` / `Ctrl+Shift+F`）。
 - **原生選單列與偏好設定**：macOS 與 Windows 皆提供原生系統選單列，並可按 `Cmd+,` / `Ctrl+,` 開啟偏好設定視窗調整一般、編輯器、外觀與圖片設定。
 - **介面語言**：初次啟動或尚未指定語言時預設跟隨系統語言（系統語言為 `zh` 開頭時使用繁體中文，其餘使用英文）。可隨時在 **偏好設定 → 一般 → 介面語言**（**Preferences → General → Interface language**）切換繁體中文或英文；選擇 **立即重啟** 即可讓 App 介面與原生選單套用所選語言，或選擇 **稍後** 於下次開啟 Kalamos 時套用。
@@ -148,6 +155,7 @@
 | | Stichos 打字機模式 | `F9` | `F9` |
 | | 放大 / 縮小 / 實際大小 | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |
 | | 滾輪縮放 | `Ctrl` + 滾輪 | `Ctrl` + 滾輪 |
+| **編輯** | 貼上純文字 | `Cmd+Opt+Shift+V` | `Ctrl+Alt+Shift+V` |
 | **行內與清單** | 標題 1–6 / 內文段落 | `Cmd+1`–`6` / `Cmd+0` | `Ctrl+1`–`6` / `Ctrl+0` |
 | | 粗體 / 斜體 / 刪除線 | `Cmd+B` / `Cmd+I` / `Cmd+Shift+D` | `Ctrl+B` / `Ctrl+I` / `Ctrl+Shift+D` |
 | | 行內程式碼 | `Cmd+Shift+`` ` `` | `Ctrl+Shift+`` ` `` |
@@ -288,6 +296,7 @@ npm run bench
 - 產品規格書：[docs/PRD.md](docs/PRD.md)
 - 表格操作說明：[docs/tables.md](docs/tables.md)
 - 複製為富文字說明：[docs/rich-text-copy.md](docs/rich-text-copy.md)
+- 智慧貼上說明：[docs/smart-paste.md](docs/smart-paste.md)
 - 本機版本歷史說明：[docs/version-history.md](docs/version-history.md)
 - 外部修改偵測說明：[docs/external-changes.md](docs/external-changes.md)
 - 自訂 CSS 主題指南：[docs/themes.md](docs/themes.md)

@@ -37,6 +37,10 @@
 - **이모지 자동 완성**(`ED-08`): `:name`을 입력하면 오프라인 GitHub `gemoji` 후보를 표시합니다(최초 사용 시 지연 로드).
 - **자동 짝 맞추기**(`ED-09`): 영문 및 전각 괄호·따옴표(`() [] {} "" ''`, `「」『』（）【】《》“”‘’`)를 자동 완성하며(기본 켜짐, `Cmd+Opt+P`), Markdown 기호 `* _ ` ~` 자동 짝 맞추기도 선택적으로 켤 수 있습니다(`Cmd+Opt+Shift+P`).
 
+### 스마트 붙여넣기
+- **웹 콘텐츠를 Markdown으로 붙여넣기**: 웹 페이지, Google Docs, Microsoft Word, GitHub에서 복사한 내용을 평소처럼 붙여넣으면(`Cmd+V` / `Ctrl+V`) 클립보드의 HTML을 깔끔한 GFM Markdown으로 변환합니다. 제목, 굵게, 기울임, 취소선, 인라인 코드와 코드 블록(언어를 알 수 있으면 언어 표기 유지), 링크(`utm_*` 등 추적 매개변수 자동 제거), 원격 이미지 URL, 목록과 할 일 목록, 인용문, 표를 지원합니다. 코드 블록, 인라인 코드, 수식, YAML Front Matter, 표 안에 붙여넣거나 Kalamos에서 직접 복사한 Markdown을 붙여넣을 때는 항상 일반 텍스트 그대로 붙여넣습니다. `Cmd+Z` / `Ctrl+Z` 한 번으로 붙여넣은 내용 전체를 되돌릴 수 있습니다.
+- **일반 텍스트로 붙여넣기**(`Cmd+Opt+Shift+V` / `Ctrl+Alt+Shift+V`, **Edit > Paste as Plain Text**): 아무 변환 없이 클립보드의 텍스트를 그대로 붙여넣습니다. 스마트 붙여넣기를 끄려면 **Preferences → Editor**에서 **Convert pasted web content to Markdown** 선택을 해제하세요. 자세한 내용은 [docs/smart-paste.md](docs/smart-paste.md)(번체 중국어)를 참고하세요.
+
 ### 표 편집
 - **WYSIWYG GFM 표**(`BL-01`): 셀 안에서 바로 내용을 편집하고 `Tab`, `Shift+Tab`, `Enter`로 이동할 수 있으며 `Cmd+Enter`로 표 밖으로 빠져나옵니다.
 - **빠른 표 삽입**: `Cmd+Opt+T`로 표 삽입 대화상자(그리드 선택기 또는 행/열 입력)를 열거나, `|a|b|`를 입력하고 `Enter`를 눌러 즉시 표로 변환할 수 있습니다.
@@ -68,6 +72,7 @@
 - **네이티브 PDF 내보내기**(`EX-01`, `Cmd+Shift+E`): A4 페이지네이션과 제목 계층에 맞춘 중첩 PDF 북마크(개요)를 자동 생성하며, 렌더링된 수식과 다이어그램도 그대로 포함합니다(macOS는 `WKWebView`·`NSPrintOperation`·`PDFKit`, Windows는 헤드리스 Microsoft Edge 또는 Google Chrome 사용).
 - **Pandoc 내보내기**(`EX-02`, `Cmd+Opt+E`): **DOCX**, **ODT**(OpenOffice / LibreOffice), **LaTeX**, **MediaWiki**, **EPUB** 형식으로 내보낼 수 있습니다(Pandoc 별도 설치 필요). `[TOC]`, 로컬 이미지 경로, `<img>` 크기 속성을 자동으로 변환합니다.
 - **Pandoc 가져오기**(`EX-03`, `Cmd+Opt+I`): **DOCX**, **ODT**, **EPUB**, **LaTeX**, **HTML**, **MediaWiki** 문서를 `$...$` / `$$...$$` 수식과 추출된 미디어가 포함된 깔끔한 GFM Markdown으로 가져옵니다(`--sandbox` 사용을 위해 Pandoc 2.15 이상 필요).
+- **Finder / 파일 탐색기에서 보기**: PDF 또는 Pandoc 형식으로 내보내거나 문서를 가져오면 상태 표시줄의 완료 메시지 옆에 **Reveal in Finder**(Windows는 **Show in File Explorer**) 버튼이 나타납니다. 클릭하거나 키보드로 누르면 해당 폴더가 열리고 파일이 선택됩니다. 버튼은 몇 초 뒤 메시지와 함께 사라집니다.
 
 <p align="center">
   <img src="site/assets/screenshots/copy-rich-text.png" alt="서식 있는 텍스트로 복사한 뒤 상태 표시줄에 복사 완료가 표시된 Kalamos" width="760" />
@@ -99,7 +104,9 @@
 
 ### 빠른 열기, 탭, 검색 및 파일 관리
 - **빠른 열기 및 최근 파일**(`Cmd+P` / `Ctrl+P`): 열려 있는 폴더의 Markdown 파일을 퍼지 검색하고 일치한 문자를 강조 표시합니다(파일명·접두사·연속 일치 우선). 입력창이 비어 있을 때는 폴더에 관계없이 최근에 연 파일 최대 20개를 보여주며, `Enter`로 탭 규칙에 따라 열거나 `Cmd+Enter` / `Ctrl+Enter`로 항상 새 탭에서 열 수 있습니다. macOS와 Windows 네이티브 메뉴의 **파일 > 최근 항목 열기**(목록 지우기 포함)에서도 바로 열 수 있습니다.
-- **다중 문서 탭**: 한 창에서 여러 문서를 동시에 편집합니다(`Cmd+T` / `Ctrl+T` 새 탭, `Cmd+Shift+T` / `Ctrl+Shift+T` 닫은 탭 다시 열기, `Cmd+W` / `Ctrl+W` 탭 닫기, `Ctrl+Tab` / `Ctrl+Shift+Tab` 탭 전환, 드래그로 순서 변경). 각 탭이 독립적인 실행 취소 기록·커서·스크롤 위치를 유지하고 시작 시 마지막으로 연 탭을 자동으로 복원하며(**환경설정 → 일반**에서 설정 가능), 창을 닫거나 종료하기 전 저장되지 않은 변경 사항을 안내합니다.
+- **다중 문서 탭**: 한 창에서 여러 문서를 동시에 편집합니다(`Cmd+T` / `Ctrl+T` 새 탭, `Cmd+Shift+T` / `Ctrl+Shift+T` 닫은 탭 다시 열기, `Cmd+W` / `Ctrl+W` 탭 닫기, `Ctrl+Tab` / `Ctrl+Shift+Tab` 탭 전환, 드래그로 순서 변경). 각 탭이 독립적인 실행 취소 기록·커서·스크롤 위치를 유지하며, 창을 닫거나 종료하기 전 저장되지 않은 변경 사항을 안내합니다.
+- **탭 복원과 닫은 탭 다시 열기**: **Preferences → General**의 **On startup**이 **Reopen the last folder and tabs**(기본값)로 설정되어 있으면 저장된 탭의 경로, 순서, 활성 탭, 커서와 스크롤 위치를 기억했다가 다음 실행 때 복원합니다. 활성 탭이 아닌 탭은 전환할 때 불러오며, 없어졌거나 읽을 수 없는 파일은 건너뛰고 상태 표시줄로 알려 줍니다. **File > Reopen Closed Tab**(`Cmd+Shift+T` / `Ctrl+Shift+T`)으로 최근에 닫은 저장된 탭을 최대 20개까지, 마지막으로 닫은 탭부터 원래 위치·커서·스크롤 위치 그대로 다시 열 수 있습니다.
+- **창 크기와 위치 기억**: 메인 창의 크기, 위치, 최대화/전체 화면 상태를 다음 실행 때 복원합니다. 원래 있던 외부 모니터를 분리했다면 주 모니터 가운데에 창을 엽니다.
 - **찾기·바꾸기 및 폴더 검색**: 현재 문서 내 찾기(`Cmd+F` / `Ctrl+F`)와 찾기 및 바꾸기(`Cmd+Opt+F` / `Ctrl+Alt+F`), 사이드바에서 열려 있는 폴더 전체의 Markdown 파일을 검색하는 폴더 검색(`Cmd+Shift+F` / `Ctrl+Shift+F`)을 지원합니다.
 - **네이티브 메뉴 막대와 환경설정**: macOS와 Windows 모두 네이티브 메뉴 막대를 제공하며, `Cmd+,` / `Ctrl+,`로 환경설정 창을 열어 일반·에디터·테마·이미지 옵션을 조정할 수 있습니다.
 - **인터페이스 언어**: 처음 실행하거나 별도로 지정하지 않은 경우 시스템 언어를 따릅니다(OS 언어가 `zh`로 시작하면 번체 중국어, 그 외에는 영어). 언제든지 **Preferences → General → Interface language**(**偏好設定 → 一般 → 介面語言**)에서 번체 중국어와 영어를 전환할 수 있습니다. **Restart Now**를 선택하면 다시 시작한 뒤 앱과 네이티브 메뉴에 적용되며, **Later**를 선택하면 다음에 Kalamos를 열 때 적용됩니다.
@@ -148,6 +155,7 @@
 | | Stichos 타자기 모드 | `F9` | `F9` |
 | | 확대 / 축소 / 실제 크기 | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |
 | | 마우스 휠로 확대 / 축소 | `Ctrl` + 휠 | `Ctrl` + 휠 |
+| **편집** | 일반 텍스트로 붙여넣기 | `Cmd+Opt+Shift+V` | `Ctrl+Alt+Shift+V` |
 | **서식 및 목록** | 제목 1–6 / 본문 문단 | `Cmd+1`–`6` / `Cmd+0` | `Ctrl+1`–`6` / `Ctrl+0` |
 | | 굵게 / 기울임 / 취소선 | `Cmd+B` / `Cmd+I` / `Cmd+Shift+D` | `Ctrl+B` / `Ctrl+I` / `Ctrl+Shift+D` |
 | | 인라인 코드 | `Cmd+Shift+`` ` `` | `Ctrl+Shift+`` ` `` |
@@ -288,6 +296,7 @@ npm run bench
 - 제품 요구사항 정의서: [docs/PRD.md](docs/PRD.md)
 - 표 편집 가이드: [docs/tables.md](docs/tables.md)
 - 서식 있는 텍스트 복사 가이드: [docs/rich-text-copy.md](docs/rich-text-copy.md)
+- 스마트 붙여넣기 가이드: [docs/smart-paste.md](docs/smart-paste.md)
 - 로컬 버전 기록 가이드: [docs/version-history.md](docs/version-history.md)
 - 외부 변경 감지 가이드: [docs/external-changes.md](docs/external-changes.md)
 - 커스텀 CSS 테마 가이드: [docs/themes.md](docs/themes.md)

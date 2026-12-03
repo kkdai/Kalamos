@@ -167,6 +167,20 @@
               <p><kbd>Ctrl</kbd> 키를 누른 채 마우스 휠을 굴리면 화면을 부드럽게 확대하거나 축소할 수 있으며, <strong>보기</strong> 메뉴의 확대·축소·실제 크기 배율과 연동됩니다.</p>
             </div>
           </div>
+          <div class="pillars-grid pillars-grid--three">
+            <div class="pillar">
+              <h3>스마트 붙여넣기</h3>
+              <p>웹 페이지, Google Docs, Word, GitHub에서 붙여넣으면 제목·목록·링크·코드·표를 살린 깔끔한 Markdown으로 바꿔 줍니다. 그대로 붙여넣으려면 <kbd>Cmd+Opt+Shift+V</kbd>로 일반 텍스트로 붙여넣으세요.</p>
+            </div>
+            <div class="pillar">
+              <h3>탭 복원과 다시 열기</h3>
+              <p>시작할 때 지난번 탭을 커서와 스크롤 위치까지 복원합니다. 실수로 닫은 탭은 <kbd>Cmd+Shift+T</kbd>로 원래 자리에 다시 열 수 있습니다.</p>
+            </div>
+            <div class="pillar">
+              <h3>창 크기와 위치 기억</h3>
+              <p>다음에 열 때 마지막 창 크기와 위치 그대로 열립니다. 외부 모니터를 분리했다면 주 모니터 가운데에 창이 나타납니다.</p>
+            </div>
+          </div>
           <p class="pillars-note">시작도 더 빨라졌습니다. 수식, 다이어그램, 내보내기 모듈을 필요할 때 불러오도록 바꿔 시작 시 불러오는 메인 번들을 약 970&nbsp;kB에서 약 390&nbsp;kB로 줄였습니다.</p>
         </div>
       </section>
@@ -366,12 +380,12 @@
 
             <article class="feature-card">
               <h3>다중 문서 탭과 전체 검색</h3>
-              <p>한 창에서 여러 문서를 탭으로 관리하세요(<kbd>Cmd+T</kbd> / <kbd>Cmd+W</kbd> / <kbd>Ctrl+Tab</kbd>). 드래그 순서 변경과 독립된 실행 취소 기록을 지원하며, 문서 내 찾기·바꾸기(<kbd>Cmd+F</kbd>), 폴더 검색(<kbd>Cmd+Shift+F</kbd>), 환경설정(<kbd>Cmd+,</kbd>)을 함께 제공합니다.</p>
+              <p>한 창에서 여러 문서를 탭으로 관리하세요(<kbd>Cmd+T</kbd> / <kbd>Cmd+W</kbd> / <kbd>Ctrl+Tab</kbd>). 드래그 순서 변경과 독립된 실행 취소 기록을 지원하고, 시작할 때 탭을 자동으로 복원하며 <kbd>Cmd+Shift+T</kbd>로 닫은 탭을 다시 열 수 있습니다. 문서 내 찾기·바꾸기(<kbd>Cmd+F</kbd>), 폴더 검색(<kbd>Cmd+Shift+F</kbd>), 환경설정(<kbd>Cmd+,</kbd>)을 함께 제공합니다.</p>
               <ul class="feature-tags">
                 <li>다중 문서 탭</li>
+                <li>탭 복원</li>
                 <li>찾기 및 바꾸기</li>
                 <li>폴더 전체 검색</li>
-                <li>환경설정</li>
               </ul>
             </article>
 
@@ -388,7 +402,7 @@
 
             <article class="feature-card">
               <h3>네이티브 PDF와 Pandoc 변환</h3>
-              <p><kbd>Cmd+Shift+E</kbd>로 제목 계층에 맞춘 중첩 북마크가 포함된 A4 PDF를 내보냅니다(수식·다이어그램 포함, macOS는 PDFKit, Windows는 헤드리스 Edge/Chrome 사용). 선택적으로 Pandoc을 설치하면 DOCX·ODT·LaTeX·MediaWiki·EPUB 내보내기와 문서 가져오기도 바로 사용할 수 있습니다.</p>
+              <p><kbd>Cmd+Shift+E</kbd>로 제목 계층에 맞춘 중첩 북마크가 포함된 A4 PDF를 내보냅니다(수식·다이어그램 포함, macOS는 PDFKit, Windows는 헤드리스 Edge/Chrome 사용). 선택적으로 Pandoc을 설치하면 DOCX·ODT·LaTeX·MediaWiki·EPUB 내보내기와 문서 가져오기도 바로 사용할 수 있습니다. 내보내기가 끝나면 상태 표시줄의 <strong>Reveal in Finder</strong>(Windows는 <strong>Show in File Explorer</strong>) 버튼으로 바로 파일을 확인할 수 있습니다.</p>
               <ul class="feature-tags">
                 <li>PDF + 북마크</li>
                 <li>DOCX · ODT · EPUB</li>
@@ -597,8 +611,50 @@
         </div>
       </section>
 
+      <!-- Showcase 10: Smart Paste -->
+      <section class="showcase" id="smart-paste">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">스마트 붙여넣기</span>
+            <h2 class="section-title">웹에서 붙여넣어도 깔끔한 Markdown으로</h2>
+            <p class="section-desc">웹 페이지, Google Docs, Microsoft Word, GitHub에서 복사해 평소처럼 붙여넣기만 하면 됩니다. 제목, 굵게·기울임, 취소선, 코드, 링크, 이미지 URL, 목록, 인용문, 표를 표준 Markdown으로 바꾸고 불필요한 HTML은 남기지 않습니다. 그대로 붙여넣고 싶을 때는 <strong>Edit &gt; Paste as Plain Text</strong>(<kbd>Cmd+Opt+Shift+V</kbd>)를 사용하세요.</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Preferences — Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/smart-paste-prefs.png"
+                alt="Kalamos 환경설정의 편집기 탭에서 붙여넣기 항목의 웹 콘텐츠 Markdown 변환 옵션이 켜져 있는 화면(번체 중국어 UI)"
+                width="1200"
+                height="800"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>깔끔한 링크</strong>
+              <span><code>utm_*</code> 같은 추적 매개변수를 지우고, Google Docs 리디렉션 링크도 원래 URL로 되돌립니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>필요한 곳에서는 일반 텍스트</strong>
+              <span>코드 블록, 수식, Front Matter, 표 안이나 Kalamos에서 복사한 Markdown은 그대로 붙여넣습니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>언제든 끌 수 있음</strong>
+              <span>Preferences → Editor에서 선택을 해제하면 됩니다. 붙여넣은 내용은 <kbd>Cmd+Z</kbd> 한 번으로 모두 되돌릴 수 있습니다.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Shortcuts Summary -->
-      <section class="showcase" id="shortcuts">
+      <section class="showcase showcase--tinted" id="shortcuts">
         <div class="container container--narrow">
           <div class="showcase-header">
             <span class="eyebrow">키보드 우선</span>
@@ -654,7 +710,7 @@
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">내장 및 커스텀 테마 순환</span>
-              <span><kbd>Ctrl+Cmd+T</kbd> / <kbd>Ctrl+Alt+Shift+T</kbd></span>
+              <span><kbd>Ctrl+Cmd+T</kbd>(Windows: <kbd>Ctrl+Alt+Shift+T</kbd>)</span>
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">PDF 내보내기(북마크 포함)</span>
@@ -685,6 +741,10 @@
               <kbd>Cmd+Opt+Shift+C</kbd>
             </div>
             <div class="shortcut-row">
+              <span class="shortcut-label">일반 텍스트로 붙여넣기</span>
+              <kbd>Cmd+Opt+Shift+V</kbd>
+            </div>
+            <div class="shortcut-row">
               <span class="shortcut-label">키보드 단축키 모음</span>
               <kbd>Cmd+Opt+/</kbd>
             </div>
@@ -710,7 +770,7 @@
       </section>
 
       <!-- FAQ -->
-      <section class="showcase showcase--tinted" id="faq">
+      <section class="showcase" id="faq">
         <div class="container container--narrow">
           <div class="showcase-header">
             <span class="eyebrow">FAQ</span>

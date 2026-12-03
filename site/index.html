@@ -198,6 +198,20 @@
               </p>
             </div>
           </div>
+          <div class="pillars-grid pillars-grid--three">
+            <div class="pillar">
+              <h3>Smart Paste</h3>
+              <p>Paste from a web page, Google Docs, Word, or GitHub and get clean Markdown, with headings, lists, links, code, and tables intact. Press <kbd>Cmd+Opt+Shift+V</kbd> to paste plain text instead.</p>
+            </div>
+            <div class="pillar">
+              <h3>Restore &amp; Reopen Tabs</h3>
+              <p>Your saved tabs come back on launch with their cursor and scroll position. Closed one by mistake? <kbd>Cmd+Shift+T</kbd> reopens it right where it was.</p>
+            </div>
+            <div class="pillar">
+              <h3>Remembers Your Window</h3>
+              <p>Kalamos reopens at the size and position you left it. If that external display is gone, the window comes back centered on your main screen.</p>
+            </div>
+          </div>
           <p class="pillars-note">Startup is faster too: math, diagrams, and export modules now load only when needed, cutting the main bundle loaded at launch from about 970&nbsp;kB to about 390&nbsp;kB.</p>
         </div>
       </section>
@@ -419,16 +433,12 @@
 
             <article class="feature-card">
               <h3>Multi-Document Tabs &amp; Search</h3>
-              <p>
-                Keep multiple drafts open in one window (<kbd>Cmd+T</kbd> / <kbd>Cmd+W</kbd> / <kbd>Ctrl+Tab</kbd>)
-                with drag-to-reorder and independent undo history. Search and replace inside a file (<kbd>Cmd+F</kbd>)
-                or across the whole folder (<kbd>Cmd+Shift+F</kbd>), and tune settings in Preferences (<kbd>Cmd+,</kbd>).
-              </p>
+              <p>Keep multiple drafts open in one window (<kbd>Cmd+T</kbd> / <kbd>Cmd+W</kbd> / <kbd>Ctrl+Tab</kbd>) with drag-to-reorder and independent undo history. Tabs are restored on launch, and <kbd>Cmd+Shift+T</kbd> reopens the ones you just closed. Search and replace inside a file (<kbd>Cmd+F</kbd>) or across the whole folder (<kbd>Cmd+Shift+F</kbd>), and tune settings in Preferences (<kbd>Cmd+,</kbd>).</p>
               <ul class="feature-tags">
                 <li>Multi-Tab Editing</li>
+                <li>Restore &amp; Reopen Tabs</li>
                 <li>Find &amp; Replace</li>
                 <li>Folder Search</li>
-                <li>Preferences</li>
               </ul>
             </article>
 
@@ -453,7 +463,7 @@
               <p>
                 Export crisp A4 PDFs (<kbd>Cmd+Shift+E</kbd>) with nested outline bookmarks matching your headings —
                 complete with rendered math and diagrams (PDFKit on macOS, headless Edge/Chrome on Windows). With optional Pandoc installed, export to DOCX, ODT, LaTeX,
-                MediaWiki, and EPUB, or import existing documents back into clean Markdown.
+                MediaWiki, and EPUB, or import existing documents back into clean Markdown. When an export finishes, <strong>Reveal in Finder</strong> (<strong>Show in File Explorer</strong> on Windows) in the status bar takes you straight to the file.
               </p>
               <ul class="feature-tags">
                 <li>PDF + Bookmarks</li>
@@ -680,8 +690,50 @@
         </div>
       </section>
 
+      <!-- Showcase 10: Smart Paste -->
+      <section class="showcase" id="smart-paste">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">Smart Paste</span>
+            <h2 class="section-title">Paste from the web, get clean Markdown</h2>
+            <p class="section-desc">Copy from a web page, Google Docs, Microsoft Word, or GitHub and paste as usual. Kalamos turns headings, bold and italic, strikethrough, code, links, image URLs, lists, quotes, and tables into standard Markdown, with no stray HTML left behind. Need the raw text? Choose <strong>Edit &gt; Paste as Plain Text</strong> (<kbd>Cmd+Opt+Shift+V</kbd>).</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Preferences — Kalamos</span>
+              </div>
+              <img
+                src="assets/screenshots/smart-paste-prefs.png"
+                alt="Kalamos Preferences, Editor tab, with the option to convert pasted web content to Markdown turned on under Paste (Traditional Chinese interface)"
+                width="1200"
+                height="800"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>Cleaner links</strong>
+              <span>Tracking parameters such as <code>utm_*</code> are removed, and Google Docs redirect links point to the real page again.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>Plain text where it belongs</strong>
+              <span>Inside code blocks, math, front matter, and tables, and for Markdown copied from Kalamos itself, pastes stay plain text.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>Easy to turn off</strong>
+              <span>Uncheck it in Preferences → Editor. A single <kbd>Cmd+Z</kbd> undoes a whole paste.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Shortcuts Summary -->
-      <section class="showcase" id="shortcuts">
+      <section class="showcase showcase--tinted" id="shortcuts">
         <div class="container container--narrow">
           <div class="showcase-header">
             <span class="eyebrow">Keyboard First</span>
@@ -741,7 +793,7 @@
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">Cycle Built-in &amp; Custom Themes</span>
-              <span><kbd>Ctrl+Cmd+T</kbd> / <kbd>Ctrl+Alt+Shift+T</kbd></span>
+              <span><kbd>Ctrl+Cmd+T</kbd> (Windows: <kbd>Ctrl+Alt+Shift+T</kbd>)</span>
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">Export PDF (with Bookmarks)</span>
@@ -772,6 +824,10 @@
               <kbd>Cmd+Opt+Shift+C</kbd>
             </div>
             <div class="shortcut-row">
+              <span class="shortcut-label">Paste as Plain Text</span>
+              <kbd>Cmd+Opt+Shift+V</kbd>
+            </div>
+            <div class="shortcut-row">
               <span class="shortcut-label">Keyboard Shortcuts Cheat Sheet</span>
               <kbd>Cmd+Opt+/</kbd>
             </div>
@@ -797,7 +853,7 @@
       </section>
 
       <!-- FAQ -->
-      <section class="showcase showcase--tinted" id="faq">
+      <section class="showcase" id="faq">
         <div class="container container--narrow">
           <div class="showcase-header">
             <span class="eyebrow">FAQ</span>

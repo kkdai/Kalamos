@@ -37,6 +37,10 @@
 - **絵文字オートコンプリート**（`ED-08`）：`:name` の入力で GitHub `gemoji` 候補をオフライン表示（初回入力時に遅延読み込み）。
 - **自動ペア補完**（`ED-09`）：半角および全角の括弧・引用符（`() [] {} "" ''` と `「」『』（）【】《》“”‘’`）を自動補完（デフォルト有効、`Cmd+Opt+P`）。Markdown 記号 `* _ ` ~` の補完もオプションで切り替え可能です（`Cmd+Opt+Shift+P`）。
 
+### スマートペースト
+- **Web のコンテンツを Markdown に変換して貼り付け**：Web ページ、Google Docs、Microsoft Word、GitHub からコピーしていつもどおり貼り付ける（`Cmd+V` / `Ctrl+V`）と、クリップボードの HTML をクリーンな GFM Markdown に変換します。見出し、太字、斜体、取り消し線、インラインコードとコードブロック（判別できれば言語指定も保持）、リンク（`utm_*` などのトラッキングパラメータは自動で除去）、リモート画像の URL、リストとタスクリスト、引用、テーブルに対応しています。コードブロック、インラインコード、数式、YAML Front Matter、テーブルの中に貼り付けるときや、Kalamos 自身からコピーした Markdown を貼り付けるときは、常にプレーンテキストのまま貼り付けます。貼り付けた内容は `Cmd+Z` / `Ctrl+Z` 1 回でまとめて取り消せます。
+- **プレーンテキストとして貼り付け**（`Cmd+Opt+Shift+V` / `Ctrl+Alt+Shift+V`、**Edit > Paste as Plain Text**）：変換せずにクリップボードのテキストをそのまま貼り付けます。スマートペーストを無効にするには、**Preferences → Editor** で **Convert pasted web content to Markdown** のチェックを外します。詳細は [docs/smart-paste.md](docs/smart-paste.md)（繁体字中国語）を参照してください。
+
 ### テーブル編集
 - **WYSIWYG GFM テーブル**（`BL-01`）：セル内で直接編集でき、`Tab` / `Shift+Tab` / `Enter` で移動、`Cmd+Enter` でテーブル外へ抜けられます。
 - **素早い挿入**：`Cmd+Opt+T` で挿入ダイアログ（グリッド選択・行数／列数指定）を開くか、`|a|b|` と入力して `Enter` を押すだけでテーブルに変換できます。
@@ -68,6 +72,7 @@
 - **ネイティブ PDF エクスポート**（`EX-01`、`Cmd+Shift+E`）：見出し階層に対応したネスト済み PDF しおり（アウトライン）付きの A4 PDF を生成し、数式やダイアグラムも描画します（macOS では `WKWebView`・`NSPrintOperation`・`PDFKit`、Windows ではヘッドレス Microsoft Edge または Google Chrome を使用）。
 - **Pandoc エクスポート**（`EX-02`、`Cmd+Opt+E`）：**DOCX**、**ODT**（OpenOffice / LibreOffice）、**LaTeX**、**MediaWiki**、**EPUB** への書き出しに対応（別途 Pandoc が必要）。`[TOC]` やローカル画像パス、`<img>` サイズ指定も自動変換します。
 - **Pandoc インポート**（`EX-03`、`Cmd+Opt+I`）：**DOCX**、**ODT**、**EPUB**、**LaTeX**、**HTML**、**MediaWiki** を `$...$` / `$$...$$` 数式や抽出メディア付きのクリーンな GFM Markdown として取り込めます（`--sandbox` のため Pandoc 2.15 以上が必要）。
+- **Finder / エクスプローラーで表示**：PDF や Pandoc 形式へのエクスポート、または文書のインポートが完了すると、ステータスバーのメッセージの横に **Reveal in Finder**（Windows では **Show in File Explorer**）ボタンが表示されます。クリックするかキーボードで操作すると、保存先フォルダを開いてそのファイルを選択します。ボタンは数秒後にメッセージと一緒に消えます。
 
 <p align="center">
   <img src="site/assets/screenshots/copy-rich-text.png" alt="リッチテキストとしてコピーした後、ステータスバーにコピー完了が表示された Kalamos" width="760" />
@@ -99,7 +104,9 @@
 
 ### クイックオープン・タブ・検索・ファイル管理
 - **クイックオープンと最近使ったファイル**（`Cmd+P` / `Ctrl+P`）：開いているフォルダ内の Markdown ファイルをあいまい検索し、一致文字をハイライト表示します（ファイル名・先頭・連続一致を優先）。入力欄が空のときはフォルダを問わず最近開いた最大 20 件を表示し、`Enter` でタブ規則に従って開くほか、`Cmd+Enter` / `Ctrl+Enter` で常に新しいタブで開けます。macOS・Windows のネイティブメニューにも「**ファイル > 最近使った項目を開く**」（履歴クリア付き）を備えています。
-- **複数ドキュメントのタブ管理**：1 つのウィンドウで複数ファイルを同時に編集可能（`Cmd+T` / `Ctrl+T` 新規タブ、`Cmd+Shift+T` / `Ctrl+Shift+T` 閉じたタブを開き直す、`Cmd+W` / `Ctrl+W` タブを閉じる、`Ctrl+Tab` / `Ctrl+Shift+Tab` タブ切り替え、ドラッグで並び替え）。各タブが Undo 履歴・カーソル・スクロール位置を個別に保持し、起動時に前回開いていたタブを自動復元でき（**環境設定 → 一般** で変更可能）、ウィンドウ終了前に未保存の変更をまとめて確認します。
+- **複数ドキュメントのタブ管理**：1 つのウィンドウで複数ファイルを同時に編集可能（`Cmd+T` / `Ctrl+T` 新規タブ、`Cmd+Shift+T` / `Ctrl+Shift+T` 閉じたタブを開き直す、`Cmd+W` / `Ctrl+W` タブを閉じる、`Ctrl+Tab` / `Ctrl+Shift+Tab` タブ切り替え、ドラッグで並び替え）。各タブが Undo 履歴・カーソル・スクロール位置を個別に保持し、ウィンドウ終了前に未保存の変更をまとめて確認します。
+- **タブの復元と閉じたタブの再表示**：**Preferences → General** の **On startup** が **Reopen the last folder and tabs**（既定値）のとき、保存済みタブのパス、並び順、アクティブなタブ、カーソルとスクロール位置を記憶し、次回起動時に復元します。アクティブでないタブは切り替えたときに初めて読み込み、見つからないファイルや読み込めないファイルはスキップしてステータスバーでお知らせします。**File > Reopen Closed Tab**（`Cmd+Shift+T` / `Ctrl+Shift+T`）では、最近閉じた保存済みタブを最大 20 個まで、最後に閉じたものから順に、元のタブ位置・カーソル・スクロール位置ごと開き直せます。
+- **ウィンドウのサイズと位置を記憶**：メインウィンドウのサイズ、位置、最大化／フルスクリーンの状態を次回起動時に復元します。前回表示していた外部ディスプレイが外されている場合は、メインディスプレイの中央に表示します。
 - **検索・置換とフォルダ内検索**：現在の文書内での検索（`Cmd+F` / `Ctrl+F`）・検索と置換（`Cmd+Opt+F` / `Ctrl+Alt+F`）に加え、サイドバーからフォルダ内の全 Markdown ファイルを横断検索できます（`Cmd+Shift+F` / `Ctrl+Shift+F`）。
 - **ネイティブメニューバーと環境設定**：macOS・Windows 双方でネイティブメニューバーを提供。`Cmd+,` / `Ctrl+,` で環境設定ウィンドウを開き、一般・エディタ・外観・画像の設定を変更できます。
 - **インターフェースの言語**：初回起動時や未設定時はシステム言語に従います（OS 言語が `zh` で始まる場合は繁体字中国語、それ以外は英語）。いつでも **Preferences → General → Interface language**（**偏好設定 → 一般 → 介面語言**）で繁体字中国語と英語を切り替えられます。**Restart Now** を選ぶと再起動後にアプリとネイティブメニューに反映され、**Later** を選ぶと次回の起動時に反映されます。
@@ -148,6 +155,7 @@
 | | Stichos タイプライターモード | `F9` | `F9` |
 | | 拡大 / 縮小 / 実際のサイズ | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |
 | | マウスホイールで拡大・縮小 | `Ctrl` + ホイール | `Ctrl` + ホイール |
+| **編集** | プレーンテキストとして貼り付け | `Cmd+Opt+Shift+V` | `Ctrl+Alt+Shift+V` |
 | **書式・リスト** | 見出し 1–6 / 本文段落 | `Cmd+1`–`6` / `Cmd+0` | `Ctrl+1`–`6` / `Ctrl+0` |
 | | 太字 / 斜体 / 取り消し線 | `Cmd+B` / `Cmd+I` / `Cmd+Shift+D` | `Ctrl+B` / `Ctrl+I` / `Ctrl+Shift+D` |
 | | インラインコード | `Cmd+Shift+`` ` `` | `Ctrl+Shift+`` ` `` |
@@ -288,6 +296,7 @@ npm run bench
 - 製品要件定義書：[docs/PRD.md](docs/PRD.md)
 - テーブルガイド：[docs/tables.md](docs/tables.md)
 - リッチテキストコピーガイド：[docs/rich-text-copy.md](docs/rich-text-copy.md)
+- スマートペーストガイド：[docs/smart-paste.md](docs/smart-paste.md)
 - ローカルのバージョン履歴ガイド：[docs/version-history.md](docs/version-history.md)
 - 外部変更の検出ガイド：[docs/external-changes.md](docs/external-changes.md)
 - カスタム CSS テーマガイド：[docs/themes.md](docs/themes.md)

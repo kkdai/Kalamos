@@ -37,6 +37,10 @@
 - **Emoji Autocomplete** (`ED-08`): Offline GitHub `gemoji` shortcode completion when typing `:name`, loaded lazily on first use.
 - **Auto-Pairing** (`ED-09`): Automatic pairing of ASCII and CJK full-width brackets and quotes (`() [] {} "" ''` and `「」『』（）【】《》“”‘’`, enabled by default, `Cmd+Opt+P`), plus optional Markdown symbol pairing `* _ ` ~` (`Cmd+Opt+Shift+P`).
 
+### Smart Paste
+- **Paste Web Content as Markdown**: Copy from a web page, Google Docs, Microsoft Word, or GitHub and paste as usual (`Cmd+V` / `Ctrl+V`); Kalamos converts the clipboard HTML into clean GFM Markdown: headings, bold, italic, strikethrough, inline code and fenced code blocks (keeping the language when it can be detected), links (with tracking parameters such as `utm_*` removed), remote image URLs, lists and task lists, blockquotes, and tables. Pastes inside code blocks, inline code, math, YAML front matter, or tables, and Markdown copied from Kalamos itself, stay plain text. A single `Cmd+Z` / `Ctrl+Z` undoes the whole paste.
+- **Paste as Plain Text** (`Cmd+Opt+Shift+V` / `Ctrl+Alt+Shift+V`, **Edit > Paste as Plain Text**): Pastes the clipboard text without any conversion. To turn Smart Paste off, uncheck **Convert pasted web content to Markdown** in **Preferences → Editor**. See [docs/smart-paste.md](docs/smart-paste.md) (Traditional Chinese).
+
 ### Tables
 - **Visual GFM Tables** (`BL-01`): Edit cells directly in place with `Tab`, `Shift+Tab`, and `Enter`; press `Cmd+Enter` to leave the table.
 - **Fast Creation**: Press `Cmd+Opt+T` to open the Insert Table dialog (with grid picker and row/column inputs), or type `|a|b|` and press `Enter` to turn a pipe row into a table.
@@ -68,6 +72,7 @@
 - **Native PDF Export** (`EX-01`, `Cmd+Shift+E`): Paginates to A4 and embeds a nested PDF outline bookmark tree matching heading hierarchy, including rendered math and diagrams (uses `WKWebView` + `NSPrintOperation` + `PDFKit` on macOS, and headless Microsoft Edge or Google Chrome on Windows).
 - **Pandoc Export** (`EX-02`, `Cmd+Opt+E`): Export to **DOCX**, **ODT** (OpenOffice / LibreOffice), **LaTeX**, **MediaWiki**, and **EPUB** (requires optional Pandoc). Resolves `[TOC]`, local image paths, and `<img>` sizes automatically.
 - **Pandoc Import** (`EX-03`, `Cmd+Opt+I`): Import **DOCX**, **ODT**, **EPUB**, **LaTeX**, **HTML**, and **MediaWiki** into clean GFM Markdown with `$...$` / `$$...$$` math and extracted media (requires Pandoc 2.15+ for `--sandbox`).
+- **Reveal in Finder / File Explorer**: When a PDF or Pandoc export, or a Pandoc import, finishes, the status bar shows a **Reveal in Finder** button (**Show in File Explorer** on Windows) next to the message. Click it or activate it from the keyboard to open the containing folder with the file selected; the button disappears with the message after a few seconds.
 
 <p align="center">
   <img src="site/assets/screenshots/copy-rich-text.png" alt="Kalamos after Copy as Rich Text, with the status bar confirming the copy" width="760" />
@@ -99,7 +104,9 @@
 
 ### Quick Open, Tabs, Search & Files
 - **Quick Open & Recent Files** (`Cmd+P` / `Ctrl+P`): Fuzzy-search Markdown files across the open folder with highlighted match characters (prioritizing filename, prefix, and consecutive hits). With an empty input, lists up to 20 recently opened files across folders; press `Enter` to open following tab rules or `Cmd+Enter` / `Ctrl+Enter` to always open in a new tab. Also available under **File > Open Recent** (with **Clear Recent**) on macOS and Windows.
-- **Multi-Document Tabs**: Work on multiple files in one window (`Cmd+T` / `Ctrl+T` new tab, `Cmd+Shift+T` / `Ctrl+Shift+T` reopen closed tab, `Cmd+W` / `Ctrl+W` close tab, `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, drag to reorder), each preserving independent undo history, cursor, and scroll position, with automatic restoration on launch (configurable in **Preferences → General**) and unsaved-change prompts before closing.
+- **Multi-Document Tabs**: Work on multiple files in one window (`Cmd+T` / `Ctrl+T` new tab, `Cmd+Shift+T` / `Ctrl+Shift+T` reopen closed tab, `Cmd+W` / `Ctrl+W` close tab, `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, drag to reorder), each preserving independent undo history, cursor, and scroll position, with unsaved-change prompts before closing.
+- **Restore & Reopen Tabs**: When **On startup** is set to **Reopen the last folder and tabs** in **Preferences → General** (the default), Kalamos remembers your saved tabs' paths, order, active tab, cursor, and scroll position and reopens them on launch. Background tabs load only when you switch to them, and files that are missing or unreadable are skipped with a status-bar notice. **File > Reopen Closed Tab** (`Cmd+Shift+T` / `Ctrl+Shift+T`) brings back up to 20 recently closed saved tabs, most recently closed first, at their original position with cursor and scroll position restored.
+- **Remembers Window Size & Position**: Kalamos restores the main window's size, position, and maximized or full-screen state on the next launch. If the display it was on has been disconnected, the window reopens centered on the main display.
 - **Find, Replace & Folder Search**: Search within the active document (`Cmd+F` / `Ctrl+F`), find and replace (`Cmd+Opt+F` / `Ctrl+Alt+F`), or search across every Markdown file in the open folder (`Cmd+Shift+F` / `Ctrl+Shift+F`) directly from the sidebar.
 - **Native Menu Bar & Preferences**: Native application menu bar on both macOS and Windows, plus a Preferences window (`Cmd+,` / `Ctrl+,`) for general, editor, appearance, and image settings.
 - **Interface Language**: Follows your system language on first launch or when not set (Traditional Chinese when the OS language starts with `zh`, English otherwise). You can switch between Traditional Chinese and English anytime in **Preferences → General → Interface language** (**偏好設定 → 一般 → 介面語言**). Choose **Restart Now** to apply it to the app and its native menu, or **Later** to apply it the next time you launch Kalamos.
@@ -148,6 +155,7 @@
 | | Stichos Typewriter Mode | `F9` | `F9` |
 | | Zoom in / out / actual size | `Cmd+Shift+=` / `-` / `0` | `Ctrl+Shift+=` / `-` / `0` |
 | | Zoom with mouse wheel | `Ctrl` + wheel | `Ctrl` + wheel |
+| **Edit** | Paste as plain text | `Cmd+Opt+Shift+V` | `Ctrl+Alt+Shift+V` |
 | **Formatting** | Heading 1–6 / Paragraph | `Cmd+1`–`6` / `Cmd+0` | `Ctrl+1`–`6` / `Ctrl+0` |
 | | Bold / Italic / Strikethrough | `Cmd+B` / `Cmd+I` / `Cmd+Shift+D` | `Ctrl+B` / `Ctrl+I` / `Ctrl+Shift+D` |
 | | Inline code | `Cmd+Shift+`` ` `` | `Ctrl+Shift+`` ` `` |
@@ -323,6 +331,7 @@ prek run --all-files                 # Check all tracked files
 - Product Requirements: [docs/PRD.md](docs/PRD.md)
 - Visual Tables Guide: [docs/tables.md](docs/tables.md)
 - Copy as Rich Text Guide: [docs/rich-text-copy.md](docs/rich-text-copy.md)
+- Smart Paste Guide: [docs/smart-paste.md](docs/smart-paste.md)
 - Local Version History Guide: [docs/version-history.md](docs/version-history.md)
 - External Change Detection Guide: [docs/external-changes.md](docs/external-changes.md)
 - Custom CSS Themes Guide: [docs/themes.md](docs/themes.md)
