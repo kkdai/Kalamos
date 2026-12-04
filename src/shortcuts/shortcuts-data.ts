@@ -20,6 +20,7 @@ import {
   type MenuPlatform,
   menuSpecFor,
 } from "../menu/menu-dispatch";
+import { OUTLINE_EXTRA_SHORTCUTS } from "../sidebar/outline";
 
 export type ShortcutCategoryId =
   | "file"
@@ -261,6 +262,9 @@ export function buildShortcutGroups(
     pushKeymapDef(def);
   }
   for (const def of SEARCH_EXTRA_SHORTCUTS) {
+    pushKeymapDef(def);
+  }
+  for (const def of OUTLINE_EXTRA_SHORTCUTS) {
     pushKeymapDef(def);
   }
   for (const def of APP_EXTRA_SHORTCUTS) {

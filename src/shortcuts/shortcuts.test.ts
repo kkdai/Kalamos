@@ -8,6 +8,7 @@ import {
   menuActions,
   menuSpecFor,
 } from "../menu/menu-dispatch";
+import { OUTLINE_EXTRA_SHORTCUTS } from "../sidebar/outline";
 import {
   APP_EXTRA_SHORTCUTS,
   buildShortcutGroups,
@@ -53,6 +54,7 @@ describe("#147 keyboard shortcuts single-source cheatsheet", () => {
       for (const def of [
         ...EDITOR_EXTRA_SHORTCUT_LIST,
         ...SEARCH_EXTRA_SHORTCUTS,
+        ...OUTLINE_EXTRA_SHORTCUTS,
       ]) {
         const expectedAccel = cmKeyToAccelerator(def.key);
         const entry = byId.get(def.id);
