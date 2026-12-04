@@ -32,6 +32,10 @@ import {
   toggleStrong,
 } from "./editor/keymaps";
 import {
+  createLinkAutocompleteProvider,
+  isSameFilePath,
+} from "./editor/link-autocomplete";
+import {
   jumpToHeadingSlug,
   resolveRelativeMarkdownPath,
   toggleBulletList,
@@ -107,6 +111,7 @@ import {
   onOpenFilesChanged,
   onOpenFilesRequested,
   onWindowCloseRequested,
+  openFile,
   openFileSnapshot,
   openThemesDir,
   pandocStatus,
@@ -698,6 +703,7 @@ export function createKalamosApp(
       if (previousPath !== targetPath) {
         recordRecentFile(targetPath);
         void persistOpenTabs();
+        linkAutocomplete.invalidate();
         if (
           cachedFolderRoot &&
           targetPath.startsWith(
@@ -862,6 +868,21 @@ export function createKalamosApp(
     },
   };
 
+  const linkAutocomplete = createLinkAutocompleteProvider({
+    getFolderState: () => ({
+      root: cachedFolderRoot,
+      paths: cachedFolderPaths,
+    }),
+    listMarkdownPaths,
+    getOpenTabContent: (targetPath) => {
+      const tab = tabs.find(
+        (t) => t.path !== null && isSameFilePath(t.path, targetPath),
+      );
+      return tab?.doc ? editor.getSessionContent(tab.doc) : null;
+    },
+    readFileContent: (targetPath) => openFile(targetPath).catch(() => null),
+  });
+
   const editor = createEditor({
     parent: editorContainer,
     initialContent: "",
@@ -916,6 +937,7 @@ export function createKalamosApp(
         jumpToHeadingSlug(view, slug);
       }
     },
+    linkAutocomplete,
     onPasteImages: async (files, view) => {
       await insertPastedImages(files, view.state.selection.main.head);
     },
@@ -3570,6 +3592,7 @@ export function createKalamosApp(
     renderTabs();
     await themeMenu.init();
     const unlistenFs = await onFsChanged(async (payload) => {
+      linkAutocomplete.invalidate();
       const folder = sidebar.getCurrentFolder();
       if (folder) {
         await refreshQuickOpenFolderCache(folder);

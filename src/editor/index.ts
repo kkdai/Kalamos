@@ -46,6 +46,11 @@ import {
   trackKeydownExtension,
 } from "./keymaps";
 import {
+  type LinkAutocompleteProvider,
+  linkAutocompleteExtension,
+  linkAutocompleteProviderFacet,
+} from "./link-autocomplete";
+import {
   type RelativeLinkHandler,
   relativeLinkHandlerFacet,
 } from "./live-preview";
@@ -96,6 +101,8 @@ export interface CreateEditorOptions {
   onAutoPairMarkdownChange?: (enabled: boolean) => void;
   onSmartPasteChange?: (enabled: boolean) => void;
   onOpenRelativeLink?: RelativeLinkHandler;
+  /** #180: link autocomplete file index & cross-file heading provider. */
+  linkAutocomplete?: LinkAutocompleteProvider;
   onPasteImages?: PasteImagesHandler;
   /** IM-04: the image root (setting or front matter) was refused as too broad. */
   onImageRootTooBroad?: ImageRootTooBroadHandler;
@@ -315,6 +322,10 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
       return null;
     }),
     emojiExtension,
+    linkAutocompleteExtension,
+    ...(options.linkAutocomplete
+      ? [linkAutocompleteProviderFacet.of(options.linkAutocomplete)]
+      : []),
     ...(options.onOpenRelativeLink
       ? [relativeLinkHandlerFacet.of(options.onOpenRelativeLink)]
       : []),
