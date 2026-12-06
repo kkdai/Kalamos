@@ -83,11 +83,13 @@ import {
 import { DEFAULT_UI_LOCALE, getUiLocale, initUiLocale, t } from "./i18n";
 import {
   allowAssetDir,
+  appErrorDetail,
   askSaveChanges,
   checkFilesReadable,
   checkForUpdate,
   clearAllHistory,
   clearRecovery,
+  createFileWithContent,
   DEFAULT_SETTINGS,
   exportPandoc,
   exportPdf,
@@ -103,6 +105,7 @@ import {
   listHistory,
   listMarkdownPaths,
   listRecovery,
+  listTemplates,
   type MenuSyncState,
   type OpenFilesRequest,
   onFileDrop,
@@ -113,6 +116,7 @@ import {
   onWindowCloseRequested,
   openFile,
   openFileSnapshot,
+  openTemplatesDir,
   openThemesDir,
   pandocStatus,
   pickImportPath,
@@ -125,6 +129,7 @@ import {
   type RecoveryEntry,
   readClipboardText,
   readHistoryVersion,
+  readTemplate,
   restartApp,
   revealExportedFile,
   type SavedTab,
@@ -193,6 +198,7 @@ import {
   tabLabels,
   unsavedChangesMessage,
 } from "./tabs/tab-model";
+import type { TemplatePickerController } from "./templates/template-picker";
 import {
   applySystemDarkTheme,
   applyThemeWithCustomCss,
@@ -357,6 +363,13 @@ export interface KalamosApp {
   shortcuts: ShortcutsModalController;
   /** #147: opens the localized welcome document in an untitled tab. */
   openWelcomeDocument: () => boolean;
+  /** #187: opens the New from Template picker dialog. */
+  openNewFromTemplate: () => Promise<void>;
+  /** #187: set (path) or reset (null) the custom templates folder. */
+  setTemplatesDir: (path: string | null) => Promise<void>;
+  /** #187: pick a custom templates folder via native dialog; false when cancelled. */
+  pickTemplatesDir: () => Promise<boolean>;
+  getTemplatesDir: () => string | null;
   /** #104: recently opened / saved files (newest first, up to 20). */
   getRecentFiles: () => string[];
   /** #104: clear recently opened files list. */
@@ -1548,7 +1561,8 @@ export function createKalamosApp(
       !quickOpen.isOpen() &&
       !updater.isOpen() &&
       !historyModal.isOpen() &&
-      !shortcuts.isOpen()
+      !shortcuts.isOpen() &&
+      !isTemplatePickerOpen()
     ) {
       if (target.scrollTop > 0 && !target.scrollSnapshot) {
         view.contentDOM.focus({ preventScroll: true });
@@ -1833,7 +1847,8 @@ export function createKalamosApp(
       quickOpen.isOpen() ||
       updater.isOpen() ||
       historyModal.isOpen() ||
-      shortcuts.isOpen()
+      shortcuts.isOpen() ||
+      isTemplatePickerOpen()
     )
       return;
     if (
@@ -1923,12 +1938,154 @@ export function createKalamosApp(
     onRestoreFocus: restoreEditorFocus,
   });
 
+  // #187: lazy-loaded template picker so template code stays out of the main bundle chunk.
+  let templatePicker: TemplatePickerController | null = null;
+  let templatePickerPromise: Promise<TemplatePickerController> | null = null;
+  const isTemplatePickerOpen = (): boolean => Boolean(templatePicker?.isOpen());
+
+  async function ensureTemplatePicker(): Promise<TemplatePickerController> {
+    if (templatePicker) return templatePicker;
+    if (!templatePickerPromise) {
+      templatePickerPromise = Promise.all([
+        import("./templates/template-picker"),
+        import("./templates/engine"),
+      ])
+        .then(([pickerMod, engineMod]) => {
+          const ctrl = pickerMod.createTemplatePicker({
+            parent: editorContainer.parentElement ?? document.body,
+            listTemplates,
+            readTemplate,
+            getCurrentFolder: () => sidebar.getCurrentFolder(),
+            onOpenTemplatesDir: async () => {
+              try {
+                await openTemplatesDir();
+              } catch (err) {
+                setStatus(
+                  formatErrorMessage(t("app.openTemplatesFolderFailed"), err),
+                  true,
+                );
+              }
+            },
+            onCreate: async ({ rendered, overrideFilename, targetDir }) => {
+              const desiredFilename = overrideFilename ?? rendered.filename;
+              if (desiredFilename === null) {
+                const doc = editor.createSession(rendered.content, {
+                  dirty: true,
+                });
+                applySessionCursor(doc, rendered.cursorOffset);
+                const tab = makeTab(doc, null);
+                placeNewTab(tab);
+                setStatus("", false);
+                return { status: "created" };
+              }
+
+              let resolvedDir = targetDir ?? null;
+              let targetPath: string;
+              if (resolvedDir) {
+                targetPath = engineMod.joinDirAndFilename(
+                  resolvedDir,
+                  desiredFilename,
+                );
+              } else {
+                const folder = sidebar.getCurrentFolder();
+                if (folder) {
+                  resolvedDir = folder;
+                  targetPath = engineMod.joinDirAndFilename(
+                    folder,
+                    desiredFilename,
+                  );
+                } else {
+                  let picked: string | null;
+                  try {
+                    picked = await pickSaveFilePath(desiredFilename);
+                  } catch (err) {
+                    return { status: "error", message: appErrorDetail(err) };
+                  }
+                  if (!picked) return { status: "cancelled" };
+                  targetPath = picked;
+                  resolvedDir = engineMod.parentDirOf(picked);
+                }
+              }
+
+              try {
+                const meta = await createFileWithContent(
+                  targetPath,
+                  rendered.content,
+                );
+                const openFolder = sidebar.getCurrentFolder();
+                if (openFolder) {
+                  await sidebar.refresh().catch(() => null);
+                  void refreshQuickOpenFolderCache(openFolder);
+                }
+                const opened = await openPath(meta.path, "tab");
+                if (opened) {
+                  editor.setCursor(rendered.cursorOffset);
+                }
+                return { status: "created" };
+              } catch (err) {
+                const kind = (err as { kind?: string } | null)?.kind;
+                if (kind === "AlreadyExists") {
+                  const existingFilename = engineMod.basenameOf(targetPath);
+                  const effectiveDir =
+                    engineMod.parentDirOf(targetPath) || resolvedDir || "";
+                  const suggestedFilename =
+                    await engineMod.findNonConflictingFilename(
+                      effectiveDir,
+                      existingFilename,
+                      async (candidatePath) => {
+                        const state = await statFileSnapshot(
+                          candidatePath,
+                        ).catch(() => null);
+                        return state?.status === "exists";
+                      },
+                    );
+                  return {
+                    status: "conflict",
+                    existingFilename,
+                    suggestedFilename,
+                    targetDir: effectiveDir,
+                  };
+                }
+                return { status: "error", message: appErrorDetail(err) };
+              }
+            },
+            onAfterCreate: () => {
+              editor.view.focus();
+            },
+            onRestoreFocus: restoreEditorFocus,
+          });
+          templatePicker = ctrl;
+          return ctrl;
+        })
+        .catch((err) => {
+          templatePickerPromise = null;
+          throw err;
+        });
+    }
+    return templatePickerPromise;
+  }
+
+  async function openNewFromTemplate(): Promise<void> {
+    if (destroyed) return;
+    quickOpen.close(false);
+    shortcuts.close(false);
+    preferences.close();
+    historyModal.close();
+    const ctrl = await ensureTemplatePicker();
+    if (destroyed) {
+      ctrl.destroy();
+      return;
+    }
+    await ctrl.open();
+  }
+
   const unbindShortcuts = bindWindowShortcuts(window, windowHandlers, () =>
     preferences.isOpen() ||
     quickOpen.isOpen() ||
     updater.isOpen() ||
     historyModal.isOpen() ||
-    shortcuts.isOpen()
+    shortcuts.isOpen() ||
+    isTemplatePickerOpen()
       ? null
       : editor.view,
   );
@@ -2144,6 +2301,7 @@ export function createKalamosApp(
         currentSettings.systemDarkTheme,
       ),
       imageRootDir: editor.getImageRootDir(),
+      templatesDir: currentSettings.templatesDir ?? null,
       uploadOnInsert: Boolean(currentSettings.uploadOnInsert),
       uploadCommand: currentSettings.uploadCommand ?? null,
       uploadArgs: currentSettings.uploadArgs ?? [],
@@ -2171,6 +2329,18 @@ export function createKalamosApp(
       } catch (err) {
         setStatus(
           formatErrorMessage(t("app.openThemeFolderFailed"), err),
+          true,
+        );
+      }
+    },
+    pickTemplatesDir: () => pickTemplatesDir(),
+    clearTemplatesDir: () => setTemplatesDir(null),
+    openTemplatesDir: async () => {
+      try {
+        await openTemplatesDir();
+      } catch (err) {
+        setStatus(
+          formatErrorMessage(t("app.openTemplatesFolderFailed"), err),
           true,
         );
       }
@@ -2331,15 +2501,18 @@ export function createKalamosApp(
     "app.checkForUpdates": () => {
       quickOpen.close(false);
       shortcuts.close(false);
+      templatePicker?.close(false);
       return updater.checkForUpdates({ manual: true });
     },
     "app.preferences": () => {
       quickOpen.close(false);
       shortcuts.close(false);
+      templatePicker?.close(false);
       return preferences.open();
     },
     "file.new": () => newDocument(),
     "file.newTab": () => newTab(),
+    "file.newFromTemplate": () => openNewFromTemplate(),
     "file.reopenClosedTab": () => reopenClosedTab(),
     "file.closeTab": () => closeTab(),
     "window.nextTab": () => cycleTab(1),
@@ -2349,6 +2522,7 @@ export function createKalamosApp(
     "file.quickOpen": () => {
       if (!preferences.isOpen() && !updater.isOpen()) {
         shortcuts.close(false);
+        templatePicker?.close(false);
         quickOpen.toggle();
       }
     },
@@ -2359,6 +2533,7 @@ export function createKalamosApp(
     "file.saveAs": () => saveDocumentAs(),
     "file.versionHistory": () => {
       quickOpen.close(false);
+      templatePicker?.close(false);
       preferences.close();
       return historyModal.open();
     },
@@ -2410,12 +2585,14 @@ export function createKalamosApp(
     "help.shortcuts": () => {
       if (!preferences.isOpen() && !updater.isOpen()) {
         quickOpen.close(false);
+        templatePicker?.close(false);
         shortcuts.toggle();
       }
     },
     "help.welcome": () => {
       shortcuts.close(false);
       quickOpen.close(false);
+      templatePicker?.close(false);
       return openWelcomeDocument();
     },
   };
@@ -2430,7 +2607,8 @@ export function createKalamosApp(
           quickOpen.isOpen() ||
           updater.isOpen() ||
           historyModal.isOpen() ||
-          shortcuts.isOpen()) &&
+          shortcuts.isOpen() ||
+          isTemplatePickerOpen()) &&
         /^(edit|para|fmt)\./.test(action)
       ),
     afterRun: () => scheduleMenuSync(true),
@@ -2442,7 +2620,8 @@ export function createKalamosApp(
       event.defaultPrevented ||
       preferences.isOpen() ||
       updater.isOpen() ||
-      historyModal.isOpen()
+      historyModal.isOpen() ||
+      isTemplatePickerOpen()
     )
       return;
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey)
@@ -2457,7 +2636,12 @@ export function createKalamosApp(
 
   // #147: Cmd+Opt+/ / Ctrl+Alt+/ toggles the keyboard shortcuts cheatsheet.
   const onShortcutsKeydown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || preferences.isOpen() || updater.isOpen())
+    if (
+      event.defaultPrevented ||
+      preferences.isOpen() ||
+      updater.isOpen() ||
+      isTemplatePickerOpen()
+    )
       return;
     if (!(event.metaKey || event.ctrlKey) || !event.altKey || event.shiftKey)
       return;
@@ -2479,6 +2663,7 @@ export function createKalamosApp(
     quickOpen.close(false);
     historyModal.close();
     shortcuts.close(false);
+    templatePicker?.close(false);
     void preferences.open();
   };
   window.addEventListener("keydown", onPreferencesKeydown);
@@ -2572,7 +2757,8 @@ export function createKalamosApp(
       quickOpen.isOpen() ||
       updater.isOpen() ||
       historyModal.isOpen() ||
-      shortcuts.isOpen()
+      shortcuts.isOpen() ||
+      isTemplatePickerOpen()
     )
       return;
     if (event.altKey && event.shiftKey && event.code === "KeyC") {
@@ -2670,6 +2856,31 @@ export function createKalamosApp(
     }
     if (!picked) return false;
     await setImageRootDir(picked);
+    return true;
+  }
+
+  async function setTemplatesDir(path: string | null): Promise<void> {
+    const normalized = path && path.trim() ? path.trim() : null;
+    currentSettings = { ...currentSettings, templatesDir: normalized };
+    setStatus(
+      normalized
+        ? t("app.templatesDir", { path: toNativePath(normalized) })
+        : t("app.templatesDirReset"),
+      false,
+    );
+    await persistEditorSettingPatch({ templatesDir: normalized });
+  }
+
+  async function pickTemplatesDir(): Promise<boolean> {
+    let picked: string | null;
+    try {
+      picked = await pickOpenFolderPath();
+    } catch (err) {
+      setStatus(formatErrorMessage(t("app.setTemplatesDirFailed"), err), true);
+      return false;
+    }
+    if (!picked) return false;
+    await setTemplatesDir(picked);
     return true;
   }
 
@@ -3710,6 +3921,7 @@ export function createKalamosApp(
     quickOpen.destroy();
     historyModal.destroy();
     shortcuts.destroy();
+    templatePicker?.destroy();
     preferences.destroy();
     window.removeEventListener("keydown", onQuickOpenKeydown);
     window.removeEventListener("keydown", onShortcutsKeydown);
@@ -3767,6 +3979,10 @@ export function createKalamosApp(
     quickOpen,
     shortcuts,
     openWelcomeDocument,
+    openNewFromTemplate,
+    setTemplatesDir,
+    pickTemplatesDir,
+    getTemplatesDir: () => currentSettings.templatesDir ?? null,
     getRecentFiles: () => [...recentFiles],
     clearRecentFiles,
     menu,

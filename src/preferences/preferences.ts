@@ -66,6 +66,7 @@ export interface PreferencesValues {
   theme: string;
   systemDarkTheme: SystemDarkTheme;
   imageRootDir: string | null;
+  templatesDir?: string | null;
   uploadOnInsert: boolean;
   uploadCommand: string | null;
   uploadArgs: string[];
@@ -105,6 +106,9 @@ export interface PreferencesHost {
   pickImageRootDir: () => Promise<unknown>;
   clearImageRootDir: () => Promise<unknown>;
   openThemesDir: () => Promise<unknown>;
+  pickTemplatesDir?: () => Promise<unknown>;
+  clearTemplatesDir?: () => Promise<unknown>;
+  openTemplatesDir?: () => Promise<unknown>;
   getHistoryStats?: () => Promise<HistoryStats>;
   clearAllHistory?: () => Promise<void>;
 }
@@ -503,6 +507,55 @@ export function createPreferences(
     return field;
   }
 
+  function buildTemplatesRow(): HTMLElement {
+    const stack = el("div", "k-pref-stack");
+    const pathEl = el("code", "k-pref-path");
+    pathEl.dataset.testid = "pref-templates-dir";
+
+    const actions = el("div", "k-pref-inline");
+    const pick = el("button", "k-pref-button", t("prefs.choose"));
+    pick.type = "button";
+    pick.dataset.testid = "pref-templates-dir-pick";
+    pick.addEventListener("click", () => {
+      void host.pickTemplatesDir?.().then(sync);
+    });
+
+    const reset = el("button", "k-pref-button", t("prefs.resetDefault"));
+    reset.type = "button";
+    reset.dataset.testid = "pref-templates-dir-reset";
+    reset.addEventListener("click", () => {
+      void host.clearTemplatesDir?.().then(sync);
+    });
+
+    const openBtn = el(
+      "button",
+      "k-pref-button",
+      t("prefs.openTemplatesFolder"),
+    );
+    openBtn.type = "button";
+    openBtn.dataset.testid = "pref-open-templates-dir";
+    openBtn.addEventListener("click", () => {
+      void host.openTemplatesDir?.();
+    });
+
+    syncers.push((v) => {
+      const dir = v.templatesDir?.trim() || null;
+      pathEl.textContent = dir
+        ? toNativePath(dir)
+        : t("prefs.templatesDirDefault");
+      pathEl.dataset.empty = dir ? "false" : "true";
+      reset.disabled = !dir;
+    });
+
+    actions.append(pick, reset, openBtn);
+    stack.append(pathEl, actions);
+    return row(
+      t("prefs.templatesFolder"),
+      stack,
+      t("prefs.templatesFolderHint"),
+    );
+  }
+
   function buildGeneral(): HTMLElement {
     const panel = el("div", "k-pref-panel");
     const select = el("select");
@@ -537,6 +590,7 @@ export function createPreferences(
         shortcutLabel(t("prefs.autoSaveHint")),
       ),
       buildHistoryRow(),
+      buildTemplatesRow(),
       row(
         t("prefs.updates"),
         checkbox(

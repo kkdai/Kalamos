@@ -63,6 +63,11 @@
       },
       {
         "type": "action",
+        "id": "file.newFromTemplate",
+        "labelKey": "menu.file.newFromTemplate"
+      },
+      {
+        "type": "action",
         "id": "file.reopenClosedTab",
         "labelKey": "menu.file.reopenClosedTab",
         "accel": "CmdOrCtrl+Shift+T",

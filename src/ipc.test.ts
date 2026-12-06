@@ -120,6 +120,7 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
       welcomeShown: true,
       openTabs: [],
       activeTab: null,
+      templatesDir: null,
     });
 
     await setSettings({ ...updated, focusMode: true, typewriterMode: true });

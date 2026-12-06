@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { sha256Hex } from "./external-changes/content-hash";
 import {
   defaultUiLocaleForTag,
+  getUiLocale,
   hasMessageKey,
   normalizeUiLocale,
   parseUiLocale,
@@ -157,6 +158,21 @@ export interface ThemeInfo {
   builtin: boolean;
 }
 
+/** #187: metadata for a Markdown document template. */
+export interface TemplateInfo {
+  id: string;
+  name: string;
+  relDir: string;
+  path: string;
+}
+
+/** #187: listing returned by `list_templates`. */
+export interface TemplatesListing {
+  dir: string;
+  isCustom: boolean;
+  templates: TemplateInfo[];
+}
+
 export interface RecoveryEntry {
   docId: string;
   path: string | null;
@@ -229,6 +245,8 @@ export interface Settings {
   openTabs?: SavedTab[];
   /** #169: path of the active named tab in the previous session. */
   activeTab?: string | null;
+  /** #187: custom folder for document templates (`null` = default `templates/`). */
+  templatesDir?: string | null;
 }
 
 export type StartupBehavior = "restoreFolder" | "blank";
@@ -263,6 +281,7 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomeShown: true,
   openTabs: [],
   activeTab: null,
+  templatesDir: null,
 };
 
 export const MAX_EXCERPT_CHARS = 120;
@@ -534,6 +553,9 @@ export function resetMockState(): void {
   mockClipboardTextHandler = null;
   mockHistory.clear();
   mockHistoryThrottleMs = DEFAULT_MOCK_HISTORY_THROTTLE_MS;
+  mockDefaultTemplatesInitialized = false;
+  mockTemplatesDirOpened = 0;
+  mockLastOpenedTemplatesDir = null;
   seedDemoFolder();
   seedDefaultCustomThemes();
 }
@@ -1231,6 +1253,32 @@ export async function createFile(path: string): Promise<FileMeta> {
   return { path: norm, mtimeMs, size: 0 };
 }
 
+/** #187: atomically creates a new file with `content`; never overwrites an existing file. */
+export async function createFileWithContent(
+  path: string,
+  content: string,
+): Promise<FileMeta> {
+  if (isTauri()) {
+    const meta = await invoke<FileMeta>("create_file_with_content", {
+      path: toNativePath(path),
+      content,
+    });
+    return { ...meta, path: toSlashPath(meta.path) };
+  }
+  if (!path || !path.trim()) {
+    throw createAppError("InvalidPath", "Path must not be empty");
+  }
+  const norm = normalizePath(path);
+  if (mockFiles.has(norm) || mockDirs.has(norm)) {
+    throw createAppError("AlreadyExists", `File already exists: ${path}`);
+  }
+  registerAncestorDirs(norm, false);
+  const mtimeMs = nextMockTimestampMs();
+  const size = new TextEncoder().encode(content).byteLength;
+  mockFiles.set(norm, { content, mtimeMs });
+  return { path: norm, mtimeMs, size };
+}
+
 export async function renamePath(from: string, to: string): Promise<null> {
   if (isTauri()) {
     return invoke<null>("rename_path", { from, to });
@@ -1458,6 +1506,7 @@ export async function getSettings(): Promise<Settings> {
         scrollTop: tab.scrollTop ?? 0,
       })),
       activeTab: toSlashPath(s.activeTab ?? null),
+      templatesDir: toSlashPath(s.templatesDir ?? null),
     };
   }
   const uiLocale = parseUiLocale(mockSettings.uiLocale);
@@ -1472,6 +1521,7 @@ export async function getSettings(): Promise<Settings> {
       scrollTop: tab.scrollTop ?? 0,
     })),
     activeTab: mockSettings.activeTab ?? null,
+    templatesDir: mockSettings.templatesDir ?? null,
   };
   if (uiLocale) out.uiLocale = uiLocale;
   else delete out.uiLocale;
@@ -1548,6 +1598,10 @@ export async function setSettings(settings: Settings): Promise<null> {
       settings.activeTab !== undefined
         ? settings.activeTab
         : (mockSettings.activeTab ?? DEFAULT_SETTINGS.activeTab ?? null),
+    templatesDir:
+      settings.templatesDir !== undefined
+        ? settings.templatesDir
+        : (mockSettings.templatesDir ?? DEFAULT_SETTINGS.templatesDir ?? null),
   };
   return null;
 }
@@ -2677,6 +2731,138 @@ export async function openThemesDir(): Promise<string> {
 
 export function getMockThemesDirOpenCount(): number {
   return mockThemesDirOpened;
+}
+
+// ---------------------------------------------------------------------------
+// #187: document templates
+// ---------------------------------------------------------------------------
+
+export const MOCK_DEFAULT_TEMPLATES_DIR =
+  "/tmp/kalamos-test/app-data/templates";
+let mockDefaultTemplatesInitialized = false;
+let mockTemplatesDirOpened = 0;
+let mockLastOpenedTemplatesDir: string | null = null;
+
+async function ensureMockDefaultTemplatesDir(): Promise<string> {
+  const dir = MOCK_DEFAULT_TEMPLATES_DIR;
+  if (!mockDefaultTemplatesInitialized) {
+    mockDefaultTemplatesInitialized = true;
+    const existed = mockDirs.has(dir);
+    seedMockDir(dir);
+    if (!existed) {
+      const locale = getUiLocale();
+      const [filename, content] =
+        locale === "en"
+          ? [
+              "blog-post.md",
+              (await import("./templates/samples/en.md?raw")).default,
+            ]
+          : [
+              "部落格文章.md",
+              (await import("./templates/samples/zh-TW.md?raw")).default,
+            ];
+      const samplePath = `${dir}/${filename}`;
+      if (!mockFiles.has(samplePath)) {
+        seedMockFile(samplePath, content);
+      }
+    }
+  }
+  return dir;
+}
+
+async function resolveMockTemplatesDir(): Promise<{
+  dir: string;
+  isCustom: boolean;
+}> {
+  const custom = mockSettings.templatesDir?.trim();
+  if (custom) {
+    const norm = normalizePath(custom);
+    if (!mockDirs.has(norm)) {
+      throw createAppError(
+        "NotFound",
+        `Templates folder does not exist: ${custom}`,
+      );
+    }
+    return { dir: norm, isCustom: true };
+  }
+  return { dir: await ensureMockDefaultTemplatesDir(), isCustom: false };
+}
+
+export async function listTemplates(): Promise<TemplatesListing> {
+  if (isTauri()) {
+    const listing = await invoke<TemplatesListing>("list_templates");
+    return {
+      dir: toSlashPath(listing.dir),
+      isCustom: listing.isCustom,
+      templates: listing.templates.map((item) => ({
+        ...item,
+        path: toSlashPath(item.path),
+      })),
+    };
+  }
+  const { dir, isCustom } = await resolveMockTemplatesDir();
+  const prefix = `${dir}/`;
+  const templates: TemplateInfo[] = [];
+  for (const fullPath of mockFiles.keys()) {
+    if (!fullPath.startsWith(prefix)) continue;
+    const rel = fullPath.slice(prefix.length);
+    const segments = rel.split("/");
+    if (segments.some((seg) => isIgnoredName(seg))) continue;
+    const fileName = segments[segments.length - 1];
+    if (!isMarkdownName(fileName)) continue;
+    const dot = fileName.lastIndexOf(".");
+    const name = dot > 0 ? fileName.slice(0, dot) : fileName;
+    const relDir = segments.length > 1 ? segments.slice(0, -1).join("/") : "";
+    templates.push({ id: rel, name, relDir, path: fullPath });
+  }
+  templates.sort(
+    (a, b) =>
+      a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+      a.id.localeCompare(b.id),
+  );
+  return { dir, isCustom, templates };
+}
+
+export async function readTemplate(id: string): Promise<string> {
+  if (isTauri()) {
+    return invoke<string>("read_template", { id });
+  }
+  if (
+    !id ||
+    id !== id.trim() ||
+    id.includes("\0") ||
+    id.includes("\\") ||
+    id.startsWith("/") ||
+    id.includes("..") ||
+    id.includes(":")
+  ) {
+    throw createAppError("InvalidPath", `Invalid template id: ${id}`);
+  }
+  const { dir } = await resolveMockTemplatesDir();
+  const fullPath = `${dir}/${id}`;
+  const entry = mockFiles.get(fullPath);
+  if (!entry) {
+    throw createAppError("NotFound", `Template not found: ${id}`);
+  }
+  return entry.content;
+}
+
+export async function openTemplatesDir(): Promise<string> {
+  if (isTauri()) {
+    return toSlashPath(await invoke<string>("open_templates_dir"));
+  }
+  const { dir } = await resolveMockTemplatesDir();
+  mockTemplatesDirOpened += 1;
+  mockLastOpenedTemplatesDir = dir;
+  return dir;
+}
+
+export function getMockTemplatesDirOpenCount(): number {
+  return mockTemplatesDirOpened;
+}
+
+export function getMockLastOpenedTemplatesDir(): string | null {
+  return mockLastOpenedTemplatesDir;
 }
 
 // ---------------------------------------------------------------------------

@@ -238,6 +238,9 @@ pub struct Settings {
     /// #169: path of the active named tab in the previous session.
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub active_tab: Option<String>,
+    /// #187: custom folder for document templates (`None` = default `templates/` under app data dir).
+    #[serde(default, deserialize_with = "deserialize_optional_string")]
+    pub templates_dir: Option<String>,
 }
 
 impl Default for Settings {
@@ -273,6 +276,7 @@ impl Default for Settings {
             welcome_shown: false,
             open_tabs: Vec::new(),
             active_tab: None,
+            templates_dir: None,
         }
     }
 }
@@ -454,6 +458,7 @@ mod tests {
         assert_eq!(v["welcomeShown"], false);
         assert_eq!(v["openTabs"], serde_json::json!([]));
         assert!(v["activeTab"].is_null());
+        assert!(v["templatesDir"].is_null());
     }
 
     #[test]
@@ -505,6 +510,7 @@ mod tests {
                 },
             ],
             active_tab: Some("/tmp/kalamos-test/Notes/a.md".to_string()),
+            templates_dir: Some("/tmp/kalamos-test/templates".to_string()),
         };
         set_settings_in(dir.path(), &updated).expect("set_settings");
         let loaded = get_settings_in(dir.path()).expect("get_settings");
@@ -740,6 +746,7 @@ mod tests {
         assert!(loaded.smart_paste);
         assert!(loaded.open_tabs.is_empty());
         assert_eq!(loaded.active_tab, None);
+        assert_eq!(loaded.templates_dir, None);
     }
 
     #[test]
@@ -1101,5 +1108,38 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
         assert_eq!(raw["smartPaste"], false);
         assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
+    }
+
+    #[test]
+    fn templates_dir_is_camel_case_and_optional() {
+        let dir = tempdir().expect("tempdir");
+        let settings_path = dir.path().join("settings.json");
+
+        // Legacy settings.json without templatesDir loads cleanly as None.
+        fs::write(&settings_path, r#"{ "theme": "melan" }"#).unwrap();
+        let loaded = get_settings_in(dir.path()).expect("load legacy settings");
+        assert_eq!(loaded.templates_dir, None);
+        assert_eq!(loaded.theme, "melan");
+
+        // Blank / malformed templatesDir falls back to None without resetting other fields.
+        for raw_val in [r#""""#, r#""   ""#, "null", "123"] {
+            fs::write(
+                &settings_path,
+                format!(r#"{{ "theme": "nyx", "templatesDir": {raw_val} }}"#),
+            )
+            .unwrap();
+            let recovered = get_settings_in(dir.path()).expect("load malformed templatesDir");
+            assert_eq!(recovered.theme, "nyx");
+            assert_eq!(recovered.templates_dir, None);
+        }
+
+        // Valid custom templatesDir round-trips in camelCase.
+        let mut custom = loaded;
+        custom.templates_dir = Some("/tmp/kalamos-test/_templates".to_string());
+        set_settings_in(dir.path(), &custom).expect("save templatesDir");
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(raw["templatesDir"], "/tmp/kalamos-test/_templates");
+        assert_eq!(get_settings_in(dir.path()).unwrap(), custom);
     }
 }
