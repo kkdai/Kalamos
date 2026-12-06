@@ -181,6 +181,16 @@
               <p>次回は前回のサイズと位置で開きます。外部ディスプレイを外していた場合は、メインディスプレイの中央に表示します。</p>
             </div>
           </div>
+          <div class="pillars-grid">
+            <div class="pillar">
+              <h3>リンクのオートコンプリート</h3>
+              <p><code>[テキスト](</code> と入力するとフォルダ内の Markdown ファイルを選べ、<code>](#</code> ならこの文書の見出しにリンクできます。相対パスやアンカーは Kalamos が入力します。</p>
+            </div>
+            <div class="pillar">
+              <h3>ドラッグで章を並べ替え</h3>
+              <p>サイドバーのアウトラインで見出しをドラッグすると、サブセクションと本文ごと章全体が移動します。<kbd>Cmd+Z</kbd> を 1 回押せば元に戻ります。</p>
+            </div>
+          </div>
           <p class="pillars-note">起動も速くなりました。数式・ダイアグラム・エクスポートのモジュールを必要になったときに読み込むようにし、起動時に読み込むメインバンドルを約 970&nbsp;kB から約 390&nbsp;kB に削減しました。</p>
         </div>
       </section>
@@ -653,6 +663,48 @@
         </div>
       </section>
 
+      <!-- Showcase 11: Links & Outline -->
+      <section class="showcase" id="outline-reorder">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">長文を書く</span>
+            <h2 class="section-title">ドラッグで章を入れ替え、入力でノートをリンク</h2>
+            <p class="section-desc">サイドバーのアウトラインで見出しをドラッグすると、サブセクションと本文を含む章全体が一緒に移動し、挿入位置が線で表示されます。見出しレベルは変わらず、<kbd>Cmd+Z</kbd> を 1 回押すだけで元に戻せます。アウトラインの項目にフォーカスしているときは、<kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd>（Windows は <kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>）で同じレベルの章と入れ替えられます。</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/outline-reorder.png"
+                alt="見出しをドラッグ中の Kalamos サイドバーのアウトライン。リスト上部に挿入線が表示されている"
+                width="1120"
+                height="720"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>ファイルへのリンク</strong>
+              <span><code>[テキスト](</code> と入力すると、開いているフォルダ内の Markdown ファイルが一覧表示され、入力に合わせてあいまい検索で絞り込めます。選ぶと相対パスが挿入されます。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>見出しへのリンク</strong>
+              <span><code>](#</code> ではこの文書の見出し、<code>other.md#</code> ではそのファイルの見出しを表示します。アンカーは「見出しブックマークをコピー」と同じ規則です。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>入力の邪魔をしない</strong>
+              <span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd> で操作できます。IME の変換中や、コード・数式・Front Matter の中では表示されません。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Shortcuts Summary -->
       <section class="showcase showcase--tinted" id="shortcuts">
         <div class="container container--narrow">
@@ -743,6 +795,10 @@
             <div class="shortcut-row">
               <span class="shortcut-label">プレーンテキストとして貼り付け</span>
               <kbd>Cmd+Opt+Shift+V</kbd>
+            </div>
+            <div class="shortcut-row">
+              <span class="shortcut-label">アウトライン：章を移動</span>
+              <span><kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd> （Windows：<kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>）</span>
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">キーボードショートカット一覧</span>

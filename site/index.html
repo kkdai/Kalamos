@@ -212,6 +212,16 @@
               <p>Kalamos reopens at the size and position you left it. If that external display is gone, the window comes back centered on your main screen.</p>
             </div>
           </div>
+          <div class="pillars-grid">
+            <div class="pillar">
+              <h3>Link Autocomplete</h3>
+              <p>Type <code>[text](</code> and pick a Markdown file from your folder, or type <code>](#</code> to link to a heading in this document. Kalamos inserts the relative path or anchor for you.</p>
+            </div>
+            <div class="pillar">
+              <h3>Drag to Reorder Sections</h3>
+              <p>Drag a heading in the sidebar Outline and the whole section moves with its subsections and content. One <kbd>Cmd+Z</kbd> puts it back.</p>
+            </div>
+          </div>
           <p class="pillars-note">Startup is faster too: math, diagrams, and export modules now load only when needed, cutting the main bundle loaded at launch from about 970&nbsp;kB to about 390&nbsp;kB.</p>
         </div>
       </section>
@@ -732,6 +742,48 @@
         </div>
       </section>
 
+      <!-- Showcase 11: Links & Outline -->
+      <section class="showcase" id="outline-reorder">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">Long Documents</span>
+            <h2 class="section-title">Rearrange sections by dragging, link notes by typing</h2>
+            <p class="section-desc">In the sidebar Outline, drag a heading and the whole section moves with it, subsections and content included, with an insertion line showing where it will land. Heading levels never change, and a single <kbd>Cmd+Z</kbd> undoes the move. With an Outline item focused, <kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd> (<kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd> on Windows) swaps it with the sibling section.</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="assets/screenshots/outline-reorder.png"
+                alt="Kalamos sidebar Outline while dragging a section heading, with an insertion line at the top of the list (Traditional Chinese document)"
+                width="1120"
+                height="720"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>Link to files</strong>
+              <span>Type <code>[text](</code> to list the Markdown files in your open folder, fuzzy-filtered as you type. Pick one to insert its relative path.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>Link to headings</strong>
+              <span><code>](#</code> lists headings in this document, and <code>other.md#</code> lists headings in that file. The anchors match the ones from Copy Heading Bookmark.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>Stays out of the way</strong>
+              <span>Use <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd>. No popup during IME composition or inside code, math, and front matter.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Shortcuts Summary -->
       <section class="showcase showcase--tinted" id="shortcuts">
         <div class="container container--narrow">
@@ -826,6 +878,10 @@
             <div class="shortcut-row">
               <span class="shortcut-label">Paste as Plain Text</span>
               <kbd>Cmd+Opt+Shift+V</kbd>
+            </div>
+            <div class="shortcut-row">
+              <span class="shortcut-label">Outline: Move Section</span>
+              <span><kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd> (Windows: <kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>)</span>
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">Keyboard Shortcuts Cheat Sheet</span>

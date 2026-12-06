@@ -181,6 +181,16 @@
               <p>다음에 열 때 마지막 창 크기와 위치 그대로 열립니다. 외부 모니터를 분리했다면 주 모니터 가운데에 창이 나타납니다.</p>
             </div>
           </div>
+          <div class="pillars-grid">
+            <div class="pillar">
+              <h3>링크 자동 완성</h3>
+              <p><code>[텍스트](</code>를 입력하면 폴더의 Markdown 파일을 고를 수 있고, <code>](#</code>을 입력하면 현재 문서의 제목으로 링크할 수 있습니다. 상대 경로와 앵커는 Kalamos가 채워 줍니다.</p>
+            </div>
+            <div class="pillar">
+              <h3>드래그로 섹션 순서 바꾸기</h3>
+              <p>사이드바 개요에서 제목을 드래그하면 하위 섹션과 본문까지 섹션 전체가 함께 이동합니다. <kbd>Cmd+Z</kbd>를 한 번 누르면 되돌립니다.</p>
+            </div>
+          </div>
           <p class="pillars-note">시작도 더 빨라졌습니다. 수식, 다이어그램, 내보내기 모듈을 필요할 때 불러오도록 바꿔 시작 시 불러오는 메인 번들을 약 970&nbsp;kB에서 약 390&nbsp;kB로 줄였습니다.</p>
         </div>
       </section>
@@ -653,6 +663,48 @@
         </div>
       </section>
 
+      <!-- Showcase 11: Links & Outline -->
+      <section class="showcase" id="outline-reorder">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">긴 글 쓰기</span>
+            <h2 class="section-title">드래그로 섹션을 옮기고, 입력만으로 노트를 연결</h2>
+            <p class="section-desc">사이드바 개요에서 제목을 드래그하면 하위 섹션과 본문을 포함한 섹션 전체가 함께 이동하고, 놓일 위치가 삽입선으로 표시됩니다. 제목 수준은 바뀌지 않으며 <kbd>Cmd+Z</kbd>를 한 번 누르면 되돌릴 수 있습니다. 개요 항목에 포커스가 있을 때 <kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd>(Windows는 <kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>)로 같은 수준의 섹션과 자리를 바꿀 수 있습니다.</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/outline-reorder.png"
+                alt="제목을 드래그하는 중인 Kalamos 사이드바 개요. 목록 맨 위에 삽입선이 표시됨"
+                width="1120"
+                height="720"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>파일 링크</strong>
+              <span><code>[텍스트](</code>를 입력하면 열려 있는 폴더의 Markdown 파일이 목록으로 나타나고, 입력에 따라 퍼지 검색으로 걸러집니다. 선택하면 상대 경로가 삽입됩니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>제목 링크</strong>
+              <span><code>](#</code>은 현재 문서의 제목, <code>other.md#</code>은 해당 파일의 제목을 보여 줍니다. 앵커 규칙은 「제목 북마크 복사」와 같습니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>입력을 방해하지 않음</strong>
+              <span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd>로 조작합니다. IME 조합 중이거나 코드·수식·Front Matter 안에서는 나타나지 않습니다.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Shortcuts Summary -->
       <section class="showcase showcase--tinted" id="shortcuts">
         <div class="container container--narrow">
@@ -743,6 +795,10 @@
             <div class="shortcut-row">
               <span class="shortcut-label">일반 텍스트로 붙여넣기</span>
               <kbd>Cmd+Opt+Shift+V</kbd>
+            </div>
+            <div class="shortcut-row">
+              <span class="shortcut-label">개요: 섹션 이동</span>
+              <span><kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd> (Windows: <kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>)</span>
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">키보드 단축키 모음</span>
