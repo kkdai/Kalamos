@@ -24,6 +24,10 @@ import {
   autoPairBracketsExtension,
   autoPairMarkdownExtension,
 } from "./auto-pair";
+import {
+  type BrokenLinksProvider,
+  brokenLinksProviderFacet,
+} from "./broken-links";
 import { cjkEmphasisExtension } from "./cjk-emphasis";
 import { codeLineNumbersFacet } from "./code-blocks";
 import { emojiExtension } from "./emoji";
@@ -103,6 +107,8 @@ export interface CreateEditorOptions {
   onOpenRelativeLink?: RelativeLinkHandler;
   /** #180: link autocomplete file index & cross-file heading provider. */
   linkAutocomplete?: LinkAutocompleteProvider;
+  /** #186: broken-link file existence & cross-file heading provider. */
+  brokenLinks?: BrokenLinksProvider;
   onPasteImages?: PasteImagesHandler;
   /** IM-04: the image root (setting or front matter) was refused as too broad. */
   onImageRootTooBroad?: ImageRootTooBroadHandler;
@@ -325,6 +331,9 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     linkAutocompleteExtension,
     ...(options.linkAutocomplete
       ? [linkAutocompleteProviderFacet.of(options.linkAutocomplete)]
+      : []),
+    ...(options.brokenLinks
+      ? [brokenLinksProviderFacet.of(options.brokenLinks)]
       : []),
     ...(options.onOpenRelativeLink
       ? [relativeLinkHandlerFacet.of(options.onOpenRelativeLink)]

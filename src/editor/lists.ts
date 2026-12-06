@@ -604,6 +604,17 @@ function extractHeadingCleanText(
   return { text: text.trim(), contentFrom };
 }
 
+const HEADING_SKIP_BLOCKS = new Set([
+  "Paragraph",
+  "FencedCode",
+  "CodeBlock",
+  "HTMLBlock",
+  "Table",
+  "FrontMatter",
+  "HorizontalRule",
+  "CommentBlock",
+]);
+
 export function collectDocumentHeadings(state: EditorState): HeadingEntry[] {
   const tree =
     ensureSyntaxTree(state, state.doc.length, 1000) ?? syntaxTree(state);
@@ -614,6 +625,7 @@ export function collectDocumentHeadings(state: EditorState): HeadingEntry[] {
     from: 0,
     to: state.doc.length,
     enter: (nodeRef) => {
+      if (HEADING_SKIP_BLOCKS.has(nodeRef.name)) return false;
       const level = HEADING_NODE_LEVELS[nodeRef.name];
       if (level === undefined) return;
 
@@ -648,27 +660,50 @@ export function collectDocumentHeadings(state: EditorState): HeadingEntry[] {
   return headings;
 }
 
-function normalizeTargetSlug(rawFragment: string): string {
+/** Decodes a URL fragment for display (e.g. `%E6%A8%99%E9%A1%8C` → `標題`), preserving original casing. */
+export function decodeDisplayFragment(rawFragment: string): string {
   const clean = rawFragment.startsWith("#")
     ? rawFragment.slice(1)
     : rawFragment;
-  let decoded = clean;
   try {
-    decoded = decodeURIComponent(clean);
+    return decodeURIComponent(clean);
   } catch {
-    decoded = clean;
+    return clean;
   }
-  return decoded.trim().toLowerCase();
+}
+
+export function normalizeTargetSlug(rawFragment: string): string {
+  return decodeDisplayFragment(rawFragment).trim().toLowerCase();
+}
+
+export function findHeadingBySlug(
+  headings: readonly HeadingEntry[],
+  rawSlug: string,
+): HeadingEntry | null {
+  const target = normalizeTargetSlug(rawSlug);
+  if (!target) return null;
+  return (
+    headings.find((h) => h.slug === target) ??
+    headings.find((h) => h.slug === slugifyHeadingText(target)) ??
+    null
+  );
+}
+
+/** O(1) equivalent of `findHeadingBySlug` against a precomputed set of heading slugs. */
+export function hasHeadingSlug(
+  slugs: ReadonlySet<string>,
+  rawSlug: string,
+): boolean {
+  const target = normalizeTargetSlug(rawSlug);
+  if (!target) return false;
+  if (slugs.has(target)) return true;
+  const slugified = slugifyHeadingText(target);
+  return slugified.length > 0 && slugs.has(slugified);
 }
 
 export function jumpToHeadingSlug(view: EditorView, rawSlug: string): boolean {
-  const target = normalizeTargetSlug(rawSlug);
-  if (!target) return false;
-
   const headings = collectDocumentHeadings(view.state);
-  const match =
-    headings.find((h) => h.slug === target) ??
-    headings.find((h) => h.slug === slugifyHeadingText(target));
+  const match = findHeadingBySlug(headings, rawSlug);
   if (!match) return false;
 
   view.dispatch({

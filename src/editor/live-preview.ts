@@ -17,6 +17,7 @@ import {
 import { isTauri } from "../ipc";
 import {
   BulletMarkerWidget,
+  decodeDisplayFragment,
   jumpToHeadingSlug,
   parseRelativeMarkdownLink,
   TaskCheckboxWidget,
@@ -82,40 +83,99 @@ export function isAllowedExternalUrl(rawUrl: string): boolean {
   }
 }
 
+export type ClassifiedMarkdownLink =
+  | {
+      kind: "anchor";
+      rawSlug: string;
+      displaySlug: string;
+    }
+  | {
+      kind: "relative-markdown";
+      pathPart: string;
+      slugPart: string | null;
+      displaySlug: string | null;
+    }
+  | {
+      kind: "external";
+      url: string;
+    }
+  | {
+      kind: "other";
+    };
+
+/**
+ * Single source of truth for classifying a Markdown link destination URL.
+ * Shared by link navigation (`navigateMarkdownLink`) and broken-link detection
+ * (#186), handling `<...>` wrappers, percent-encoding, heading anchors, relative
+ * `.md`/`.markdown` paths, and external URLs identically.
+ */
+export function classifyMarkdownLink(rawUrl: string): ClassifiedMarkdownLink {
+  let unwrapped = rawUrl.trim();
+  if (unwrapped.startsWith("<") && unwrapped.endsWith(">")) {
+    unwrapped = unwrapped.slice(1, -1).trim();
+  }
+  if (!unwrapped) return { kind: "other" };
+
+  // 1. Heading anchor `#slug`
+  if (unwrapped.startsWith("#")) {
+    const rawSlug = unwrapped.slice(1);
+    return {
+      kind: "anchor",
+      rawSlug,
+      displaySlug: decodeDisplayFragment(rawSlug),
+    };
+  }
+
+  // 2. Relative `.md` / `.markdown` link (with optional `#slug`)
+  const relativeTarget = parseRelativeMarkdownLink(rawUrl);
+  if (relativeTarget) {
+    return {
+      kind: "relative-markdown",
+      pathPart: relativeTarget.pathPart,
+      slugPart: relativeTarget.slugPart,
+      displaySlug:
+        relativeTarget.slugPart !== null
+          ? decodeDisplayFragment(relativeTarget.slugPart)
+          : null,
+    };
+  }
+
+  // 3. External `http:` / `https:` / `mailto:` link
+  if (isAllowedExternalUrl(unwrapped)) {
+    return { kind: "external", url: unwrapped };
+  }
+
+  return { kind: "other" };
+}
+
 export function navigateMarkdownLink(
   rawUrl: string,
   view: EditorView,
 ): boolean {
-  const url = rawUrl.trim();
-  if (!url) return false;
-
-  // 1. Heading anchor `#slug`
-  if (url.startsWith("#")) {
-    jumpToHeadingSlug(view, url.slice(1));
+  const target = classifyMarkdownLink(rawUrl);
+  if (target.kind === "anchor") {
+    jumpToHeadingSlug(view, target.rawSlug);
     return true;
   }
 
-  // 2. Relative `.md` / `.markdown` link (with optional `#slug`)
-  const relativeTarget = parseRelativeMarkdownLink(url);
-  if (relativeTarget) {
+  if (target.kind === "relative-markdown") {
     const handler = view.state.facet(relativeLinkHandlerFacet)[0];
     if (handler) {
-      void handler(relativeTarget.pathPart, relativeTarget.slugPart, view);
+      void handler(target.pathPart, target.slugPart, view);
     }
     return true;
   }
 
-  // 3. External `http:` / `https:` / `mailto:` link
-  if (!isAllowedExternalUrl(url)) return false;
+  if (target.kind !== "external") return false;
   if (isTauri()) {
     void import("@tauri-apps/plugin-opener")
-      .then(({ openUrl }) => openUrl(url))
+      .then(({ openUrl }) => openUrl(target.url))
       .catch(() => null);
   } else if (
     typeof window !== "undefined" &&
     typeof window.open === "function"
   ) {
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(target.url, "_blank", "noopener,noreferrer");
   }
   return true;
 }
