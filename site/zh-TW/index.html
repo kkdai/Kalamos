@@ -190,6 +190,14 @@
               <h3>大綱拖曳重排章節</h3>
               <p>在側欄大綱拖曳標題，整個章節連同子章節與內容一起移動，按一次 <kbd>Cmd+Z</kbd> 就能復原。</p>
             </div>
+            <div class="pillar">
+              <h3>失效連結提示</h3>
+              <p>即時預覽中，連到不存在的檔案或標題、找不到的本機圖片，會以紅色虛線標示，滑過就能看到原因。外部網址不檢查，也不會連網。</p>
+            </div>
+            <div class="pillar">
+              <h3>從範本新增文章</h3>
+              <p><strong>檔案 &gt; 從範本新增…</strong> 依 <code>.md</code> 範本建立文件，自動代入 <code>{{title}}</code>、<code>{{date}}</code>，並產生像 <code>2026-12-06-hello-world.md</code> 的檔名；同名檔案絕不覆蓋。</p>
+            </div>
           </div>
           <p class="pillars-note">啟動也更快了：數學公式、圖表與匯出模組改為需要時才載入，啟動時載入的主程式從約 970&nbsp;kB 減為約 390&nbsp;kB。</p>
         </div>
@@ -700,6 +708,48 @@
             <div class="showcase-note">
               <strong>不會干擾輸入</strong>
               <span>用 <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd> 操作；輸入法組字中，以及程式碼、數學與 Front Matter 內不會跳出清單。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Showcase 12: Templates -->
+      <section class="showcase" id="templates">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">範本</span>
+            <h2 class="section-title">每篇文章，從自己的範本開始</h2>
+            <p class="section-desc">把 <code>.md</code> 範本放進範本資料夾，選擇 <strong>檔案 &gt; 從範本新增…</strong>、輸入標題並挑一份範本即可。建立前會先預覽檔名，新文件開啟後游標停在 front matter 之後，直接就能開始寫。</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/templates.png"
+                alt="Kalamos「從範本新增」對話框，有標題欄、可搜尋的範本清單，以及將建立的檔名預覽"
+                width="1200"
+                height="800"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>變數</strong>
+              <span>可用 <code>{{title}}</code>、<code>{{slug}}</code>、<code>{{date}}</code>、<code>{{datetime}}</code>、<code>{{year}}</code>、<code>{{month}}</code>、<code>{{day}}</code>，不認得的變數會原樣保留。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>指定檔名</strong>
+              <span>在 front matter 加上 <code>kalamos-filename: "{{date}}-{{slug}}.md"</code>，建立後這一行會從新文件移除；沒有寫的話，會開成未命名分頁。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>絕不覆蓋</strong>
+              <span>同名檔案已存在時會先詢問，並建議加上 <code>-2</code>。範本資料夾預設是 <code>templates/</code>，可在偏好設定中更改或打開。</span>
             </div>
           </div>
         </div>
