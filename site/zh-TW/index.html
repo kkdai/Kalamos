@@ -181,6 +181,16 @@
               <p>下次開啟時回到上次的視窗大小與位置；如果外接螢幕已經拔掉，視窗會回到主螢幕中央。</p>
             </div>
           </div>
+          <div class="pillars-grid">
+            <div class="pillar">
+              <h3>連結自動完成</h3>
+              <p>輸入 <code>[文字](</code> 就能從資料夾挑選 Markdown 檔，輸入 <code>](#</code> 則可連到本文件的標題，路徑與錨點由 Kalamos 幫你填好。</p>
+            </div>
+            <div class="pillar">
+              <h3>大綱拖曳重排章節</h3>
+              <p>在側欄大綱拖曳標題，整個章節連同子章節與內容一起移動，按一次 <kbd>Cmd+Z</kbd> 就能復原。</p>
+            </div>
+          </div>
           <p class="pillars-note">啟動也更快了：數學公式、圖表與匯出模組改為需要時才載入，啟動時載入的主程式從約 970&nbsp;kB 減為約 390&nbsp;kB。</p>
         </div>
       </section>
@@ -653,6 +663,48 @@
         </div>
       </section>
 
+      <!-- Showcase 11: Links & Outline -->
+      <section class="showcase" id="outline-reorder">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">寫長文</span>
+            <h2 class="section-title">拖曳調整章節，輸入就能連結筆記</h2>
+            <p class="section-desc">在側欄大綱拖曳標題，整個章節（包含子章節與內容）會一起移動，並以插入線標示落點；標題層級不會改變，按一次 <kbd>Cmd+Z</kbd> 就能復原。聚焦在大綱項目時，按 <kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd>（Windows：<kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>）可以和同級章節互換位置。</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/outline-reorder.png"
+                alt="Kalamos 側欄大綱，拖曳章節標題時清單頂端出現插入線"
+                width="1120"
+                height="720"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>連到其他檔案</strong>
+              <span>輸入 <code>[文字](</code> 會列出已開啟資料夾裡的 Markdown 檔，隨著輸入模糊篩選，選擇後插入相對路徑。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>連到標題</strong>
+              <span><code>](#</code> 會列出本文件的標題，<code>other.md#</code> 則列出該檔案的標題，錨點規則與「複製標題書籤」相同。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>不會干擾輸入</strong>
+              <span>用 <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd> 操作；輸入法組字中，以及程式碼、數學與 Front Matter 內不會跳出清單。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Shortcuts Summary -->
       <section class="showcase showcase--tinted" id="shortcuts">
         <div class="container container--narrow">
@@ -743,6 +795,10 @@
             <div class="shortcut-row">
               <span class="shortcut-label">貼上純文字</span>
               <kbd>Cmd+Opt+Shift+V</kbd>
+            </div>
+            <div class="shortcut-row">
+              <span class="shortcut-label">大綱：移動章節</span>
+              <span><kbd>Opt+↑</kbd> / <kbd>Opt+↓</kbd> （Windows：<kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd>）</span>
             </div>
             <div class="shortcut-row">
               <span class="shortcut-label">鍵盤快捷鍵速查表</span>

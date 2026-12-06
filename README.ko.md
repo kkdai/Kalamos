@@ -33,6 +33,7 @@
 - **CJK 및 IME 친화적 편집**: 전각 문장부호 옆의 강조 구문을 정확히 처리하며, 한글·한자 등 IME 조합 중에는 장식 갱신을 일시 멈춰 화면 흔들림을 방지합니다. 수정하지 않은 파일은 기존 CRLF/LF 줄바꿈과 UTF-8 BOM을 그대로 보존합니다.
 - **목록과 할 일 목록**(`ED-04`): 글머리 기호, 번호 매기기, 클릭으로 체크할 수 있는 GFM 할 일 목록(`- [ ]` / `- [x]`)을 지원합니다. `Tab` / `Shift+Tab`으로 들여쓰기를 조절하고 `Enter` / `Backspace`로 자연스럽게 목록과 인용문을 이어가거나 빠져나올 수 있습니다.
 - **링크와 제목 북마크**(`ED-05`): 외부 URL(`http://`, `https://`, `mailto:`), 상대 경로 `.md` 링크, 문서 내 `#제목` 이동을 지원하며 `Cmd+Shift+C`로 제목 북마크 링크를 복사할 수 있습니다.
+- **링크 자동 완성**: `[텍스트](`를 입력하면 사이드바에서 연 폴더(없으면 현재 파일이 있는 폴더)의 Markdown 파일을 퍼지 검색으로 걸러서 보여 주고, 선택하면 상대 경로를 삽입합니다. `](#`은 현재 문서의 제목 앵커(제목 북마크와 같은 규칙), `other.md#`은 해당 파일의 제목을 보여 줍니다. `↑` / `↓`, `Enter`, `Tab`, `Esc`로 조작하며, IME 조합 중이거나 코드·수식·Front Matter 안에서는 나타나지 않습니다. 저장하지 않은 새 문서에서는 앵커만 제공합니다. 자세한 내용은 [docs/links-and-outline.md](docs/links-and-outline.md)(번체 중국어)를 참고하세요.
 - **풍부한 블록과 실시간 `[TOC]`**(`ED-06`, `ED-07`): 인용문, 가로 구분선, 목록과 중첩 필드를 지원하며 클릭하면 바로 원문을 편집할 수 있는 YAML Front Matter 문서 정보 카드, 마우스 오버 미리보기 및 클릭 이동을 지원하는 각주, 제목 변경에 맞춰 자동 갱신되는 `[TOC]` 목차를 제공합니다.
 - **이모지 자동 완성**(`ED-08`): `:name`을 입력하면 오프라인 GitHub `gemoji` 후보를 표시합니다(최초 사용 시 지연 로드).
 - **자동 짝 맞추기**(`ED-09`): 영문 및 전각 괄호·따옴표(`() [] {} "" ''`, `「」『』（）【】《》“”‘’`)를 자동 완성하며(기본 켜짐, `Cmd+Opt+P`), Markdown 기호 `* _ ` ~` 자동 짝 맞추기도 선택적으로 켤 수 있습니다(`Cmd+Opt+Shift+P`).
@@ -113,6 +114,7 @@
 - **자동 업데이트**: 앱 시작 후 백그라운드에서 서명된 새 버전을 확인하며(**Preferences → General**에서 켜고 끌 수 있음), **Kalamos > Check for Updates…**(macOS) 또는 **Help > Check for Updates…**(Windows) 메뉴에서 수동으로 확인할 수 있습니다. 다운로드와 설치 전에 항상 사용자에게 확인을 요청하고 서명을 검증하며, 저장되지 않은 문서를 확인한 뒤 설치하고 재시작합니다. *(`0.7.0` 이하 버전은 GitHub Releases에서 한 번 수동으로 업데이트해야 자동 업데이트를 사용할 수 있습니다. macOS 빌드는 ad-hoc 서명을 사용하므로 업데이트 후 Gatekeeper 재허용이 필요하면 **Kalamos.app**을 우클릭 → **열기**하거나 `xattr -cr /Applications/Kalamos.app`을 실행하세요.)*
 - **화면 확대/축소**: `Ctrl` 키를 누른 채 마우스 휠을 굴려 인터페이스를 확대하거나 축소할 수 있으며(macOS·Windows 공통), **보기 > 확대 / 축소 / 실제 크기**(`Cmd+Shift+=` / `-` / `0` 또는 `Ctrl+Shift+=` / `-` / `0`)와 배율을 공유합니다.
 - **사이드바**(`NV-01`, `NV-02`): `Cmd+Shift+L` / `Ctrl+Shift+L`로 토글하고 `Cmd+Shift+O` / `Ctrl+Shift+O`로 폴더를 엽니다. **파일 트리**, **파일 목록**(미리보기 발췌 포함), **개요**(`Cmd+Shift+1` / `Ctrl+Shift+1`), **폴더 검색** 탭을 제공하며 파일 생성·이름 변경·휴지통 이동과 외부 파일 변경 실시간 감지(iCloud Drive / Dropbox 폴더 호환)를 지원합니다.
+- **드래그로 섹션 순서 바꾸기**: 사이드바 개요에서 제목을 드래그하면 하위 섹션과 본문을 포함한 섹션 전체가 함께 이동하며, 놓일 위치가 삽입선으로 표시됩니다. 자기 하위 섹션 안으로는 옮길 수 없고, 제목 수준은 바뀌지 않으며, `Cmd+Z`를 한 번 누르면 되돌릴 수 있습니다. 개요 항목에 포커스가 있을 때 `Opt+↑` / `Opt+↓`(Windows는 `Alt+↑` / `Alt+↓`)로 같은 수준의 섹션과 자리를 바꿀 수 있습니다. 자세한 내용은 [docs/links-and-outline.md](docs/links-and-outline.md)(번체 중국어)를 참고하세요.
 - **글자 수·단어 수 통계**(`NV-03`): 상태 표시줄에서 마크업을 제외한 실제 단어 수(CJK + 영문), 글자 수, 줄 수, 예상 읽기 시간을 실시간으로 보여주며 텍스트 선택 시 선택 영역 통계를 표시합니다.
 - **안전한 저장과 충돌 복구**: 임시 파일 작성 후 원자적 이름 바꾸기 저장(저장 전 디스크 내용을 대조해 외부 변경을 덮어쓰지 않음), 저장된 파일의 1초 디바운스 자동 저장, 제목 없는 초안의 5초 간격 복구 스냅샷 및 재실행 시 원클릭 복원 배너를 지원합니다.
 - **키보드 단축키 모음**(macOS `⌥⌘/`, Windows `Ctrl+Alt+/`, **Help > Keyboard Shortcuts…**): 모든 단축키를 분류별로 보고 기능 이름이나 키로 검색할 수 있으며, 키 표기는 사용 중인 플랫폼에 맞게 표시됩니다.
@@ -150,6 +152,7 @@
 | **보기 및 모드** | 소스 모드 전환 | `Cmd+/` | `Ctrl+/` |
 | | 사이드바 표시/숨기기 | `Cmd+Shift+L` | `Ctrl+Shift+L` |
 | | 개요 표시/숨기기 | `Cmd+Shift+1` | `Ctrl+Shift+1` |
+| | 개요: 섹션 이동(개요에 포커스가 있을 때) | `Opt+↑` / `Opt+↓` | `Alt+↑` / `Alt+↓` |
 | | 테마 순환 전환 | `Ctrl+Cmd+T` | `Ctrl+Alt+Shift+T` |
 | | Ataraxia 집중 모드 | `F8` | `F8` |
 | | Stichos 타자기 모드 | `F9` | `F9` |
@@ -297,6 +300,7 @@ npm run bench
 - 표 편집 가이드: [docs/tables.md](docs/tables.md)
 - 서식 있는 텍스트 복사 가이드: [docs/rich-text-copy.md](docs/rich-text-copy.md)
 - 스마트 붙여넣기 가이드: [docs/smart-paste.md](docs/smart-paste.md)
+- 링크와 개요 가이드: [docs/links-and-outline.md](docs/links-and-outline.md)
 - 로컬 버전 기록 가이드: [docs/version-history.md](docs/version-history.md)
 - 외부 변경 감지 가이드: [docs/external-changes.md](docs/external-changes.md)
 - 커스텀 CSS 테마 가이드: [docs/themes.md](docs/themes.md)

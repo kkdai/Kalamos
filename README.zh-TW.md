@@ -33,6 +33,7 @@
 - **中英混排與輸入法友善**：完整支援中文全形標點旁的粗斜體解析；CJK 輸入法組字期間凍結裝飾更新避免畫面跳動；未修改內容直接存檔時原樣保留 CRLF/LF 換行與 UTF-8 BOM。
 - **清單與任務清單**（`ED-04`）：支援項目符號清單、編號清單與可點擊勾選的 GFM 任務清單（`- [ ]` / `- [x]`）；`Tab` / `Shift+Tab` 縮排調整層級，智慧 `Enter` / `Backspace` 延續或跳出清單與引用，並提供清單類型切換快捷鍵。
 - **連結與標題書籤**（`ED-05`）：支援外部網址（`http://`、`https://`、`mailto:`）、相對路徑 `.md` 連結、文內 `#標題` 錨點跳轉，以及 `Cmd+Shift+C` 複製標題書籤連結。
+- **連結自動完成**：輸入 `[文字](` 時列出側欄資料夾（沒有的話是目前檔案所在資料夾）內的 Markdown 檔，以模糊比對篩選並插入相對路徑；`](#` 會列出本文件的標題錨點（規則與標題書籤相同），`other.md#` 則列出該檔案的標題。以 `↑`／`↓`、`Enter`、`Tab`、`Esc` 操作；輸入法組字中，以及程式碼、數學、Front Matter 內不會觸發，未命名的文件只提供錨點。詳見 [docs/links-and-outline.md](docs/links-and-outline.md)。
 - **進階區塊與即時目錄 `[TOC]`**（`ED-06`、`ED-07`）：支援引用區塊、水平線、將 YAML Front Matter 顯示為文件資訊卡片（支援清單與巢狀欄位，點一下即可就地編輯原文）、滑鼠懸停預覽且可點擊跳轉的註腳，以及隨標題即時更新的 `[TOC]` 目錄。
 - **Emoji 自動完成**（`ED-08`）：輸入 `:名稱` 離線提示 GitHub `gemoji` 候選清單（首次觸發才延遲載入）。
 - **自動配對**（`ED-09`）：預設自動配對半形與中文全形括號引號（`() [] {} "" ''` 與 `「」『』（）【】《》“”‘’`，`Cmd+Opt+P` 切換），另可選配 Markdown 符號 `* _ ` ~` 自動配對（`Cmd+Opt+Shift+P`）。
@@ -113,6 +114,7 @@
 - **自動更新**：啟動後會在背景檢查經簽章驗證的新版本（可於 **偏好設定 → 一般** 開關），亦可隨時透過 **Kalamos > 檢查更新…**（macOS）或 **說明 > 檢查更新…**（Windows）手動檢查。有新版本時一律先詢問使用者並顯示更新摘要與下載進度，下載完成並確認所有未儲存文件後才會安裝並重啟。*（`0.7.0` 及更早版本需先從 GitHub Releases 手動更新一次才能使用自動更新；macOS 因採 ad-hoc 簽章，更新後若系統要求重新授權，請在 Finder 對 **Kalamos.app** 按右鍵選擇「打開」或執行 `xattr -cr /Applications/Kalamos.app`。）*
 - **介面縮放**：按住 `Ctrl` 滾動滑鼠滾輪即可放大或縮小介面（macOS 與 Windows 皆適用），與「**檢視 > 放大／縮小／實際大小**」（`Cmd+Shift+=` / `-` / `0` 或 `Ctrl+Shift+=` / `-` / `0`）共用縮放比例。
 - **側欄導覽**（`NV-01`、`NV-02`）：`Cmd+Shift+L` / `Ctrl+Shift+L` 切換側欄、`Cmd+Shift+O` / `Ctrl+Shift+O` 開啟資料夾，內建**檔案樹**、**檔案列表**（含摘要）、**大綱**（`Cmd+Shift+1` / `Ctrl+Shift+1`）與**資料夾搜尋**；支援新增、重新命名與移至垃圾桶，並監聽外部檔案變更（相容 iCloud Drive 與 Dropbox 資料夾）。
+- **大綱拖曳重排章節**：在側欄大綱拖曳標題，整個章節（含子章節與內容）會一起移動，並顯示插入線標示落點；不能拖進自己的子章節，標題層級不會改變，按一次 `Cmd+Z` 即可復原。聚焦在大綱項目時，按 `Opt+↑` / `Opt+↓`（Windows：`Alt+↑` / `Alt+↓`）可與同級章節互換位置。詳見 [docs/links-and-outline.md](docs/links-and-outline.md)。
 - **即時字數統計**（`NV-03`）：狀態列顯示讀者可見字數（CJK 字元 + 英文單字）、字元數、行數與預估閱讀時間，框選文字時即時切換為選取範圍統計。
 - **安全存檔與異常救回**：採用暫存檔原子更名寫入，存檔前會比對磁碟內容避免覆寫外部修改；已命名文件停止輸入 1 秒後自動存檔；未命名草稿每 5 秒寫入救回快照，異常關閉重開後可一鍵還原。
 - **鍵盤快捷鍵速查表**（macOS `⌥⌘/`、Windows `Ctrl+Alt+/`，**說明 > 鍵盤快捷鍵…**）：依分類列出所有快捷鍵，並可輸入功能名稱或按鍵搜尋，按鍵標示會依平台顯示。
@@ -150,6 +152,7 @@
 | **檢視與模式** | 切換原始碼模式 | `Cmd+/` | `Ctrl+/` |
 | | 顯示 / 隱藏側欄 | `Cmd+Shift+L` | `Ctrl+Shift+L` |
 | | 顯示 / 隱藏大綱 | `Cmd+Shift+1` | `Ctrl+Shift+1` |
+| | 大綱：移動章節（大綱聚焦時） | `Opt+↑` / `Opt+↓` | `Alt+↑` / `Alt+↓` |
 | | 循環切換主題 | `Ctrl+Cmd+T` | `Ctrl+Alt+Shift+T` |
 | | Ataraxia 專注模式 | `F8` | `F8` |
 | | Stichos 打字機模式 | `F9` | `F9` |
@@ -297,6 +300,7 @@ npm run bench
 - 表格操作說明：[docs/tables.md](docs/tables.md)
 - 複製為富文字說明：[docs/rich-text-copy.md](docs/rich-text-copy.md)
 - 智慧貼上說明：[docs/smart-paste.md](docs/smart-paste.md)
+- 連結與大綱說明：[docs/links-and-outline.md](docs/links-and-outline.md)
 - 本機版本歷史說明：[docs/version-history.md](docs/version-history.md)
 - 外部修改偵測說明：[docs/external-changes.md](docs/external-changes.md)
 - 自訂 CSS 主題指南：[docs/themes.md](docs/themes.md)

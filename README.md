@@ -33,6 +33,7 @@
 - **CJK & IME friendly**: CJK emphasis flanking works naturally next to full-width punctuation, and decorations freeze during IME composition to prevent layout jumps. Preserves original CRLF/LF line endings and UTF-8 BOM on unmodified saves.
 - **Lists & Task Lists** (`ED-04`): Bullet, ordered, and interactive GFM task lists (`- [ ]` / `- [x]`) with clickable checkboxes, `Tab` / `Shift+Tab` indent and outdent, smart `Enter` / `Backspace` continuation and exit, and keyboard toggles.
 - **Links & Heading Bookmarks** (`ED-05`): External URLs (`http://`, `https://`, `mailto:`), relative `.md` links, internal `#heading` anchor jumps, and `Cmd+Shift+C` to copy a heading bookmark link.
+- **Link Autocomplete**: Typing `[text](` lists the Markdown files in the sidebar folder (or the current file's folder) with fuzzy filtering and inserts a relative path; `](#` lists this document's heading anchors (same rules as heading bookmarks), and `other.md#` lists that file's headings. Use `↑` / `↓`, `Enter`, `Tab`, and `Esc`. It stays out of the way during IME composition and inside code, math, and front matter; untitled documents get anchors only. See [docs/links-and-outline.md](docs/links-and-outline.md) (Traditional Chinese).
 - **Rich Blocks & Live `[TOC]`** (`ED-06`, `ED-07`): Blockquotes, horizontal rules, YAML front matter rendered as a clickable document info card (supporting lists and nested fields) for in-place editing, footnotes with hover tooltips and click-to-jump navigation, and `[TOC]` auto-updating table of contents.
 - **Emoji Autocomplete** (`ED-08`): Offline GitHub `gemoji` shortcode completion when typing `:name`, loaded lazily on first use.
 - **Auto-Pairing** (`ED-09`): Automatic pairing of ASCII and CJK full-width brackets and quotes (`() [] {} "" ''` and `「」『』（）【】《》“”‘’`, enabled by default, `Cmd+Opt+P`), plus optional Markdown symbol pairing `* _ ` ~` (`Cmd+Opt+Shift+P`).
@@ -113,6 +114,7 @@
 - **Automatic Updates**: Checks for signed updates in the background shortly after launch (configurable in **Preferences → General**) or manually via **Kalamos > Check for Updates…** (macOS) / **Help > Check for Updates…** (Windows). Kalamos always asks before downloading, verifies cryptographic signatures, and prompts about unsaved documents before installing and restarting. *(Users on version `0.7.0` or earlier need to update manually once from GitHub Releases to enable in-app updates. Because macOS builds use ad-hoc signing, macOS Gatekeeper may ask you to re-authorize **Kalamos.app** after an update.)*
 - **Interface Zoom**: Hold `Ctrl` and scroll the mouse wheel to zoom in or out smoothly (on both macOS and Windows), sharing the same zoom level with **View > Zoom In / Zoom Out / Actual Size** (`Cmd+Shift+=` / `-` / `0` or `Ctrl+Shift+=` / `-` / `0`).
 - **Sidebar** (`NV-01`, `NV-02`): Toggle with `Cmd+Shift+L` / `Ctrl+Shift+L` and open folders with `Cmd+Shift+O` / `Ctrl+Shift+O`. Switch between **File Tree**, **File List** (with excerpts), **Outline** (`Cmd+Shift+1` / `Ctrl+Shift+1`), and **Folder Search**. Create, rename, and move files to Trash; watches external filesystem changes (compatible with iCloud Drive and Dropbox folders).
+- **Drag to Reorder Sections**: Drag a heading in the sidebar Outline to move the whole section, including its subsections and content, with an insertion line showing where it will land. A section cannot be dropped into its own subsections, heading levels never change, and a single `Cmd+Z` undoes the move. With an Outline item focused, `Opt+↑` / `Opt+↓` (`Alt+↑` / `Alt+↓` on Windows) swaps it with the sibling section. See [docs/links-and-outline.md](docs/links-and-outline.md) (Traditional Chinese).
 - **Word Count** (`NV-03`): Live status-bar count of reader-visible words (CJK + Latin), grapheme characters, lines, and estimated reading time, with automatic selection stats when text is highlighted.
 - **Safe Saving & Crash Recovery**: Atomic temp-file + rename writes that check the disk first so external edits are not overwritten, 1-second debounced autosave for saved files, and 5-second crash-recovery snapshots for untitled drafts with a one-click restore banner on relaunch.
 - **Keyboard Shortcuts Cheat Sheet** (`⌥⌘/` on macOS, `Ctrl+Alt+/` on Windows, **Help > Keyboard Shortcuts…**): Browse every shortcut by category and search by command name or key, with keys shown for your platform.
@@ -150,6 +152,7 @@
 | **View & Modes** | Toggle Source Mode | `Cmd+/` | `Ctrl+/` |
 | | Toggle Sidebar | `Cmd+Shift+L` | `Ctrl+Shift+L` |
 | | Toggle Outline | `Cmd+Shift+1` | `Ctrl+Shift+1` |
+| | Outline: move section up / down (when an Outline item is focused) | `Opt+↑` / `Opt+↓` | `Alt+↑` / `Alt+↓` |
 | | Cycle Theme | `Ctrl+Cmd+T` | `Ctrl+Alt+Shift+T` |
 | | Ataraxia Focus Mode | `F8` | `F8` |
 | | Stichos Typewriter Mode | `F9` | `F9` |
@@ -332,6 +335,7 @@ prek run --all-files                 # Check all tracked files
 - Visual Tables Guide: [docs/tables.md](docs/tables.md)
 - Copy as Rich Text Guide: [docs/rich-text-copy.md](docs/rich-text-copy.md)
 - Smart Paste Guide: [docs/smart-paste.md](docs/smart-paste.md)
+- Links & Outline Guide: [docs/links-and-outline.md](docs/links-and-outline.md)
 - Local Version History Guide: [docs/version-history.md](docs/version-history.md)
 - External Change Detection Guide: [docs/external-changes.md](docs/external-changes.md)
 - Custom CSS Themes Guide: [docs/themes.md](docs/themes.md)
