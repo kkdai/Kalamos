@@ -190,6 +190,14 @@
               <h3>드래그로 섹션 순서 바꾸기</h3>
               <p>사이드바 개요에서 제목을 드래그하면 하위 섹션과 본문까지 섹션 전체가 함께 이동합니다. <kbd>Cmd+Z</kbd>를 한 번 누르면 되돌립니다.</p>
             </div>
+            <div class="pillar">
+              <h3>깨진 링크 표시</h3>
+              <p>라이브 미리보기에서 없는 파일이나 제목으로 향하는 링크, 찾을 수 없는 이미지를 빨간 점선으로 표시하고, 마우스를 올리면 이유를 알려 줍니다. 외부 URL은 확인하지 않으며 네트워크에도 연결하지 않습니다.</p>
+            </div>
+            <div class="pillar">
+              <h3>템플릿으로 새 문서 만들기</h3>
+              <p><strong>File &gt; New from Template…</strong> 으로 <code>.md</code> 템플릿에서 문서를 만듭니다. <code>{{title}}</code>, <code>{{date}}</code>를 채우고 <code>2026-12-06-hello-world.md</code> 같은 파일 이름도 정해 줍니다. 같은 이름의 파일은 덮어쓰지 않습니다.</p>
+            </div>
           </div>
           <p class="pillars-note">시작도 더 빨라졌습니다. 수식, 다이어그램, 내보내기 모듈을 필요할 때 불러오도록 바꿔 시작 시 불러오는 메인 번들을 약 970&nbsp;kB에서 약 390&nbsp;kB로 줄였습니다.</p>
         </div>
@@ -700,6 +708,48 @@
             <div class="showcase-note">
               <strong>입력을 방해하지 않음</strong>
               <span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd>로 조작합니다. IME 조합 중이거나 코드·수식·Front Matter 안에서는 나타나지 않습니다.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Showcase 12: Templates -->
+      <section class="showcase" id="templates">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">템플릿</span>
+            <h2 class="section-title">모든 글을 나만의 템플릿에서 시작하세요</h2>
+            <p class="section-desc"><code>.md</code> 템플릿을 템플릿 폴더에 넣고 <strong>File &gt; New from Template…</strong> 에서 제목을 입력한 뒤 템플릿을 고르면 됩니다. 만들기 전에 파일 이름을 미리 보여 주고, 새 문서는 front matter 아래에 커서가 놓인 채 열려 바로 쓸 수 있습니다.</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/templates.png"
+                alt="Kalamos의 '템플릿으로 새 문서 만들기' 대화상자. 제목 입력란, 검색할 수 있는 템플릿 목록, 만들어질 파일 이름 미리보기(번체 중국어 화면)"
+                width="1200"
+                height="800"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>변수</strong>
+              <span><code>{{title}}</code>, <code>{{slug}}</code>, <code>{{date}}</code>, <code>{{datetime}}</code>, <code>{{year}}</code>, <code>{{month}}</code>, <code>{{day}}</code>를 쓸 수 있습니다. 알 수 없는 변수는 그대로 남습니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>파일 이름 지정</strong>
+              <span>front matter에 <code>kalamos-filename: "{{date}}-{{slug}}.md"</code>를 적으면 그 이름으로 만들어집니다. 이 줄은 새 문서에서 제거되며, 적지 않으면 제목 없는 탭으로 열립니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>덮어쓰지 않음</strong>
+              <span>같은 이름의 파일이 있으면 먼저 물어보고 <code>-2</code>를 붙인 이름을 제안합니다. 폴더는 기본적으로 <code>templates/</code>이며 환경설정에서 바꾸거나 열 수 있습니다.</span>
             </div>
           </div>
         </div>

@@ -221,6 +221,14 @@
               <h3>Drag to Reorder Sections</h3>
               <p>Drag a heading in the sidebar Outline and the whole section moves with its subsections and content. One <kbd>Cmd+Z</kbd> puts it back.</p>
             </div>
+            <div class="pillar">
+              <h3>Broken Link Indicators</h3>
+              <p>In Live Preview, links to missing files or headings and images that cannot be found get a red dashed mark, with the reason on hover. External URLs are never checked, so nothing goes online.</p>
+            </div>
+            <div class="pillar">
+              <h3>New from Template</h3>
+              <p><strong>File &gt; New from Template…</strong> turns a <code>.md</code> template into a new document, filling in <code>{{title}}</code>, <code>{{date}}</code> and a file name like <code>2026-12-06-hello-world.md</code>. Existing files are never overwritten.</p>
+            </div>
           </div>
           <p class="pillars-note">Startup is faster too: math, diagrams, and export modules now load only when needed, cutting the main bundle loaded at launch from about 970&nbsp;kB to about 390&nbsp;kB.</p>
         </div>
@@ -779,6 +787,48 @@
             <div class="showcase-note">
               <strong>Stays out of the way</strong>
               <span>Use <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd>. No popup during IME composition or inside code, math, and front matter.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Showcase 12: Templates -->
+      <section class="showcase" id="templates">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">Templates</span>
+            <h2 class="section-title">Start every post from your own template</h2>
+            <p class="section-desc">Put <code>.md</code> templates in your templates folder, then choose <strong>File &gt; New from Template…</strong>, type a title, and pick one. The dialog previews the file name before anything is created, and the new document opens with the cursor below the front matter, ready to write.</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="assets/screenshots/templates.png"
+                alt="Kalamos New from Template dialog with a title field, a searchable template list, and a preview of the file name to be created (Traditional Chinese interface)"
+                width="1200"
+                height="800"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>Variables</strong>
+              <span><code>{{title}}</code>, <code>{{slug}}</code>, <code>{{date}}</code>, <code>{{datetime}}</code>, <code>{{year}}</code>, <code>{{month}}</code> and <code>{{day}}</code>. Unknown variables are left as they are.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>Choose the file name</strong>
+              <span>Add <code>kalamos-filename: "{{date}}-{{slug}}.md"</code> to the front matter. The line is removed from the new document. Without it, the result opens as an untitled tab.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>Never overwrites</strong>
+              <span>If a file with the same name exists, Kalamos asks first and suggests adding <code>-2</code>. The folder is <code>templates/</code> by default, and Preferences lets you change it or open it.</span>
             </div>
           </div>
         </div>

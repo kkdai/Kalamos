@@ -190,6 +190,14 @@
               <h3>ドラッグで章を並べ替え</h3>
               <p>サイドバーのアウトラインで見出しをドラッグすると、サブセクションと本文ごと章全体が移動します。<kbd>Cmd+Z</kbd> を 1 回押せば元に戻ります。</p>
             </div>
+            <div class="pillar">
+              <h3>リンク切れの表示</h3>
+              <p>ライブプレビューで、存在しないファイルや見出しへのリンク、見つからない画像を赤い破線で示し、ポインターを重ねると理由が分かります。外部 URL は確認せず、ネットワークにも接続しません。</p>
+            </div>
+            <div class="pillar">
+              <h3>テンプレートから新規作成</h3>
+              <p><strong>File &gt; New from Template…</strong> で <code>.md</code> のテンプレートから文書を作成。<code>{{title}}</code> や <code>{{date}}</code> を埋め、<code>2026-12-06-hello-world.md</code> のようなファイル名も付けます。同名のファイルは上書きしません。</p>
+            </div>
           </div>
           <p class="pillars-note">起動も速くなりました。数式・ダイアグラム・エクスポートのモジュールを必要になったときに読み込むようにし、起動時に読み込むメインバンドルを約 970&nbsp;kB から約 390&nbsp;kB に削減しました。</p>
         </div>
@@ -700,6 +708,48 @@
             <div class="showcase-note">
               <strong>入力の邪魔をしない</strong>
               <span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd> <kbd>Tab</kbd> <kbd>Esc</kbd> で操作できます。IME の変換中や、コード・数式・Front Matter の中では表示されません。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Showcase 12: Templates -->
+      <section class="showcase" id="templates">
+        <div class="container">
+          <div class="showcase-header">
+            <span class="eyebrow">テンプレート</span>
+            <h2 class="section-title">記事は、自分のテンプレートから始める</h2>
+            <p class="section-desc"><code>.md</code> のテンプレートをテンプレートフォルダに置き、<strong>File &gt; New from Template…</strong> でタイトルを入力してテンプレートを選ぶだけ。作成前にファイル名をプレビューし、新しい文書は front matter の下にカーソルが置かれた状態で開くので、すぐ書き始められます。</p>
+          </div>
+          <div class="showcase-media">
+            <div class="window-frame">
+              <div class="window-bar" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-title">Kalamos</span>
+              </div>
+              <img
+                src="../assets/screenshots/templates.png"
+                alt="Kalamos の「テンプレートから新規作成」ダイアログ。タイトル欄、検索できるテンプレート一覧、作成されるファイル名のプレビュー（繁体字中国語の画面）"
+                width="1200"
+                height="800"
+                loading="lazy"
+              />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>変数</strong>
+              <span><code>{{title}}</code>、<code>{{slug}}</code>、<code>{{date}}</code>、<code>{{datetime}}</code>、<code>{{year}}</code>、<code>{{month}}</code>、<code>{{day}}</code> が使えます。未知の変数はそのまま残ります。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>ファイル名を指定</strong>
+              <span>front matter に <code>kalamos-filename: "{{date}}-{{slug}}.md"</code> と書くと、その名前で作成されます。この行は新しい文書から取り除かれ、書かない場合は無題のタブで開きます。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>上書きしません</strong>
+              <span>同名のファイルがあるときは確認し、<code>-2</code> を付けた名前を提案します。フォルダは既定で <code>templates/</code> で、環境設定から変更したり開いたりできます。</span>
             </div>
           </div>
         </div>
