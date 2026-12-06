@@ -13,6 +13,7 @@ pub mod search;
 pub mod settings;
 #[cfg(feature = "smoke-test")]
 pub mod smoke;
+pub mod templates;
 pub mod themes;
 pub mod tree;
 pub mod upload;
@@ -34,6 +35,7 @@ macro_rules! register_handlers {
             watch::watch_folder,
             watch::watch_open_files,
             fsops::create_file,
+            fsops::create_file_with_content,
             fsops::rename_path,
             fsops::trash_path,
             recovery::write_recovery,
@@ -50,6 +52,9 @@ macro_rules! register_handlers {
             themes::list_themes,
             themes::read_theme_css,
             themes::open_themes_dir,
+            templates::list_templates,
+            templates::read_template,
+            templates::open_templates_dir,
             images::import_image,
             images::import_image_bytes,
             images::allow_asset_dir,

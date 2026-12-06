@@ -1,4 +1,5 @@
 use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
@@ -48,6 +49,40 @@ pub fn create_file_impl(path: &str) -> Result<FileMeta, AppError> {
     file_meta_for(path, target)
 }
 
+/// #187: atomically creates a new file with `content` using `create_new(true)` so
+/// an existing file at `path` is never overwritten.
+pub fn create_file_with_content_impl(path: &str, content: &str) -> Result<FileMeta, AppError> {
+    if path.trim().is_empty() {
+        return Err(AppError::invalid_path("Path must not be empty"));
+    }
+    let target = Path::new(path);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            return Err(AppError::not_found(format!(
+                "Parent directory does not exist: {}",
+                parent.display()
+            )));
+        }
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(target)
+        .map_err(|err| {
+            if err.kind() == std::io::ErrorKind::AlreadyExists {
+                AppError::new(
+                    ErrorKind::AlreadyExists,
+                    format!("File already exists: {path}"),
+                )
+            } else {
+                AppError::from(err)
+            }
+        })?;
+    file.write_all(content.as_bytes())?;
+    file.sync_all()?;
+    file_meta_for(path, target)
+}
+
 pub fn rename_path_impl(from: &str, to: &str) -> Result<(), AppError> {
     if from.trim().is_empty() || to.trim().is_empty() {
         return Err(AppError::invalid_path("Path must not be empty"));
@@ -90,6 +125,11 @@ pub fn create_file(path: String) -> Result<FileMeta, AppError> {
 }
 
 #[tauri::command]
+pub fn create_file_with_content(path: String, content: String) -> Result<FileMeta, AppError> {
+    create_file_with_content_impl(&path, &content)
+}
+
+#[tauri::command]
 pub fn rename_path(from: String, to: String) -> Result<(), AppError> {
     rename_path_impl(&from, &to)
 }
@@ -117,6 +157,35 @@ mod tests {
 
         let dup_err = create_file_impl(path_str).unwrap_err();
         assert_eq!(dup_err.kind, ErrorKind::AlreadyExists);
+    }
+
+    #[test]
+    fn create_file_with_content_writes_utf8_and_never_overwrites_existing_file() {
+        let dir = tempdir().expect("tempdir");
+        let file_path = dir.path().join("2026-12-06-hello-world.md");
+        let path_str = file_path.to_str().unwrap();
+
+        let body = "---\ntitle: \"哈囉世界\"\n---\n\n# 哈囉世界\n";
+        let meta = create_file_with_content_impl(path_str, body).expect("create new file");
+        assert_eq!(meta.path, path_str);
+        assert_eq!(meta.size, body.len() as u64);
+        assert_eq!(fs::read_to_string(&file_path).unwrap(), body);
+
+        // Attempting to write again at the same path must fail with AlreadyExists
+        // and leave the existing content completely untouched.
+        let dup_err = create_file_with_content_impl(path_str, "SHOULD NOT OVERWRITE").unwrap_err();
+        assert_eq!(dup_err.kind, ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&file_path).unwrap(), body);
+
+        // Missing parent directory returns NotFound.
+        let missing_parent = dir.path().join("no-such-dir").join("post.md");
+        let parent_err =
+            create_file_with_content_impl(missing_parent.to_str().unwrap(), "hi").unwrap_err();
+        assert_eq!(parent_err.kind, ErrorKind::NotFound);
+
+        // Empty path returns InvalidPath.
+        let empty_err = create_file_with_content_impl("   ", "hi").unwrap_err();
+        assert_eq!(empty_err.kind, ErrorKind::InvalidPath);
     }
 
     #[test]
