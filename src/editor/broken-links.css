@@ -1,0 +1,77 @@
+/*
+ * #186: Broken link indicator (missing relative files, heading anchors, local images).
+ * Uses theme tokens (--k-*) and matches Kalamos's Papyros / Melan / Nyx palettes.
+ */
+
+.cm-editor {
+  --k-broken-link: var(--k-danger, #b5382e);
+}
+
+:root[data-theme="melan"] .cm-editor {
+  --k-broken-link: var(--k-danger, #e57368);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .cm-editor {
+    --k-broken-link: var(--k-danger, #e57368);
+  }
+}
+
+.k-link-broken {
+  color: var(--k-broken-link);
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: var(--k-broken-link);
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1.5px;
+  background-color: color-mix(in srgb, var(--k-broken-link) 9%, transparent);
+  border-radius: 3px;
+}
+
+.k-link-broken .k-link {
+  color: inherit;
+  text-decoration: inherit;
+  background-color: transparent;
+}
+
+.k-link-broken:hover {
+  text-decoration-color: var(--k-broken-link);
+  background-color: color-mix(in srgb, var(--k-broken-link) 15%, transparent);
+}
+
+/* Missing local image fallback — consistent with .k-image-fallback & broken links */
+.k-image[data-broken-link="missing-image"] .k-image-fallback {
+  border-color: var(--k-broken-link);
+  color: var(--k-broken-link);
+  background-color: color-mix(
+    in srgb,
+    var(--k-broken-link) 8%,
+    var(--k-surface)
+  );
+}
+
+/* Hover tooltip explaining why a link or image is broken */
+.cm-tooltip.k-broken-link-tooltip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+  margin-block: 4px;
+  padding: 5px 10px;
+  background-color: var(--k-surface);
+  border: 1px solid
+    color-mix(in srgb, var(--k-broken-link) 45%, var(--k-divider));
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  color: var(--k-text);
+  font-family: var(--k-font-ui);
+  font-size: 0.85em;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.k-broken-link-tooltip-icon {
+  flex: none;
+  color: var(--k-broken-link);
+  stroke-width: 1.75;
+}
