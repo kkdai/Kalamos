@@ -16,6 +16,7 @@ import {
   AUTO_PAIR_BRACKETS_MESSAGE,
   AUTO_PAIR_MARKDOWN_MESSAGE,
 } from "./editor/auto-pair";
+import { createBrokenLinksProvider } from "./editor/broken-links";
 import type { UploadTarget } from "./editor/image-upload";
 import {
   imageExtFromMime,
@@ -700,6 +701,11 @@ export function createKalamosApp(
           scheduleNamedAutosave(tab);
         }
       }
+      brokenLinks.invalidate(
+        previousPath && previousPath !== targetPath
+          ? [previousPath, targetPath]
+          : [targetPath],
+      );
       if (previousPath !== targetPath) {
         recordRecentFile(targetPath);
         void persistOpenTabs();
@@ -883,6 +889,17 @@ export function createKalamosApp(
     readFileContent: (targetPath) => openFile(targetPath).catch(() => null),
   });
 
+  const brokenLinks = createBrokenLinksProvider({
+    checkFilesReadable,
+    getOpenTabContent: (targetPath) => {
+      const tab = tabs.find(
+        (t) => t.path !== null && isSameFilePath(t.path, targetPath),
+      );
+      return tab?.doc ? editor.getSessionContent(tab.doc) : null;
+    },
+    readFileContent: (targetPath) => openFile(targetPath).catch(() => null),
+  });
+
   const editor = createEditor({
     parent: editorContainer,
     initialContent: "",
@@ -938,6 +955,7 @@ export function createKalamosApp(
       }
     },
     linkAutocomplete,
+    brokenLinks,
     onPasteImages: async (files, view) => {
       await insertPastedImages(files, view.state.selection.main.head);
     },
@@ -1390,10 +1408,12 @@ export function createKalamosApp(
   }
 
   const onWindowFocusCheck = () => {
+    brokenLinks.invalidate();
     void checkAllOpenTabsExternalChanges();
   };
   const onVisibilityCheck = () => {
     if (!document.hidden) {
+      brokenLinks.invalidate();
       void checkAllOpenTabsExternalChanges();
     }
   };
@@ -1980,6 +2000,7 @@ export function createKalamosApp(
       renderTabs();
       syncWatchedOpenFiles();
       void persistOpenTabs();
+      brokenLinks.invalidate([from, to]);
     },
     onPathTrashed: (trashedPath) => {
       for (const tab of [...tabs]) {
@@ -2018,6 +2039,7 @@ export function createKalamosApp(
       renderTabs();
       syncWatchedOpenFiles();
       void persistOpenTabs();
+      brokenLinks.invalidate([trashedPath]);
     },
     onError: (prefix, err) => {
       setStatus(formatErrorMessage(prefix, err), true);
@@ -2027,6 +2049,7 @@ export function createKalamosApp(
       void refreshQuickOpenFolderCache(folder);
     },
     onFolderMutated: (folder) => {
+      brokenLinks.invalidate();
       void refreshQuickOpenFolderCache(folder);
     },
   });
@@ -3593,6 +3616,9 @@ export function createKalamosApp(
     await themeMenu.init();
     const unlistenFs = await onFsChanged(async (payload) => {
       linkAutocomplete.invalidate();
+      brokenLinks.invalidate(
+        payload.paths.length > 0 ? payload.paths : undefined,
+      );
       const folder = sidebar.getCurrentFolder();
       if (folder) {
         await refreshQuickOpenFolderCache(folder);
@@ -3605,6 +3631,9 @@ export function createKalamosApp(
       unlistenQuickOpenFs = unlistenFs;
     }
     const unlistenOpenChanged = await onOpenFilesChanged(async (payload) => {
+      brokenLinks.invalidate(
+        payload.paths.length > 0 ? payload.paths : undefined,
+      );
       await checkExternalChangesForPaths(payload.paths);
     }).catch(() => null);
     if (destroyed) {

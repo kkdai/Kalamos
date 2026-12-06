@@ -41,6 +41,23 @@ export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
 // Document path (needed to resolve relative image paths)
 // ---------------------------------------------------------------------------
 
+/** #186: optional lookup provided by `broken-links.ts` for confirmed-missing local images. */
+export type MissingImageLookup = (
+  state: EditorState,
+  resolvedPath: string,
+  rawSrc: string,
+) => string | null;
+
+export const missingImageLookupFacet = Facet.define<
+  MissingImageLookup,
+  MissingImageLookup | null
+>({
+  combine: (values) => values[values.length - 1] ?? null,
+});
+
+/** #186: dispatched by `broken-links.ts` when async file-existence / heading checks update. */
+export const brokenLinksRefreshEffect = StateEffect.define<null>();
+
 export const setImageDocPathEffect = StateEffect.define<string | null>();
 
 export const imageDocPathField = StateField.define<string | null>({
@@ -197,6 +214,20 @@ export function unwrapImageDestination(raw: string): string {
     return trimmed.slice(1, -1).trim();
   }
   return trimmed;
+}
+
+/** Human-readable display path for a local image destination (decoded, without `<...>` / `?` / `#`). */
+export function formatImageDisplayPath(rawSrc: string): string {
+  const src = unwrapImageDestination(rawSrc);
+  if (/^file:\/\//i.test(src)) {
+    try {
+      return fileUrlToLocalPath(src);
+    } catch {
+      return src;
+    }
+  }
+  const withoutSuffix = src.replace(/[?#].*$/, "");
+  return safeDecode(withoutSuffix);
 }
 
 /**
@@ -507,6 +538,8 @@ export class ImageWidget extends WidgetType {
     readonly editOffset = 2,
     /** #69: a local file outside the allowed folders; allow it before loading. */
     readonly needsAllow = false,
+    /** #186: localized missing-image reason when the local target does not exist on disk. */
+    readonly missingReason: string | null = null,
   ) {
     super();
   }
@@ -525,7 +558,8 @@ export class ImageWidget extends WidgetType {
       other.key() === this.key() &&
       imageSizeKey(other.size) === imageSizeKey(this.size) &&
       other.editOffset === this.editOffset &&
-      other.needsAllow === this.needsAllow
+      other.needsAllow === this.needsAllow &&
+      other.missingReason === this.missingReason
     );
   }
 
@@ -548,6 +582,14 @@ export class ImageWidget extends WidgetType {
       wrapper.append(hint);
     } else if (r.kind === "invalid") {
       renderImageFallback(wrapper, this.alt, t("editor.image.unavailable"));
+    } else if (r.kind === "local" && this.missingReason !== null) {
+      wrapper.dataset.path = r.path;
+      if (isAssetFileAllowed(r.path)) wrapper.dataset.assetScope = "file";
+      wrapper.dataset.brokenLink = "missing-image";
+      wrapper.dataset.brokenReason = this.missingReason;
+      wrapper.setAttribute("aria-invalid", "true");
+      wrapper.setAttribute("aria-description", this.missingReason);
+      renderImageFallback(wrapper, this.alt, this.missingReason);
     } else {
       wrapper.dataset.state = "loading";
       // Resolved local path (debugging aid; survives the broken-image fallback).
@@ -638,6 +680,7 @@ export function buildImageDecorations(
   const state = view.state;
   const docPath = state.field(imageDocPathField, false) ?? null;
   const root = effectiveImageRoot(state);
+  const lookupMissingImage = state.facet(missingImageLookupFacet);
   const ranges =
     view.visibleRanges.length > 0 ? view.visibleRanges : [view.viewport];
   const decorations: Array<Range<Decoration>> = [];
@@ -645,6 +688,10 @@ export function buildImageDecorations(
     // #54: source only with the cursor inside `![…](…)` (or expanded by Backspace).
     if (isInlineSpanActive(state, spec.from, spec.to)) continue;
     const resolved = resolveImageSrc(spec.src, docPath, toUrl, root);
+    const missingReason =
+      docPath !== null && resolved.kind === "local" && lookupMissingImage
+        ? lookupMissingImage(state, resolved.path, spec.src)
+        : null;
     const widget = new ImageWidget(
       spec.alt,
       spec.title,
@@ -653,6 +700,7 @@ export function buildImageDecorations(
       spec.html ? 1 : 2,
       resolved.kind === "local" &&
         needsAssetFileAllow(resolved.path, docPath, root),
+      missingReason,
     );
     decorations.push(Decoration.replace({ widget }).range(spec.from, spec.to));
   }
@@ -662,7 +710,10 @@ export function buildImageDecorations(
 function hasDocPathChange(update: ViewUpdate): boolean {
   return update.transactions.some((tr) =>
     tr.effects.some(
-      (e) => e.is(setImageDocPathEffect) || e.is(setImageRootSettingEffect),
+      (e) =>
+        e.is(setImageDocPathEffect) ||
+        e.is(setImageRootSettingEffect) ||
+        e.is(brokenLinksRefreshEffect),
     ),
   );
 }

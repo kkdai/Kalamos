@@ -6,6 +6,7 @@ import {
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { blocksExtension } from "./blocks";
+import { brokenLinksExtension } from "./broken-links";
 import { codeBlocksExtension } from "./code-blocks";
 import { diagramsExtension } from "./diagrams";
 import { frontMatterPreviewExtension } from "./front-matter-preview";
@@ -17,6 +18,7 @@ import { tablePreviewStateField } from "./tables";
 
 const richPreviewExtensions: Extension = [
   livePreviewExtension,
+  brokenLinksExtension,
   codeBlocksExtension,
   mathExtension,
   tablePreviewStateField,

@@ -289,6 +289,7 @@ let mockRestartError: Error | null = null;
 let mockWatchedFolder: string | null = null;
 let mockWatchedOpenFiles: string[] = [];
 let mockListMarkdownPathsCalls = 0;
+let mockCheckFilesReadableCalls = 0;
 const mockAssetFiles = new Set<string>();
 const mockAllowedAssetDirs = new Set<string>();
 const mockAllowedAssetFiles = new Set<string>();
@@ -492,6 +493,7 @@ export function resetMockState(): void {
   mockWatchedFolder = null;
   mockWatchedOpenFiles = [];
   mockListMarkdownPathsCalls = 0;
+  mockCheckFilesReadableCalls = 0;
   lastMockTimestampMs = 0;
   mockOpenDialogHandler = null;
   mockOpenFolderDialogHandler = null;
@@ -599,7 +601,21 @@ export function readMockFile(path: string): string | undefined {
 export function deleteMockFile(path: string): boolean {
   const norm = normalizePath(path);
   mockUnreadableFiles.delete(norm);
+  mockAssetFiles.delete(norm);
   return mockFiles.delete(norm);
+}
+
+/** Test hook (#186): seed a mock local asset (e.g. image) file. */
+export function seedMockAssetFile(path: string): void {
+  const norm = normalizePath(path);
+  if (!norm) return;
+  registerAncestorDirs(norm, false);
+  mockAssetFiles.add(norm);
+}
+
+export function deleteMockAssetFile(path: string): boolean {
+  const norm = normalizePath(path);
+  return mockAssetFiles.delete(norm);
 }
 
 /** Test hook (#169): simulate permission-denied / unreadable file on disk. */
@@ -669,7 +685,7 @@ export async function openFileSnapshot(path: string): Promise<FileSnapshot> {
   };
 }
 
-/** #169: lightweight batch readability check for lazy startup tab restoration. */
+/** #169 / #186: lightweight batch readability check for lazy startup tab restoration and broken-link checks. */
 export async function checkFilesReadable(paths: string[]): Promise<boolean[]> {
   if (paths.length === 0) return [];
   if (isTauri()) {
@@ -677,11 +693,23 @@ export async function checkFilesReadable(paths: string[]): Promise<boolean[]> {
       paths: paths.map((p) => toNativePath(p)),
     });
   }
+  mockCheckFilesReadableCalls += 1;
   return paths.map((path) => {
     if (!path || !path.trim()) return false;
     const norm = normalizePath(path);
-    return mockFiles.has(norm) && !mockUnreadableFiles.has(norm);
+    return (
+      (mockFiles.has(norm) || mockAssetFiles.has(norm)) &&
+      !mockUnreadableFiles.has(norm)
+    );
   });
+}
+
+export function getMockCheckFilesReadableCallCount(): number {
+  return mockCheckFilesReadableCalls;
+}
+
+export function resetMockCheckFilesReadableCallCount(): void {
+  mockCheckFilesReadableCalls = 0;
 }
 
 export async function statFileSnapshot(path: string): Promise<FileDiskState> {
