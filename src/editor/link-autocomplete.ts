@@ -22,7 +22,6 @@ import {
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension, Facet, Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
@@ -42,6 +41,7 @@ import {
   parseRelativeMarkdownLink,
   resolveRelativeMarkdownPath,
 } from "./lists";
+import { createMarkdownSupport } from "./markdown-lang";
 
 export const MAX_LINK_OPTIONS = 50;
 
@@ -600,10 +600,10 @@ export function parseMarkdownHeadings(content: string): HeadingEntry[] {
   const state = EditorState.create({
     doc: content,
     extensions: [
-      markdown({
-        base: markdownLanguage,
-        extensions: [frontMatterExtension],
-      }),
+      // Must use createMarkdownSupport(): the production build stubs out
+      // lang-markdown's markdown() (see scripts/lazy-markdown-html-plugin.mjs),
+      // so calling it throws at runtime even though dev and tests pass.
+      createMarkdownSupport({ extensions: [frontMatterExtension] }),
     ],
   });
   return collectDocumentHeadings(state);
