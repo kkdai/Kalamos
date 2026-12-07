@@ -7,6 +7,7 @@
  * schemes, and emits only pure Markdown text (never raw HTML or scripts).
  */
 import TurndownService from "turndown";
+import { cellDisplayToRaw } from "./tables";
 
 const STRIP_ELEMENTS_SELECTOR = [
   "script",
@@ -423,6 +424,236 @@ function convertWordListParagraphs(doc: Document, root: HTMLElement): void {
   }
 }
 
+interface PseudoListItemMatch {
+  ordered: boolean;
+  number?: number;
+  markerLength: number;
+}
+
+const PSEUDO_UNORDERED_PREFIX_RE =
+  /^([\s\u00A0]*(?:[-*+][ \t\u00A0]+|[・•●○▪■□◦‣⁃][ \t\u00A0]*))/;
+const PSEUDO_ORDERED_PREFIX_RE =
+  /^([\s\u00A0]*(\d+)(?:[.)][ \t\u00A0]+|[、．][ \t\u00A0]*))/;
+
+function matchPseudoListPrefix(rawText: string): PseudoListItemMatch | null {
+  const cleaned = rawText.replace(/[\u200B\uFEFF]/g, "");
+  const unordered = PSEUDO_UNORDERED_PREFIX_RE.exec(cleaned);
+  if (unordered) {
+    const rest = cleaned.slice(unordered[1].length);
+    if (!isVisuallyEmptyText(rest)) {
+      return { ordered: false, markerLength: unordered[1].length };
+    }
+  }
+  const ordered = PSEUDO_ORDERED_PREFIX_RE.exec(cleaned);
+  if (ordered) {
+    const num = Number.parseInt(ordered[2], 10);
+    const rest = cleaned.slice(ordered[1].length);
+    if (Number.isFinite(num) && num >= 1 && !isVisuallyEmptyText(rest)) {
+      return { ordered: true, number: num, markerLength: ordered[1].length };
+    }
+  }
+  return null;
+}
+
+function isConsistentPseudoListRun(matches: PseudoListItemMatch[]): boolean {
+  if (matches.length < 2) return false;
+  const ordered = matches[0].ordered;
+  if (!matches.every((m) => m.ordered === ordered)) return false;
+  if (ordered) {
+    const nums = matches.map((m) => m.number ?? 0);
+    const allOnes = nums.every((n) => n === 1);
+    const sequential = nums.every(
+      (n, idx) => idx === 0 || n === nums[idx - 1] + 1,
+    );
+    if (!allOnes && !sequential) return false;
+  }
+  return true;
+}
+
+function stripLeadingMarkerIncludingZeroWidth(
+  root: Element,
+  visibleCount: number,
+): void {
+  let remaining = visibleCount;
+  const walker = root.ownerDocument.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT,
+  );
+  let node = walker.nextNode() as Text | null;
+  while (node && remaining > 0) {
+    const val = node.nodeValue ?? "";
+    let cut = 0;
+    while (cut < val.length && remaining > 0) {
+      const ch = val[cut];
+      cut += 1;
+      if (ch !== "\u200B" && ch !== "\uFEFF") {
+        remaining -= 1;
+      }
+    }
+    node.nodeValue = val.slice(cut);
+    node = walker.nextNode() as Text | null;
+  }
+}
+
+function splitDirectChildrenByBr(el: Element): Node[][] {
+  const segments: Node[][] = [[]];
+  for (const child of Array.from(el.childNodes)) {
+    if (
+      child.nodeType === Node.ELEMENT_NODE &&
+      (child as Element).tagName === "BR"
+    ) {
+      segments.push([]);
+    } else {
+      segments[segments.length - 1].push(child);
+    }
+  }
+  return segments.filter((seg) =>
+    seg.some(
+      (n) =>
+        !isVisuallyEmptyText(n.textContent ?? "") ||
+        (n.nodeType === Node.ELEMENT_NODE &&
+          (n as Element).querySelector("img") !== null),
+    ),
+  );
+}
+
+function segmentText(nodes: Node[]): string {
+  return nodes.map((n) => n.textContent ?? "").join("");
+}
+
+function buildListFromSegments(
+  doc: Document,
+  segments: Array<{ nodes: Node[]; match: PseudoListItemMatch }>,
+): HTMLElement {
+  const ordered = segments[0].match.ordered;
+  const list = doc.createElement(ordered ? "ol" : "ul");
+  if (ordered && segments[0].match.number && segments[0].match.number > 1) {
+    list.setAttribute("start", String(segments[0].match.number));
+  }
+  for (const { nodes, match } of segments) {
+    const li = doc.createElement("li");
+    for (const node of nodes) {
+      li.appendChild(node);
+    }
+    stripLeadingMarkerIncludingZeroWidth(li, match.markerLength);
+    list.appendChild(li);
+  }
+  return list;
+}
+
+/**
+ * Convert plain-text pseudo-lists (<br>-separated lines or consecutive <p>/<div>
+ * paragraphs where every line starts with a consistent bullet or sequential
+ * number marker, at least 2 items) into semantic <ul>/<ol> elements so Turndown
+ * renders real Markdown lists instead of escaping leading `-`/`1.` or leaving
+ * full-width bullets (`・`, `•`, `●`) as separate paragraphs.
+ */
+function convertPseudoLists(doc: Document, root: HTMLElement): void {
+  const skipTags = new Set(["TABLE", "PRE", "CODE", "UL", "OL", "LI"]);
+
+  const tryConvertBrBlock = (el: Element): HTMLElement | null => {
+    if (hasBlockChild(el)) return null;
+    const segments = splitDirectChildrenByBr(el);
+    if (segments.length < 2) return null;
+    const matches = segments.map((seg) =>
+      matchPseudoListPrefix(segmentText(seg)),
+    );
+    if (
+      !matches.every((m): m is PseudoListItemMatch => m !== null) ||
+      !isConsistentPseudoListRun(matches)
+    ) {
+      return null;
+    }
+    return buildListFromSegments(
+      doc,
+      segments.map((nodes, idx) => ({ nodes, match: matches[idx] })),
+    );
+  };
+
+  const walk = (container: Element): void => {
+    if (skipTags.has(container.tagName)) return;
+
+    // Handle bare <br>-separated pseudo-list directly under root (no wrapper block).
+    if (container === root && !hasBlockChild(container)) {
+      const list = tryConvertBrBlock(container);
+      if (list) {
+        container.textContent = "";
+        container.appendChild(list);
+        return;
+      }
+    }
+
+    const children = Array.from(container.children);
+    let i = 0;
+    while (i < children.length) {
+      const child = children[i];
+      if (skipTags.has(child.tagName)) {
+        i += 1;
+        continue;
+      }
+
+      if (
+        (child.tagName === "P" || child.tagName === "DIV") &&
+        !hasBlockChild(child)
+      ) {
+        // 1. Single <p>/<div> containing >= 2 <br>-separated list lines.
+        const brList = tryConvertBrBlock(child);
+        if (brList) {
+          child.parentNode?.replaceChild(brList, child);
+          i += 1;
+          continue;
+        }
+
+        // 2. Run of >= 2 consecutive single-line <p>/<div> siblings with matching markers.
+        const firstSegs = splitDirectChildrenByBr(child);
+        if (firstSegs.length === 1) {
+          const firstMatch = matchPseudoListPrefix(segmentText(firstSegs[0]));
+          if (firstMatch) {
+            const run: Array<{
+              el: Element;
+              nodes: Node[];
+              match: PseudoListItemMatch;
+            }> = [{ el: child, nodes: firstSegs[0], match: firstMatch }];
+            let j = i + 1;
+            while (j < children.length) {
+              const sib = children[j];
+              if (
+                (sib.tagName !== "P" && sib.tagName !== "DIV") ||
+                hasBlockChild(sib)
+              ) {
+                break;
+              }
+              const sibSegs = splitDirectChildrenByBr(sib);
+              if (sibSegs.length !== 1) break;
+              const sibMatch = matchPseudoListPrefix(segmentText(sibSegs[0]));
+              if (!sibMatch || sibMatch.ordered !== firstMatch.ordered) break;
+              run.push({ el: sib, nodes: sibSegs[0], match: sibMatch });
+              j += 1;
+            }
+            if (isConsistentPseudoListRun(run.map((r) => r.match))) {
+              const list = buildListFromSegments(
+                doc,
+                run.map((r) => ({ nodes: r.nodes, match: r.match })),
+              );
+              container.insertBefore(list, child);
+              for (const item of run) {
+                item.el.remove();
+              }
+              i = j;
+              continue;
+            }
+          }
+        }
+      }
+
+      walk(child);
+      i += 1;
+    }
+  };
+
+  walk(root);
+}
+
 function normalizeDom(doc: Document, root: HTMLElement): void {
   // 1. Strip HTML comments (StartFragment, Word conditional comments, etc.).
   const commentWalker = doc.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
@@ -597,7 +828,12 @@ function normalizeDom(doc: Document, root: HTMLElement): void {
     }
   }
 
-  // 12. Remove empty paragraphs / headings (common Google Docs & Word spacers).
+  // 12. Convert <br>-separated and consecutive-paragraph pseudo-lists (including
+  //     full-width bullets like ・, •, ●) into semantic <ul>/<ol> before stripping
+  //     empty spacer paragraphs.
+  convertPseudoLists(doc, root);
+
+  // 13. Remove empty paragraphs / headings (common Google Docs & Word spacers).
   for (const el of Array.from(
     root.querySelectorAll("p, h1, h2, h3, h4, h5, h6"),
   )) {
@@ -735,15 +971,228 @@ function collectDirectTableRows(table: Element): HTMLTableRowElement[] {
   return [...headRows, ...bodyRows, ...footRows];
 }
 
-function escapeTableCellText(markdown: string): string {
+const TABLE_CELL_BLOCK_TAGS = new Set([
+  "P",
+  "DIV",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "BLOCKQUOTE",
+  "SECTION",
+  "ARTICLE",
+  "HEADER",
+  "FOOTER",
+]);
+
+function parseSpanAttr(
+  raw: string | null,
+  maxRemaining: number,
+  zeroMeansRemaining: boolean,
+): number {
+  if (raw === null) return 1;
+  const n = Number.parseInt(raw.trim(), 10);
+  if (!Number.isFinite(n)) return 1;
+  if (n === 0) return zeroMeansRemaining ? Math.max(1, maxRemaining) : 1;
+  if (n < 1) return 1;
+  return Math.min(n, Math.max(1, maxRemaining));
+}
+
+function normalizeCellInlineLines(markdown: string): string[] {
   return markdown
     .replace(/\r\n?/g, "\n")
     .replace(/[\u200B\uFEFF]/g, "")
     .replace(/\u00A0/g, " ")
-    .replace(/\s*\n+\s*/g, " ")
-    .replace(/\s{2,}/g, " ")
-    .trim()
-    .replace(/\|/g, "\\|");
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter((line) => line.length > 0);
+}
+
+function extractTableCellLines(
+  container: Element,
+  service: TurndownService,
+): string[] {
+  const doc = container.ownerDocument;
+  const lines: string[] = [];
+  let inlineParts: Node[] = [];
+
+  const flushInline = (): void => {
+    if (inlineParts.length === 0) return;
+    const wrapper = doc.createElement("span");
+    for (const part of inlineParts) {
+      wrapper.appendChild(part.cloneNode(true));
+    }
+    inlineParts = [];
+    const md = service.turndown(wrapper);
+    lines.push(...normalizeCellInlineLines(md));
+  };
+
+  const walkList = (listEl: Element): void => {
+    flushInline();
+    const isOrdered = listEl.tagName === "OL";
+    const startAttr = Number.parseInt(listEl.getAttribute("start") ?? "1", 10);
+    let num = Number.isFinite(startAttr) ? startAttr : 1;
+
+    for (const child of Array.from(listEl.children)) {
+      if (child.tagName === "LI") {
+        const prefix = isOrdered ? `${num}. ` : "• ";
+        num += 1;
+
+        const ownClone = doc.createElement("div");
+        const nestedLists: Element[] = [];
+        for (const liChild of Array.from(child.childNodes)) {
+          if (
+            liChild.nodeType === Node.ELEMENT_NODE &&
+            ((liChild as Element).tagName === "UL" ||
+              (liChild as Element).tagName === "OL")
+          ) {
+            nestedLists.push(liChild as Element);
+          } else {
+            ownClone.appendChild(liChild.cloneNode(true));
+          }
+        }
+
+        const itemLines = extractTableCellLines(ownClone, service);
+        if (itemLines.length > 0) {
+          lines.push(`${prefix}${itemLines[0]}`);
+          for (let k = 1; k < itemLines.length; k++) {
+            lines.push(itemLines[k]);
+          }
+        }
+        for (const nested of nestedLists) {
+          walkList(nested);
+        }
+      } else if (child.tagName === "UL" || child.tagName === "OL") {
+        walkList(child);
+      }
+    }
+  };
+
+  const walkNode = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      inlineParts.push(node);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as Element;
+    const tag = el.tagName;
+    if (tag === "BR") {
+      flushInline();
+      return;
+    }
+    if (tag === "UL" || tag === "OL") {
+      walkList(el);
+      return;
+    }
+    if (tag === "PRE") {
+      flushInline();
+      const codeText = (el.querySelector("code") ?? el).textContent ?? "";
+      for (const rawLine of codeText.replace(/\r\n?/g, "\n").split("\n")) {
+        const cleaned = rawLine
+          .replace(/[\u200B\uFEFF]/g, "")
+          .replace(/\u00A0/g, " ")
+          .trim();
+        if (cleaned.length > 0) {
+          lines.push(`\`${cleaned.replace(/`/g, "\\`")}\``);
+        }
+      }
+      return;
+    }
+    if (TABLE_CELL_BLOCK_TAGS.has(tag)) {
+      flushInline();
+      for (const child of Array.from(el.childNodes)) {
+        walkNode(child);
+      }
+      flushInline();
+      return;
+    }
+    inlineParts.push(el);
+  };
+
+  for (const child of Array.from(container.childNodes)) {
+    walkNode(child);
+  }
+  flushInline();
+  return lines;
+}
+
+function convertTableCellToMarkdown(
+  cell: Element,
+  service: TurndownService,
+): string {
+  const lines = extractTableCellLines(cell, service);
+  if (lines.length === 0) return "";
+  return cellDisplayToRaw(lines.join("\n"));
+}
+
+interface ExpandedTableGrid {
+  rows: string[][];
+  alignments: Array<"left" | "center" | "right" | null>;
+  colCount: number;
+}
+
+function expandTableToGrid(
+  table: Element,
+  service: TurndownService,
+): ExpandedTableGrid | null {
+  const trs = collectDirectTableRows(table).filter((tr) =>
+    Array.from(tr.children).some(
+      (c) => c.tagName === "TH" || c.tagName === "TD",
+    ),
+  );
+  if (trs.length === 0) return null;
+
+  const grid: Array<Array<string | undefined>> = Array.from(
+    { length: trs.length },
+    () => [],
+  );
+  const alignGrid: Array<
+    Array<"left" | "center" | "right" | null | undefined>
+  > = Array.from({ length: trs.length }, () => []);
+
+  for (let r = 0; r < trs.length; r++) {
+    const tr = trs[r];
+    const cellEls = Array.from(tr.children).filter(
+      (c) => c.tagName === "TH" || c.tagName === "TD",
+    );
+    let c = 0;
+    for (const cell of cellEls) {
+      while (grid[r][c] !== undefined) {
+        c += 1;
+      }
+      const colspan = parseSpanAttr(cell.getAttribute("colspan"), 100, false);
+      const rowspan = parseSpanAttr(
+        cell.getAttribute("rowspan"),
+        trs.length - r,
+        true,
+      );
+      const cellMd = convertTableCellToMarkdown(cell, service);
+      const cellAlign = detectCellAlignment(cell);
+      for (let dr = 0; dr < rowspan; dr++) {
+        for (let dc = 0; dc < colspan; dc++) {
+          const isOrigin = dr === 0 && dc === 0;
+          grid[r + dr][c + dc] = isOrigin ? cellMd : "";
+          alignGrid[r + dr][c + dc] = isOrigin ? cellAlign : null;
+        }
+      }
+      c += colspan;
+    }
+  }
+
+  const colCount = grid.reduce((max, row) => Math.max(max, row.length), 0);
+  if (colCount === 0) return null;
+
+  const rows = grid.map((row) =>
+    Array.from({ length: colCount }, (_, i) => row[i] ?? ""),
+  );
+  const alignments: Array<"left" | "center" | "right" | null> = [];
+  for (let c = 0; c < colCount; c++) {
+    alignments.push(alignGrid[0]?.[c] ?? alignGrid[1]?.[c] ?? null);
+  }
+
+  return { rows, alignments, colCount };
 }
 
 function escapeTitleAttr(title: string): string {
@@ -763,6 +1212,14 @@ function createTurndownService(): TurndownService {
     // Never emit raw HTML for kept/unknown nodes.
     keepReplacement: (content) => content,
   });
+
+  // Never emit raw HTML tags from literal `<tag>` text outside code spans/blocks.
+  const baseEscape = service.escape.bind(service);
+  service.escape = (str: string) =>
+    baseEscape(str).replace(
+      /<(?=(?:\/?[a-zA-Z][a-zA-Z0-9-]*[\s/>]|!--|\?|!\[CDATA\[|!DOCTYPE))/g,
+      "\\<",
+    );
 
   // Strikethrough: GFM ~~text~~ (Turndown already handles flanking whitespace).
   service.addRule("gfmStrikethrough", {
@@ -874,59 +1331,22 @@ function createTurndownService(): TurndownService {
     },
   });
 
-  // GFM tables (supports standard <thead>/<th> AND Google Docs / Word headerless <tbody><tr><td> tables).
+  // GFM tables (supports standard <thead>/<th>, Google Docs / Word headerless
+  // tables, colspan/rowspan 2D grid expansion, <br> / multi-<p> cell line
+  // breaks via Kalamos's cellDisplayToRaw, and in-cell <ul>/<ol> lists).
   service.addRule("gfmTable", {
     filter: "table",
     replacement: (_content, node) => {
-      const rows = collectDirectTableRows(node);
-      if (rows.length === 0) return "";
+      const expanded = expandTableToGrid(node, service);
+      if (!expanded) return "";
 
-      const parsedRows: Array<{
-        cells: string[];
-        aligns: Array<"left" | "center" | "right" | null>;
-      }> = [];
-
-      for (const tr of rows) {
-        const cellEls = Array.from(tr.children).filter(
-          (c) => c.tagName === "TH" || c.tagName === "TD",
-        );
-        if (cellEls.length === 0) continue;
-        const cells: string[] = [];
-        const aligns: Array<"left" | "center" | "right" | null> = [];
-        for (const cell of cellEls) {
-          const cellClone = cell.cloneNode(true) as HTMLElement;
-          // Convert cell's inner DOM using a dedicated pass so inline formatting survives.
-          const cellMd = service.turndown(cellClone);
-          cells.push(escapeTableCellText(cellMd));
-          aligns.push(detectCellAlignment(cell));
-        }
-        parsedRows.push({ cells, aligns });
-      }
-
-      if (parsedRows.length === 0) return "";
-      const colCount = Math.max(...parsedRows.map((r) => r.cells.length));
-      if (colCount === 0) return "";
-
-      const header = parsedRows[0];
-      const body = parsedRows.slice(1);
-
-      const alignments: Array<"left" | "center" | "right" | null> = [];
-      for (let c = 0; c < colCount; c++) {
-        alignments.push(header.aligns[c] ?? body[0]?.aligns[c] ?? null);
-      }
-
-      const formatRow = (cells: string[]): string => {
-        const padded = Array.from(
-          { length: colCount },
-          (_, i) => cells[i] ?? "",
-        );
-        return `| ${padded.join(" | ")} |`;
-      };
+      const [header, ...body] = expanded.rows;
+      const formatRow = (cells: string[]): string => `| ${cells.join(" | ")} |`;
 
       const lines = [
-        formatRow(header.cells),
-        `| ${alignments.map(alignmentSeparator).join(" | ")} |`,
-        ...body.map((r) => formatRow(r.cells)),
+        formatRow(header),
+        `| ${expanded.alignments.map(alignmentSeparator).join(" | ")} |`,
+        ...body.map((r) => formatRow(r)),
       ];
 
       return `\n\n${lines.join("\n")}\n\n`;

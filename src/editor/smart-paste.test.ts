@@ -422,6 +422,97 @@ describe("#174 HTML → Markdown conversion", () => {
     );
     expect(cleanUrl("#heading-1", true)).toBe("#heading-1");
   });
+
+  it("#194 expands colspan and rowspan into an aligned 2D grid with empty spanned cells", () => {
+    const html = `
+      <table>
+        <thead>
+          <tr><th colspan="2">合併</th><th>c</th></tr>
+        </thead>
+        <tbody>
+          <tr><td rowspan="2">1</td><td>a</td><td>b</td></tr>
+          <tr><td>2</td><td>3</td></tr>
+        </tbody>
+      </table>
+    `;
+    const md = convertHtmlToMarkdown(html);
+    expect(md).toBe(
+      [
+        "| 合併 |  | c |",
+        "| --- | --- | --- |",
+        "| 1 | a | b |",
+        "|  | 2 | 3 |",
+      ].join("\n"),
+    );
+  });
+
+  it("#194 preserves in-cell <br>, multiple <p>, and <ul>/<ol> lists using <br>", () => {
+    const html = `
+      <table>
+        <thead><tr><th>項目</th><th>內容</th></tr></thead>
+        <tbody>
+          <tr><td>換行</td><td>第一行<br>第二行</td></tr>
+          <tr><td>多段</td><td><p>段一</p><p>段二</p></td></tr>
+          <tr><td>無序清單</td><td><ul><li>x</li><li>y</li></ul></td></tr>
+          <tr><td>有序清單</td><td><ol start="2"><li>甲</li><li>乙</li></ol></td></tr>
+          <tr><td>管線與程式</td><td><code>a | b</code></td></tr>
+        </tbody>
+      </table>
+    `;
+    const md = convertHtmlToMarkdown(html);
+    expect(md).toBe(
+      [
+        "| 項目 | 內容 |",
+        "| --- | --- |",
+        "| 換行 | 第一行<br>第二行 |",
+        "| 多段 | 段一<br>段二 |",
+        "| 無序清單 | • x<br>• y |",
+        "| 有序清單 | 2. 甲<br>3. 乙 |",
+        "| 管線與程式 | `a \\| b` |",
+      ].join("\n"),
+    );
+  });
+
+  it("#194 converts <br>-separated and consecutive-paragraph pseudo-lists while preserving normal paragraphs", () => {
+    expect(convertHtmlToMarkdown("<div>- 一<br>- 二</div>")).toBe("- 一\n- 二");
+    expect(convertHtmlToMarkdown("<p>・項目一</p><p>・項目二</p>")).toBe(
+      "- 項目一\n- 項目二",
+    );
+    expect(convertHtmlToMarkdown("<div>1. 第一步<br>2. 第二步</div>")).toBe(
+      "1. 第一步\n2. 第二步",
+    );
+    // Inline formatting inside pseudo-list items is preserved.
+    expect(
+      convertHtmlToMarkdown("<p>● <strong>重要</strong>一</p><p>● 二</p>"),
+    ).toBe("- **重要**一\n- 二");
+
+    // Negative cases: must NOT be misclassified as lists.
+    expect(convertHtmlToMarkdown("<p>- 單獨段落照舊跳脫</p>")).toBe(
+      "\\- 單獨段落照舊跳脫",
+    );
+    expect(convertHtmlToMarkdown("<div>- 標題<br>一般內文</div>")).toContain(
+      "\\- 標題",
+    );
+    expect(
+      convertHtmlToMarkdown("<p>1999. 事件一</p><p>2025. 事件二</p>"),
+    ).toBe("1999\\. 事件一\n\n2025\\. 事件二");
+    expect(convertHtmlToMarkdown("<p>※ 備註一</p><p>※ 備註二</p>")).toBe(
+      "※ 備註一\n\n※ 備註二",
+    );
+    expect(convertHtmlToMarkdown("<p>-100</p><p>-200</p>")).toBe(
+      "\\-100\n\n\\-200",
+    );
+  });
+
+  it("#194 never emits raw HTML tags other than <br> even for escaped HTML text", () => {
+    const md = convertHtmlToMarkdown(
+      "<p>Use &lt;div&gt; and &lt;script&gt; safely, keep <code>&lt;span&gt;</code> in code, and a &lt; b.</p>",
+    );
+    expect(md).toContain("\\<div>");
+    expect(md).toContain("\\<script>");
+    expect(md).toContain("`<span>`");
+    expect(md).toContain("a < b");
+  });
 });
 
 // ---------------------------------------------------------------------------

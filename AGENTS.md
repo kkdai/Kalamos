@@ -34,3 +34,9 @@ Proposals that do not fit get a reply and the `not-planned: 不符合產品精�
   - `CI=1 npx playwright test`
 - **READMEs**: Keep all four README files in sync (`README.md`, `README.zh-TW.md`, `README.ja.md`, `README.ko.md`) when updating user-facing documentation.
 - **Cross-platform**: Kalamos targets both macOS and Windows—account for platform-specific shortcuts, menus, file paths, and native behavior when making changes.
+
+### Structural invariants & automated checks
+
+| 關注點 | 強制驗證機制 | 說明 |
+| --- | --- | --- |
+| 智慧貼上的結構正確性 | fixture 語料（`src/editor/__fixtures__/smart-paste/`）加上不變量與屬性測試（`src/editor/smart-paste-invariants.test.ts`） | 透過 `createMarkdownSupport()` 驗證表格二維格線（含 `colspan`／`rowspan`、`<br>`、儲存格清單）、清單結構與 `<br>` 以外無 HTML 標籤；**新增支援來源或修補貼上結構問題時，必須在 `src/editor/__fixtures__/smart-paste/` 補上對應的表格與清單 fixture**。 |
