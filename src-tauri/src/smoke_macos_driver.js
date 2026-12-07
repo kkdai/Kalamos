@@ -140,6 +140,27 @@
     }
   }
 
+  function dispatchHtmlPasteAtEndOfEditor(html, plain) {
+    const content = document.querySelector("#editor-container .cm-content");
+    if (!content) {
+      throw fatalError("Missing #editor-container .cm-content element");
+    }
+    insertTextAtEndOfEditor("\n\n");
+    const dt = new DataTransfer();
+    dt.setData("text/html", html);
+    dt.setData("text/plain", plain);
+    let ev = new ClipboardEvent("paste", {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: dt,
+    });
+    if (!ev.clipboardData?.getData("text/html")) {
+      ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: dt });
+    }
+    content.dispatchEvent(ev);
+  }
+
   async function waitUntilAppReady() {
     await waitFor(
       "app frontend initialization",
@@ -218,6 +239,45 @@
     );
     assertNoJsErrors("step-3-edit-save");
     steps.push({ name: "edit-and-save", ok: true });
+
+    // Step 3b: Smart Paste HTML (colspan table + <br> + list) in real app (#194),
+    // exercising lazy chunk loading in the bundled production dist/.
+    dispatchHtmlPasteAtEndOfEditor(config.pasteHtml, config.pastePlain);
+    await waitFor(
+      "smart-pasted HTML converted and reflected in editor",
+      () => {
+        assertNoJsErrors("step-3b-smart-paste-wait");
+        const text = getEditorText();
+        return text.includes("煙霧清單二") && text.includes("第二行");
+      },
+      20000,
+    );
+
+    await invoke("smoke_emit_menu_action", { action: "file.save", arg: null });
+    await waitFor(
+      "smart-pasted Markdown saved cleanly to disk via IPC",
+      async () => {
+        const status = getStatusInfo();
+        if (status.isError) {
+          throw fatalError(
+            `Save after smart paste failed with status error: ${status.text}`,
+          );
+        }
+        const disk = (
+          await invoke("smoke_read_file_text", {
+            path: config.primaryFile,
+          })
+        ).replace(/\r\n/g, "\n");
+        return (
+          disk.includes("| 合併欄 |  | 數值 |") &&
+          disk.includes("| 第一行<br>第二行 | 項目甲 | 100 |") &&
+          disk.includes("- 煙霧清單一\n- 煙霧清單二")
+        );
+      },
+      15000,
+    );
+    assertNoJsErrors("step-3b-smart-paste");
+    steps.push({ name: "smart-paste-html", ok: true });
 
     // Step 4: Export PDF via real file.exportPdf pipeline (with built-in fonts).
     await invoke("smoke_set_next_save_path", { path: config.pdfOut });

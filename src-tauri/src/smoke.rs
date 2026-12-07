@@ -50,6 +50,8 @@ const ENV_SMOKE_REPORT_PATH: &str = "KALAMOS_SMOKE_REPORT_PATH";
 const ENV_SMOKE_EDIT_MARKER: &str = "KALAMOS_SMOKE_EDIT_MARKER";
 const ENV_SMOKE_PRIMARY_EXPECTED: &str = "KALAMOS_SMOKE_PRIMARY_EXPECTED";
 const ENV_SMOKE_SECONDARY_EXPECTED: &str = "KALAMOS_SMOKE_SECONDARY_EXPECTED";
+const ENV_SMOKE_PASTE_HTML: &str = "KALAMOS_SMOKE_PASTE_HTML";
+const ENV_SMOKE_PASTE_PLAIN: &str = "KALAMOS_SMOKE_PASTE_PLAIN";
 
 const EARLY_ERROR_COLLECTOR_JS: &str = r#"
 (() => {
@@ -278,6 +280,8 @@ pub struct SmokeConfig {
     pub edit_marker: String,
     pub primary_expected_text: String,
     pub secondary_expected_text: String,
+    pub paste_html: String,
+    pub paste_plain: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -339,6 +343,12 @@ pub fn smoke_get_config() -> Result<SmokeConfig, AppError> {
             .unwrap_or_else(|_| "Kalamos 煙霧測試文件".to_string()),
         secondary_expected_text: std::env::var(ENV_SMOKE_SECONDARY_EXPECTED)
             .unwrap_or_else(|_| "第二個分頁".to_string()),
+        paste_html: std::env::var(ENV_SMOKE_PASTE_HTML).unwrap_or_else(|_| {
+            "<table><thead><tr><th colspan=\"2\">合併欄</th><th>數值</th></tr></thead><tbody><tr><td>第一行<br>第二行</td><td>項目甲</td><td>100</td></tr></tbody></table><p>・煙霧清單一</p><p>・煙霧清單二</p>".to_string()
+        }),
+        paste_plain: std::env::var(ENV_SMOKE_PASTE_PLAIN).unwrap_or_else(|_| {
+            "合併欄 數值\n第一行 第二行 項目甲 100\n・煙霧清單一\n・煙霧清單二".to_string()
+        }),
     })
 }
 

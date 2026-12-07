@@ -35,11 +35,14 @@ import {
   prepareSmokeWorkspace,
   resolveSmokeBaseDir,
   SMOKE_EDIT_MARKER,
+  SMOKE_PASTE_HTML,
+  SMOKE_PASTE_PLAIN,
   SMOKE_PRIMARY_EXPECTED_TEXT,
   SMOKE_SECONDARY_EXPECTED_TEXT,
   verifyPersistedTabs,
   verifyPersistedWindowState,
   verifySavedMarkdown,
+  verifySmartPasteMarkdown,
   verifyWindowRectRestored,
 } from "./smoke-shared.mjs";
 
@@ -616,6 +619,89 @@ async function main() {
       "[smoke:windows] Step 3 PASS: edited and saved Markdown verified on disk.",
     );
 
+    // Step 3b: Smart Paste HTML (colspan table + <br> + list) in real app (#194),
+    // exercising lazy chunk loading in the bundled production dist/.
+    await driver.executeSync(
+      `const [html, plain] = arguments;
+       const content = document.querySelector("#editor-container .cm-content");
+       if (!content) throw new Error("Missing #editor-container .cm-content");
+       content.focus();
+       const lines = content.querySelectorAll(".cm-line");
+       const target = lines.length > 0 ? lines[lines.length - 1] : content;
+       const range = document.createRange();
+       range.selectNodeContents(target);
+       range.collapse(false);
+       const sel = window.getSelection();
+       sel.removeAllRanges();
+       sel.addRange(range);
+       const ok = document.execCommand("insertText", false, "\\n\\n");
+       if (!ok) {
+         content.dispatchEvent(new InputEvent("beforeinput", {
+           bubbles: true,
+           cancelable: true,
+           inputType: "insertText",
+           data: "\\n\\n",
+         }));
+       }
+       const dt = new DataTransfer();
+       dt.setData("text/html", html);
+       dt.setData("text/plain", plain);
+       let ev = new ClipboardEvent("paste", {
+         bubbles: true,
+         cancelable: true,
+         clipboardData: dt,
+       });
+       if (!ev.clipboardData || !ev.clipboardData.getData("text/html")) {
+         ev = new Event("paste", { bubbles: true, cancelable: true });
+         Object.defineProperty(ev, "clipboardData", { value: dt });
+       }
+       content.dispatchEvent(ev);
+       return true;`,
+      [SMOKE_PASTE_HTML, SMOKE_PASTE_PLAIN],
+    );
+    await waitFor(
+      "smart-pasted HTML converted and reflected in editor",
+      async () => {
+        const snap = await assertNoJsErrors(driver, "step-3b-smart-paste-wait");
+        return (
+          snap.editorText.includes("煙霧清單二") &&
+          snap.editorText.includes("第二行")
+        );
+      },
+      20_000,
+    );
+
+    await driver.invokeTauri("smoke_emit_menu_action", {
+      action: "file.save",
+      arg: null,
+    });
+    await waitFor(
+      "smart-pasted Markdown written to disk via IPC",
+      async () => {
+        const snap = await getAppSnapshot(driver);
+        if (snap.statusIsError) {
+          throw fatalError(
+            `Save after smart paste failed with status error: ${snap.statusText}`,
+          );
+        }
+        const disk = readFileSync(workspace.primaryFile, "utf8").replace(
+          /\r\n/g,
+          "\n",
+        );
+        return (
+          disk.includes("| 合併欄 |  | 數值 |") &&
+          disk.includes("| 第一行<br>第二行 | 項目甲 | 100 |") &&
+          disk.includes("- 煙霧清單一\n- 煙霧清單二")
+        );
+      },
+      20_000,
+    );
+    verifySmartPasteMarkdown(workspace.primaryFile);
+    await assertNoJsErrors(driver, "step-3b-smart-paste");
+    console.log(
+      "[smoke:windows] Step 3b PASS: smart-pasted HTML table & list converted and verified on disk.",
+    );
+
     // Step 4: Export PDF via real file.exportPdf -> buildExportHtml -> export_pdf IPC
     await driver.invokeTauri("smoke_set_next_save_path", {
       path: workspace.pdfOut,
@@ -778,7 +864,7 @@ async function main() {
 
     const totalSec = ((Date.now() - totalStart) / 1000).toFixed(2);
     console.log(
-      `[smoke:windows] PASS — all 5 smoke checks passed in ${totalSec}s.`,
+      `[smoke:windows] PASS — all 6 smoke checks passed in ${totalSec}s.`,
     );
 
     if (!keepArtifacts) {

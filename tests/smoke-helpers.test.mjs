@@ -29,6 +29,7 @@ import {
   parseFourPartVersion,
   resolveSmokeBaseDir,
   tailLines,
+  verifySmartPasteMarkdownText,
   verifyWindowRectRestored,
 } from "../scripts/smoke-shared.mjs";
 
@@ -348,5 +349,47 @@ describe("smoke-shared failure log collection and artifact copying", () => {
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
+  });
+});
+
+describe("smoke-shared smart paste verification", () => {
+  it("accepts properly converted colspan table, <br>, and list Markdown", () => {
+    const valid = [
+      "# Kalamos 煙霧測試文件",
+      "",
+      "| 合併欄 |  | 數值 |",
+      "| --- | --- | --- |",
+      "| 第一行<br>第二行 | 項目甲 | 100 |",
+      "",
+      "- 煙霧清單一",
+      "- 煙霧清單二",
+    ].join("\n");
+    assert.equal(verifySmartPasteMarkdownText(valid), valid);
+  });
+
+  it("rejects misaligned colspan tables or raw HTML leakage", () => {
+    const misaligned = [
+      "| 合併欄 | 數值 |",
+      "| --- | --- |",
+      "| 第一行 第二行 | 項目甲 | 100 |",
+      "",
+      "- 煙霧清單一",
+      "- 煙霧清單二",
+    ].join("\n");
+    assert.throws(
+      () => verifySmartPasteMarkdownText(misaligned),
+      /missing expected snippet/,
+    );
+
+    const rawHtml = [
+      "| 合併欄 |  | 數值 |",
+      "| --- | --- | --- |",
+      "| 第一行<br>第二行 | 項目甲 | 100 |",
+      "",
+      "- 煙霧清單一",
+      "- 煙霧清單二",
+      "<div>leaked</div>",
+    ].join("\n");
+    assert.throws(() => verifySmartPasteMarkdownText(rawHtml), /raw HTML tags/);
   });
 });

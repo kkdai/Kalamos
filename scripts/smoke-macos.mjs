@@ -23,11 +23,14 @@ import {
   prepareSmokeWorkspace,
   resolveSmokeBaseDir,
   SMOKE_EDIT_MARKER,
+  SMOKE_PASTE_HTML,
+  SMOKE_PASTE_PLAIN,
   SMOKE_PRIMARY_EXPECTED_TEXT,
   SMOKE_SECONDARY_EXPECTED_TEXT,
   verifyPersistedTabs,
   verifyPersistedWindowState,
   verifySavedMarkdown,
+  verifySmartPasteMarkdown,
   verifyWindowRectRestored,
 } from "./smoke-shared.mjs";
 
@@ -100,6 +103,8 @@ async function runPhase(phaseNum, workspace, binaryPath) {
     KALAMOS_SMOKE_EDIT_MARKER: SMOKE_EDIT_MARKER,
     KALAMOS_SMOKE_PRIMARY_EXPECTED: SMOKE_PRIMARY_EXPECTED_TEXT,
     KALAMOS_SMOKE_SECONDARY_EXPECTED: SMOKE_SECONDARY_EXPECTED_TEXT,
+    KALAMOS_SMOKE_PASTE_HTML: SMOKE_PASTE_HTML,
+    KALAMOS_SMOKE_PASTE_PLAIN: SMOKE_PASTE_PLAIN,
   };
 
   const startedAt = Date.now();
@@ -210,7 +215,10 @@ async function main() {
     const phase1 = await runPhase(1, workspace, binaryPath);
 
     verifySavedMarkdown(workspace.primaryFile, SMOKE_EDIT_MARKER);
-    console.log("[smoke:macos] Verified edited Markdown content on disk.");
+    verifySmartPasteMarkdown(workspace.primaryFile);
+    console.log(
+      "[smoke:macos] Verified edited and smart-pasted Markdown content on disk.",
+    );
 
     const pdfInfo = inspectPdfFile(workspace.pdfOut);
     console.log(
@@ -246,7 +254,7 @@ async function main() {
 
     const totalSec = ((Date.now() - totalStart) / 1000).toFixed(2);
     console.log(
-      `[smoke:macos] PASS — all 5 smoke checks passed in ${totalSec}s.`,
+      `[smoke:macos] PASS — all 6 smoke checks passed in ${totalSec}s.`,
     );
 
     if (!keepArtifacts) {

@@ -7,13 +7,14 @@ Kalamos 的自動化測試分為兩層：
 
 ## 涵蓋項目
 
-每個平台（macOS 與 Windows）都會連跑兩次啟動（Phase 1 → 正常關閉 → Phase 2 重開），驗證以下 5 項：
+每個平台（macOS 與 Windows）都會連跑兩次啟動（Phase 1 → 正常關閉 → Phase 2 重開），驗證以下 6 項：
 
 1. **啟動與主視窗**：App 正常啟動、主視窗具正尺寸，全程沒有未捕捉的 JS 錯誤或 `unhandledrejection`。
 2. **開啟 `.md` 檔案**：透過真實 `open_with` 管線開啟測試用 `.md` 檔，編輯器正確顯示中英文、粗體與程式碼區塊。
 3. **編輯與存檔**：在編輯器插入內容並觸發 `file.save`（走真實 `save_file_checked` IPC），驗證磁碟上的 `.md` 檔內容一致。
-4. **匯出 PDF 與內嵌字型**：觸發 `file.exportPdf`（走真實 `buildExportHtml` 與 Rust `export_pdf` IPC），驗證產生的 PDF 存在、結構可解析（`%PDF-`、`%%EOF`、頁數 ≥ 1），並嵌入內建字型（Source Serif 4 / Noto Serif TC / Inter / Noto Sans TC / JetBrains Mono）。
-5. **關閉後重開還原**：開啟第二個分頁並移動／縮放視窗後正常關閉（觸發 `CloseRequested` 與 `RunEvent::Exit`），以同一個隔離的 app data 目錄重開，驗證視窗位置／大小還原、兩個分頁與作用中分頁還原，以及點擊延遲載入分頁能正確讀取先前存檔的編輯內容。
+4. **智慧貼上（Lazy Chunk）**：在真實 App 編輯器派發含合併儲存格（`colspan`）、儲存格內 `<br>` 與全形項目符號清單的 `ClipboardEvent`／`DataTransfer` 貼上事件，驗證正式 build 中延遲載入的轉換器能正常執行並將正確的 Markdown 寫回磁碟（#194）。
+5. **匯出 PDF 與內嵌字型**：觸發 `file.exportPdf`（走真實 `buildExportHtml` 與 Rust `export_pdf` IPC），驗證產生的 PDF 存在、結構可解析（`%PDF-`、`%%EOF`、頁數 ≥ 1），並嵌入內建字型（Source Serif 4 / Noto Serif TC / Inter / Noto Sans TC / JetBrains Mono）。
+6. **關閉後重開還原**：開啟第二個分頁並移動／縮放視窗後正常關閉（觸發 `CloseRequested` 與 `RunEvent::Exit`），以同一個隔離的 app data 目錄重開，驗證視窗位置／大小還原、兩個分頁與作用中分頁還原，以及點擊延遲載入分頁能正確讀取先前存檔的編輯內容。
 
 ## 設計與取捨
 

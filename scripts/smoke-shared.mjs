@@ -16,6 +16,25 @@ export const SMOKE_EDIT_MARKER = "SMOKE_EDIT_MARKER_175";
 export const SMOKE_PRIMARY_EXPECTED_TEXT = "Kalamos 煙霧測試文件";
 export const SMOKE_SECONDARY_EXPECTED_TEXT = "第二個分頁";
 
+export const SMOKE_PASTE_HTML = [
+  "<table>",
+  '<thead><tr><th colspan="2">合併欄</th><th>數值</th></tr></thead>',
+  "<tbody><tr><td>第一行<br>第二行</td><td>項目甲</td><td>100</td></tr></tbody>",
+  "</table>",
+  "<p>・煙霧清單一</p>",
+  "<p>・煙霧清單二</p>",
+].join("");
+
+export const SMOKE_PASTE_PLAIN =
+  "合併欄 數值\n第一行 第二行 項目甲 100\n・煙霧清單一\n・煙霧清單二";
+
+export const SMOKE_PASTE_EXPECTED_SNIPPETS = [
+  "| 合併欄 |  | 數值 |",
+  "| --- | --- | --- |",
+  "| 第一行<br>第二行 | 項目甲 | 100 |",
+  "- 煙霧清單一\n- 煙霧清單二",
+];
+
 export const PRIMARY_MARKDOWN = [
   "# Kalamos 煙霧測試文件",
   "",
@@ -303,6 +322,31 @@ export function verifySavedMarkdown(filePath, editMarker = SMOKE_EDIT_MARKER) {
     );
   }
   return content;
+}
+
+export function verifySmartPasteMarkdownText(
+  content,
+  sourceLabel = "markdown",
+) {
+  const normalized = String(content ?? "").replace(/\r\n/g, "\n");
+  for (const snippet of SMOKE_PASTE_EXPECTED_SNIPPETS) {
+    if (!normalized.includes(snippet)) {
+      throw new Error(
+        `Smart-pasted Markdown missing expected snippet ${JSON.stringify(snippet)} in ${sourceLabel}:\n${normalized}`,
+      );
+    }
+  }
+  if (/<(?:table|thead|tbody|tr|th|td|p|div|span)\b/i.test(normalized)) {
+    throw new Error(
+      `Smart-pasted Markdown unexpectedly contains raw HTML tags in ${sourceLabel}:\n${normalized}`,
+    );
+  }
+  return normalized;
+}
+
+export function verifySmartPasteMarkdown(filePath) {
+  const content = readFileSync(filePath, "utf8");
+  return verifySmartPasteMarkdownText(content, filePath);
 }
 
 export function verifyPersistedWindowState(appDataDir) {
