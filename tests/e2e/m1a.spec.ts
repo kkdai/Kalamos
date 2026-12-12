@@ -12,6 +12,7 @@ import {
   setDoc,
   withIpc,
 } from "./helpers";
+import { quietPeriod } from "./time";
 
 /**
  * PLAN.md M1a acceptance criteria that can run in a plain browser
@@ -480,7 +481,7 @@ test("AC10 cancelling the Cmd+Shift+O dialog leaves a hidden sidebar hidden", as
   await withIpc(page, "ipc.setMockDialogHandlers({ openFolder: () => null });");
   await page.getByTestId("editor").click();
   await page.keyboard.press(`${MOD}+Shift+o`);
-  await page.waitForTimeout(200);
+  await quietPeriod(page, 200);
   await expect(page.locator("#sidebar")).toHaveAttribute(
     "data-visible",
     "false",

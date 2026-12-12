@@ -15,6 +15,11 @@ import {
 
 export const MOD = "ControlOrMeta";
 
+/** The Windows clipboard turns text/plain line breaks into CRLF. */
+export function normalizeEol(text: string): string {
+  return text.replace(/\r\n/g, "\n");
+}
+
 const PLATFORM_PROFILES = {
   macos: {
     userAgent:
@@ -67,7 +72,7 @@ export async function boot(page: Page): Promise<void> {
     return Boolean(main.getActiveApp());
   });
   // Let init() (settings / theme menu / sidebar / recovery) settle.
-  await page.waitForTimeout(100);
+  await nextFrames(page, 8);
 }
 
 /** Replace the whole document (as if a file had been opened) and focus it. */

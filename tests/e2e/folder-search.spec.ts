@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { boot, getDoc, MOD, withIpc } from "./helpers";
+import { quietPeriod } from "./time";
 
 /** #73 B: Cmd+Shift+F — search the Markdown files of the open folder. */
 
@@ -178,7 +179,7 @@ test("#73 B IME: no search while composing", async ({ page }) => {
     selectionStart: 1,
     selectionEnd: 1,
   });
-  await page.waitForTimeout(400);
+  await quietPeriod(page, 400);
   await expect(status(page)).toHaveText("");
   await expect(page.getByTestId("folder-search-group")).toHaveCount(0);
   await cdp.send("Input.insertText", { text: "搜尋" });

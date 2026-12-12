@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { boot, getDoc, MOD, nextFrames, setDoc, withIpc } from "./helpers";
+import { quietPeriod } from "./time";
 
 /** Issues #17 (ED-08 emoji autocomplete) and #18 (ED-09 auto-pairing). */
 
@@ -65,7 +66,7 @@ test("#17 AC: typing :smile shows the candidate list; Enter inserts 😄", async
 test("#17 spec: typing <di shows no HTML tag completion", async ({ page }) => {
   await setDoc(page, "段落 ", "段落 ".length);
   await page.keyboard.type("<di");
-  await page.waitForTimeout(400);
+  await quietPeriod(page, 400);
   await expect(page.locator(".cm-tooltip-autocomplete")).toHaveCount(0);
   expect(await getDoc(page)).toBe("段落 <di");
 });
@@ -81,7 +82,7 @@ test("#17 spec: a full :smile: converts; no popup inside code or after digits", 
 
   await setDoc(page, "`code ` 後", 6);
   await page.keyboard.type(":smile");
-  await page.waitForTimeout(300);
+  await quietPeriod(page, 300);
   await expect(page.locator(".cm-tooltip-autocomplete")).toHaveCount(0);
 });
 

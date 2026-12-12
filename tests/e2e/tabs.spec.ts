@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { boot, getDoc, MOD, nextFrames } from "./helpers";
+import { settleLayout, waitRealTime } from "./time";
 
 /** #81 A: document tabs — tab bar, switching, undo isolation, scroll restore, unsaved prompt. */
 
@@ -77,7 +78,11 @@ test("#81 undo stays in its tab", async ({ page }) => {
   await page.keyboard.press(`${MOD}+t`);
   await page.keyboard.type("BBB");
   await page.keyboard.press("Control+Tab");
-  await page.waitForTimeout(600); // a new undo group
+  await waitRealTime(
+    page,
+    600,
+    "CodeMirror starts a new undo group after 500 ms",
+  );
   await page.keyboard.type("+");
   await page.keyboard.press(`${MOD}+z`);
   expect(await getDoc(page)).toBe("AAA");
@@ -166,7 +171,7 @@ test("#81 tab bar starts after the sidebar; content stays centred", async ({
     page,
     "app.newTab(); if (!app.sidebar.isVisible()) await app.toggleSidebar();",
   );
-  await page.waitForTimeout(400);
+  await settleLayout(page, ["#sidebar", ".cm-content"]);
   const sidebarRight = await page
     .getByTestId("sidebar")
     .evaluate((el) => el.getBoundingClientRect().right);
@@ -320,7 +325,7 @@ test("#81 B ⌘Q with 全部儲存 saves each draft, then quits", async ({
   );
   await app(
     page,
-    "await ipc.emitMockMenuAction('app.quit'); await new Promise((r) => setTimeout(r, 50));",
+    "await ipc.emitMockMenuAction('app.quit'); await new Promise((r) => requestAnimationFrame(r));",
   );
   expect(
     await app<string>(page, "return ipc.readMockFile('/demo/kept.md');"),

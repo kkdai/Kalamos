@@ -14,7 +14,7 @@ Proposals that do not fit get a reply and the `not-planned: 不符合產品精�
 - **Scope**: Include a `.changeset/<name>.md` file in the same PR for any user-visible app change (new features, bug fixes, or behavior changes; see the [release guide](docs/release.md)). Do not proactively add a changeset for documentation, product page, CI, or internal refactoring changes—the maintainer decides whether to include those in the release notes.
 - **External contributors**: A missing changeset on an external-contributor PR does not block review or merge; the maintainer adds it when needed.
 - **Bump type**: Use `minor` for new features and `patch` for bug fixes and small improvements. There is currently no need for `major` bumps.
-- **Summary language & format**: Write the summary in Traditional Chinese (Taiwan usage), matching `CHANGELOG.md`: `**標題**：說明（#PR）`. Omit `（#PR）` when the PR number is unknown; the maintainer will add it. Put only one change per changeset file (split multiple changes into separate files so `CHANGELOG.md` does not end up with nested lists), and do not create empty or placeholder changesets.
+- **Summary language & format**: Write the summary in Traditional Chinese (Taiwan usage), matching `CHANGELOG.md`: `**標題**：說明（#編號）`. Always end with the issue number the change closes (use the PR number when there is no issue); the maintainer only adds the PR number afterwards. `npm run check:rules` fails a changeset without it. Put only one change per changeset file (split multiple changes into separate files so `CHANGELOG.md` does not end up with nested lists), and do not create empty or placeholder changesets.
 - **Writing files as an agent**: `npm run changeset` is interactive, so write the file directly using a kebab-case filename (e.g., `.changeset/ctrl-wheel-zoom.md`) with `"kalamos"` quoted in the YAML front matter:
 
 ```md
@@ -40,6 +40,21 @@ Proposals that do not fit get a reply and the `not-planned: 不符合產品精�
 | 關注點 | 強制驗證機制 | 說明 |
 | --- | --- | --- |
 | 智慧貼上的結構正確性 | fixture 語料（`src/editor/__fixtures__/smart-paste/`）加上不變量與屬性測試（`src/editor/smart-paste-invariants.test.ts`） | 透過 `createMarkdownSupport()` 驗證表格二維格線（含 `colspan`／`rowspan`、`<br>`、儲存格清單）、清單結構與 `<br>` 以外無 HTML 標籤；**新增支援來源或修補貼上結構問題時，必須在 `src/editor/__fixtures__/smart-paste/` 補上對應的表格與清單 fixture**。 |
+
+### 規則 ↔ 強制機制（`/correct`，#197）
+
+下列錯誤都曾發生至少兩次。每一列都選了「做得到的最高層級」，並有測試重放過去的真實錯誤，證明檢查會失敗。**在本機與 CI 用同一個指令**：`npm run check:rules`（原始碼規則與 changeset）、`node --test tests/*.test.mjs`（含上述規則的測試）、`npm run check:bundle`（需先 `npm run build`）、`npm run check:privacy`（對 `origin/main` 的新增行做隱私掃描）。
+
+| 錯誤類型（證據） | 強制機制 | 層級與為什麼不能更高 |
+| --- | --- | --- |
+| changeset 少了 issue 編號（0.12.0 的 #169、#170；0.13.0 的 #174） | `scripts/check-changesets.mjs`（檢查 `.changeset/*.md` 格式、單一變更、結尾 `（#編號）`，以及 0.12.0 起的 `CHANGELOG.md`）；重放：`tests/check-changesets.test.mjs` | 檢查（lint）。changeset 是自由文字，型別無法約束；編號要等人寫，無法由架構消除。 |
+| 測試依賴時間（#131、#139、#167） | `tests/e2e/time.ts` 是唯一能等待牆鐘時間的地方（`settleLayout`、`quietPeriod`、`waitRealTime`）；`check-rules.mjs` 的 `no-wall-clock-wait` 擋下其他 `waitForTimeout`／`setTimeout`，錯誤訊息指向這三個 helper | 架構加檢查：能用狀態斷言（`expect.poll`）的地方不需要等，剩下的情形集中到一個檔案、必須說明意圖。vitest 的 `setTimeout(…, 0)` 只是讓出事件迴圈，不在規則內。 |
+| 用主機平台規則處理路徑或換行（#175、#144、Windows 的 `/` 絕對路徑） | `scripts/platform-path.mjs` 的 `pathFor(platform)`；`host-path-in-platform-function` 擋下在帶 `platform` 參數的函式內直接用 `node:path` 的 `resolve`／`join` 等；`clipboard-eol` 要求讀剪貼簿文字的 e2e 使用 `helpers.ts` 的 `normalizeEol` | 檢查。「目標平台」與「主機平台」在型別上都是字串路徑，型別區分不出來。 |
+| 測試 fixture 用真實家目錄路徑（#145、#157、#164） | `scripts/privacy_scan.py`（與本機 pre-commit 同一份規則，加上 Windows 家目錄規則）由 CI 的 `repo-rules` job 對 PR 新增行執行；`tests/privacy-scan.test.mjs` 若規則與本機版不同步會失敗 | 檢查。內容是任意字串，型別無法約束。fixture 路徑請只用 `/tmp/kalamos-test` 或 `C:/Temp/Kalamos-Test`。 |
+| 主 chunk 一直變大（#146 之後 340 kB → 455 kB） | `scripts/check-bundle-size.mjs` + `scripts/bundle-budget.json`（ratchet：基準值＋容許成長；調高基準必須在同一個 PR 的 `history` 寫明原因，否則失敗）；CI 在 build 後執行 | 檢查。大小是 build 結果，只有建置後才知道。 |
+| 只在正式 build 才會壞的呼叫（#192 `markdown()` 被 build plugin 換成會 throw 的 stub） | **已結構化**：`check-rules.mjs` 的 `lang-markdown-stub` 只允許已知安全的 `@codemirror/lang-markdown` 匯出，並擋下 `import *`、動態 `import()`、re-export；`tests/no-markdown-stub-call.test.mjs` 執行它；plugin 的 `buildEnd` 在套件版本變動時讓 build 失敗；真實 App smoke 驗證正式 build 能啟動 | 檢查。plugin 在 build 時才替換，dev 與 vitest 看不到 stub，所以型別與單元測試都抓不到。其他 plugin 沒有替換程式碼（`kalamos-strip-fontsource-woff` 只改 CSS、`kalamos-export-fonts` 是虛擬模組）。 |
+
+**例外**：規則允許在違規行（或上一行）加註解 `rule-exception(<規則 id>): reason="…" expires=YYYY-MM-DD approved-by="…"`，三個欄位都必填且不可過期。**`approved-by` 必須是真人維護者；agent 不得代填**，需要例外時請留空並回報 PM，檢查會一直失敗直到維護者填寫。目前沒有任何例外。
 
 ### Formal verification: save safety
 
