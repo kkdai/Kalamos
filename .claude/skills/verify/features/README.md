@@ -28,3 +28,4 @@ Maintained source for verifying user-facing behavior in the real app. Read [../S
 - [Export PDF and fonts (#157)](./export-pdf.md)
 - [Tab restore and reopen closed tab (#169, #170)](./tabs.md)
 - [Link autocomplete and broken links (#180, #186)](./links.md)
+- [Crash recovery restore (#200)](./crash-recovery.md): restore a recovered draft; external edit during the crash.

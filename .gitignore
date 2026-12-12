@@ -17,3 +17,6 @@ credentials*.json
 
 # verification skill evidence (#199)
 .verify-evidence/
+
+# TLC counterexample traces (formal/save-safety)
+formal/**/*_TTrace_*

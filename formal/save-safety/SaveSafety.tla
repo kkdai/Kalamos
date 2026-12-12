@@ -9,7 +9,8 @@ EXTENDS Naturals, FiniteSets
 CONSTANTS
     MaxId,              \* number of distinct contents (bounds edits + external writes)
     AllowRaceInWrite,   \* TRUE: an external program may write between Rust's hash check and its rename
-    AllowRecoveredStart,\* TRUE: the tab may start as a crash-recovery copy (baseline unknown)
+    AllowRecoveredStart,\* TRUE: the tab may start as a restored crash-recovery copy (#200)
+    MutRecoveredNoBaseline, \* broken variant: restoreRecovery builds the tab with baseline null (pre-#200)
     MutNoExpectedHash,  \* broken variant: save_file_checked never compares expected_hash
     MutNoHistory,       \* broken variant: no snapshot before overwrite
     MutNoSavingGuard,   \* broken variant: checkTabExternalChange ignores tab.saving
@@ -20,7 +21,7 @@ VARIABLES
     disk,       \* content id on disk, or None
     buf,        \* content id in the editor
     dirty,      \* editor has unsaved changes
-    baseline,   \* tab.external.baseline.hash as a content id, or Unk (null)
+    baseline,   \* tab.external.baseline.hash as a content id, Unk (null) or Stale (matches no file)
     status,     \* "synced" | "conflict" | "missing"
     hist,       \* set of content ids kept in version history
     recent,     \* TRUE while the newest history version is inside the autosave throttle window
@@ -41,7 +42,8 @@ vars == <<disk, buf, dirty, baseline, status, hist, recent, timer, sPh, sContent
           lostExt, autoBad, lostEdit>>
 
 None == 100   \* the file does not exist / no expected hash
-Unk  == 101   \* baseline is null (untitled or recovered tab)
+Unk  == 101   \* baseline is null (only reachable through MutRecoveredNoBaseline)
+Stale == 102  \* recovery entry without a baseline hash: restoreRecovery uses an unmatchable hash
 
 CanAutosave == MutNoAutosaveGuard \/ status = "synced"
 
@@ -49,11 +51,21 @@ Init ==
     /\ \/ \* ordinary open: buffer, disk and baseline agree
           /\ disk = 0 /\ buf = 0 /\ dirty = FALSE /\ baseline = 0 /\ timer = FALSE
           /\ nextId = 1 /\ ext = {}
-       \/ \* restoreRecovery(): named tab, dirty copy, baseline null, timer armed at once
+       \/ \* restoreRecovery() (#200): named tab, dirty copy, timer armed at once. The baseline is
+          \* the hash stored in the recovery entry (the disk file at crash time = content 0).
+          \* The model arms the timer before the restore-time disk check: a superset of the real
+          \* order (check first, then schedule), so the save-time hash check alone must be safe.
           /\ AllowRecoveredStart
-          /\ buf = 1 /\ dirty = TRUE /\ baseline = Unk /\ timer = TRUE
-          /\ \/ disk = 0 /\ ext = {}
-             \/ disk = 2 /\ ext = {2}      \* file changed by another program since the crash
+          /\ buf = 1 /\ dirty = TRUE /\ timer = TRUE
+          /\ \/ /\ ~MutRecoveredNoBaseline /\ baseline = 0
+                /\ \/ disk = 0 /\ ext = {}   \* file untouched since the crash
+                   \/ disk = 2 /\ ext = {2}   \* file changed by another program since the crash
+             \/ /\ ~MutRecoveredNoBaseline /\ baseline = Stale /\ disk = 2 /\ ext = {2}
+                \* entry written before #200 has no hash: only the changed-disk case is
+                \* modeled; an unchanged disk also shows the banner (accepted false positive)
+             \/ /\ MutRecoveredNoBaseline /\ baseline = Unk
+                /\ \/ disk = 0 /\ ext = {}
+                   \/ disk = 2 /\ ext = {2}
           /\ nextId = 3
     /\ status = "synced" /\ hist = {} /\ recent \in BOOLEAN
     /\ sPh = "idle" /\ sContent = 0 /\ sExp = None /\ sForce = FALSE
@@ -73,7 +85,7 @@ ExtWrite ==
                    sExp, sForce, sAuto, sRes, rl, silent, lostExt, autoBad, lostEdit>>
 
 ExtRevert ==   \* another program restores the content Kalamos last knew
-    /\ ExtGate /\ baseline # Unk /\ disk # baseline
+    /\ ExtGate /\ baseline # Unk /\ baseline # Stale /\ disk # baseline
     /\ disk' = baseline /\ extTouched' = TRUE
     /\ UNCHANGED <<buf, dirty, baseline, status, hist, recent, timer, sPh, sContent,
                    sExp, sForce, sAuto, sRes, rl, nextId, ext, silent, lostExt,

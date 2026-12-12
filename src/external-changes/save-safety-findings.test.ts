@@ -1,8 +1,7 @@
 /**
- * Real-code reproduction for the finding `finding-recovered-tab-unchecked-save` of
- * formal/save-safety (see .claude/skills/save-safety-formal/SKILL.md).
- * It pins the CURRENT behavior of a known gap: when the gap is fixed this test must be
- * rewritten to assert the fix (a conflict banner and an untouched file).
+ * #200: real-code check for the formal/save-safety case `recovered-tab-checked-save`
+ * (see .claude/skills/save-safety-formal/SKILL.md). A restored recovery copy must carry the
+ * disk baseline it was written against, so autosave never overwrites an external edit silently.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_UI_LOCALE, initUiLocale } from "../i18n";
@@ -17,6 +16,7 @@ import {
   type KalamosApp,
   NAMED_AUTOSAVE_DELAY_MS,
 } from "../main";
+import { sha256Hex } from "./content-hash";
 
 function setupDom(): void {
   document.body.innerHTML = `
@@ -37,8 +37,14 @@ function setupDom(): void {
   `;
 }
 
-describe("save-safety known gap: restored recovery copy has no disk baseline", () => {
+const banner = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('[data-testid="external-change-banner"]');
+
+describe("restored recovery copy is checked against the disk file (#200)", () => {
   let app: KalamosApp;
+  const file = "/tmp/kalamos-test/recovered.md";
+  const crashTime = "# Disk content at crash time\n";
+  const draft = "# My unsaved draft\n";
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -52,21 +58,54 @@ describe("save-safety known gap: restored recovery copy has no disk baseline", (
     vi.useRealTimers();
   });
 
-  it("autosave of a restored named recovery overwrites a file another program changed, with no conflict", async () => {
-    const file = "/tmp/kalamos-test/recovered.md";
-    seedMockFile(file, "# Edited by another program after the crash\n");
-    await writeRecovery("doc-recovered", "# My unsaved draft\n", file);
+  async function restore(): Promise<void> {
     app = createKalamosApp(document);
     await app.init();
-
     await app.restoreRecovery();
     await vi.advanceTimersByTimeAsync(NAMED_AUTOSAVE_DELAY_MS);
+  }
 
-    expect(readMockFile(file)).toBe("# My unsaved draft\n");
-    expect(
-      document.querySelector<HTMLElement>(
-        '[data-testid="external-change-banner"]',
-      )?.dataset.visible,
-    ).toBe("false");
+  it("shows the conflict banner and leaves a file another program changed after the crash untouched", async () => {
+    seedMockFile(file, "# Edited by another program after the crash\n");
+    await writeRecovery("doc-recovered", draft, file, sha256Hex(crashTime));
+
+    await restore();
+
+    expect(readMockFile(file)).toBe(
+      "# Edited by another program after the crash\n",
+    );
+    expect(banner()?.dataset.visible).toBe("true");
+  });
+
+  it("autosaves normally, with no banner, when the file is unchanged since the crash", async () => {
+    seedMockFile(file, crashTime);
+    await writeRecovery("doc-recovered", draft, file, sha256Hex(crashTime));
+
+    await restore();
+
+    expect(readMockFile(file)).toBe(draft);
+    expect(banner()?.dataset.visible).toBe("false");
+  });
+
+  it("treats a recovery entry without a baseline hash as unverified: differing disk content is never overwritten", async () => {
+    seedMockFile(file, "# Edited by another program after the crash\n");
+    await writeRecovery("doc-recovered", draft, file);
+
+    await restore();
+
+    expect(readMockFile(file)).toBe(
+      "# Edited by another program after the crash\n",
+    );
+    expect(banner()?.dataset.visible).toBe("true");
+  });
+
+  it("does not report a conflict when the disk already holds the recovered text", async () => {
+    seedMockFile(file, draft);
+    await writeRecovery("doc-recovered", draft, file);
+
+    await restore();
+
+    expect(readMockFile(file)).toBe(draft);
+    expect(banner()?.dataset.visible).toBe("false");
   });
 });

@@ -37,6 +37,7 @@ Real user-level inputs, one result per call:
 | `v click --selector S [--text T]` / `--text T` | click a button/option/tab by `data-testid`/class/visible text |
 | `v query S`, `v state` | element text+attrs; tabs, status bar, external-change banner, autocomplete options, broken links, JS errors |
 | `v wait --selector S [--text T] [--gone]`, `--doc-includes T`, `--status-includes T` | poll until true (default 10 s, `--timeout ms`); prefer this over sleeping |
+| `v write-recovery id f.md draft [--baseline-from-disk]`, `v crash`, `v launch --keep-data` | simulate a crash: recovery entry, SIGKILL, restart with data kept ([features/crash-recovery.md](features/crash-recovery.md)) |
 | `v external-write f.md "text"` | modifies the file behind the app's back (mtime bumped +2 s) |
 | `v set-save-path out.pdf` | answers the next save dialog (the native dialog plugin is replaced by a non-blocking stub) |
 

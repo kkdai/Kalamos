@@ -28,6 +28,7 @@ const COVERED = {
     "record_self_write(&path, hash)",
     "snapshot_before_save_for_app(",
   ],
+  "src-tauri/src/recovery.rs": ["pub baseline_hash: Option<String>"],
   "src-tauri/src/watch.rs": [
     "pub fn record_self_write",
     "fn should_suppress_self_write",
@@ -46,6 +47,8 @@ const COVERED = {
   "src/main.ts": [
     "tab.external.baseline?.hash ?? null",
     "async function persistFileToPath",
+    "async function restoreRecovery",
+    "entry.baselineHash ?? UNKNOWN_RECOVERY_BASELINE_HASH",
     "function scheduleNamedAutosave",
     "async function checkTabExternalChange",
     "if (tab.saving)",

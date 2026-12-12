@@ -745,9 +745,12 @@ export function createKalamosApp(
         open && tab.doc !== null
           ? editor.getSessionContent(tab.doc)
           : contentToSave;
-      await writeRecovery(tab.docId, latestContent, targetPath).catch(
-        () => null,
-      );
+      await writeRecovery(
+        tab.docId,
+        latestContent,
+        targetPath,
+        tab.external.baseline?.hash ?? null,
+      ).catch(() => null);
       return false;
     } finally {
       tab.saving = false;
@@ -978,6 +981,9 @@ export function createKalamosApp(
   });
 
   // ---- #81: document tabs ----
+
+  /** #200: baseline for a restored copy whose recovery entry has no disk hash; matches no file. */
+  const UNKNOWN_RECOVERY_BASELINE_HASH = "";
 
   let tabSeq = 0;
   function makeTab(
@@ -3514,17 +3520,31 @@ export function createKalamosApp(
     const entry = pendingRecovery;
     pendingRecovery = null;
     setRecoveryBannerVisible(false);
+    // #200: a named copy is based on the disk file as of the crash. Entries without a hash
+    // get an unmatchable one, so any differing disk content shows the #145 conflict banner.
+    const baseline: DiskSnapshot | null =
+      entry.path === null
+        ? null
+        : {
+            hash: entry.baselineHash ?? UNKNOWN_RECOVERY_BASELINE_HASH,
+            mtimeMs: 0,
+            size: 0,
+          };
     const restored = makeTab(
       editor.createSession(entry.content, { dirty: true }),
       entry.path,
       entry.docId,
+      baseline,
     );
     // A blank untitled tab is reused; otherwise the restored text gets its own tab.
     placeNewTab(restored);
     syncWatchedOpenFiles();
     await clearRecovery(entry.docId).catch(() => null);
     if (restored.path !== null && tabs.includes(restored)) {
-      scheduleNamedAutosave(restored);
+      await checkTabExternalChange(restored);
+      if (tabs.includes(restored) && canAutosave(restored.external)) {
+        scheduleNamedAutosave(restored);
+      }
     }
     return true;
   }
@@ -3547,7 +3567,12 @@ export function createKalamosApp(
       if (tab.path !== null && canAutosave(tab.external)) {
         await persistFileToPath(tab.path, tab, content);
       } else if (tab.path !== null || content.length > 0) {
-        await writeRecovery(tab.docId, content, tab.path).catch(() => null);
+        await writeRecovery(
+          tab.docId,
+          content,
+          tab.path,
+          tab.external.baseline?.hash ?? null,
+        ).catch(() => null);
       }
     }
     await persistOpenTabs(true);
@@ -3646,7 +3671,12 @@ export function createKalamosApp(
       if (tab.doc === null || !editor.isSessionDirty(tab.doc)) continue;
       const content = editor.getSessionContent(tab.doc);
       if (tab.path !== null || content.length > 0) {
-        await writeRecovery(tab.docId, content, tab.path).catch(() => null);
+        await writeRecovery(
+          tab.docId,
+          content,
+          tab.path,
+          tab.external.baseline?.hash ?? null,
+        ).catch(() => null);
       }
     }
   }
