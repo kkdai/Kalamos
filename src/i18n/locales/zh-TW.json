@@ -341,6 +341,7 @@
   "prefs.autoCheckUpdatesHint": "有新版本時會先詢問，不會自動安裝。",
   "prefs.autoPair": "自動配對",
   "prefs.autoPairBrackets": "自動配對括號與引號（Cmd+Opt+P）",
+  "prefs.autoPairHint": "按 ⌘Z 可以只移除自動補上的符號。",
   "prefs.autoPairMarkdown": "自動配對 Markdown 符號 * _ ` ~（Cmd+Opt+Shift+P）",
   "prefs.autoSave": "自動儲存",
   "prefs.autoSaveDescription": "停止輸入 1 秒後自動儲存已命名的文件",

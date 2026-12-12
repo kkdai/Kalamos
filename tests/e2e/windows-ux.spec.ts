@@ -125,6 +125,7 @@ test("#89 Windows shortcut labels use Ctrl/Alt/Shift everywhere with no macOS sy
     await page.getByTestId("pref-tab-editor").click();
     await expect(prefs).toContainText("Ctrl+Alt+P");
     await expect(prefs).toContainText("Ctrl+Alt+Shift+P");
+    await expect(prefs).toContainText("按 Ctrl+Z 可以只移除自動補上的符號。");
     await expect(prefs).toContainText("Ctrl+Alt+L");
     await expect(prefs).toContainText("Ctrl+Alt+N");
     await page.getByTestId("pref-tab-appearance").click();

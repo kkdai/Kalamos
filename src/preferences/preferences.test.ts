@@ -337,6 +337,111 @@ describe("preferences language notice", () => {
       prefs.destroy();
     }
   });
+
+  it("shows the auto-pair undo hint in Editor preferences (#209)", async () => {
+    const values = makeValues({ autoPairMarkdown: false });
+    const applyChange = vi.fn();
+    const host: PreferencesHost = {
+      getValues: () => ({ ...values }),
+      getThemes: () => [{ id: "papyros", label: "Papyros" }],
+      applyChange,
+      saveUiLocale: async () => {},
+      restartApp: async () => {},
+      pickImageRootDir: async () => null,
+      clearImageRootDir: async () => null,
+      openThemesDir: async () => null,
+    };
+
+    const prefs = createPreferences(host, document);
+    try {
+      await prefs.open("editor");
+      const panel = document.querySelector<HTMLElement>(
+        '[data-testid="pref-panel-editor"]',
+      )!;
+      expect(panel.textContent).toContain("按 ⌘Z 可以只移除自動補上的符號");
+      const mdCheckbox = panel.querySelector<HTMLInputElement>(
+        '[data-testid="pref-auto-pair-markdown"]',
+      )!;
+      expect(mdCheckbox.checked).toBe(false);
+      mdCheckbox.checked = true;
+      mdCheckbox.dispatchEvent(new Event("change"));
+      expect(applyChange).toHaveBeenCalledWith({ autoPairMarkdown: true });
+    } finally {
+      prefs.destroy();
+    }
+  });
+
+  it("shows Ctrl+Z in the auto-pair undo hint on Windows for both zh-TW and en (#209)", async () => {
+    const originalUa = navigator.userAgent;
+    const originalPlatform = navigator.platform;
+    Object.defineProperty(navigator, "userAgent", {
+      value:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0",
+      configurable: true,
+    });
+    Object.defineProperty(navigator, "platform", {
+      value: "Win32",
+      configurable: true,
+    });
+    vi.resetModules();
+    try {
+      const winI18n = await import("../i18n");
+      const { createPreferences: createWinPrefs } = await import(
+        "./preferences"
+      );
+      const values = makeValues({ autoPairMarkdown: false });
+      const host: PreferencesHost = {
+        getValues: () => ({ ...values }),
+        getThemes: () => [{ id: "papyros", label: "Papyros" }],
+        applyChange: () => {},
+        saveUiLocale: async () => {},
+        restartApp: async () => {},
+        pickImageRootDir: async () => null,
+        clearImageRootDir: async () => null,
+        openThemesDir: async () => null,
+      };
+
+      winI18n.initUiLocale("zh-TW");
+      const prefsZh = createWinPrefs(host, document);
+      try {
+        await prefsZh.open("editor");
+        const panel = document.querySelector<HTMLElement>(
+          '[data-testid="pref-panel-editor"]',
+        )!;
+        expect(panel.textContent).toContain(
+          "按 Ctrl+Z 可以只移除自動補上的符號。",
+        );
+        expect(panel.textContent).not.toContain("⌘");
+      } finally {
+        prefsZh.destroy();
+      }
+
+      winI18n.initUiLocale("en");
+      const prefsEn = createWinPrefs(host, document);
+      try {
+        await prefsEn.open("editor");
+        const panel = document.querySelector<HTMLElement>(
+          '[data-testid="pref-panel-editor"]',
+        )!;
+        expect(panel.textContent).toContain(
+          "Press Ctrl+Z to remove only the auto-inserted closing symbol.",
+        );
+        expect(panel.textContent).not.toContain("⌘");
+      } finally {
+        prefsEn.destroy();
+      }
+    } finally {
+      Object.defineProperty(navigator, "userAgent", {
+        value: originalUa,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, "platform", {
+        value: originalPlatform,
+        configurable: true,
+      });
+      vi.resetModules();
+    }
+  });
 });
 
 describe("syncNumberInput", () => {
