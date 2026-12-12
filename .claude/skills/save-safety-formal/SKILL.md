@@ -1,0 +1,80 @@
+---
+name: save-safety-formal
+description: Formal check (TLA+/TLC) of Kalamos save safety — save_file_checked, external-change state machine, autosave timer, version history. Use before or after changing save/autosave/external-change/history code, when someone asks whether a change can silently overwrite or lose text, or when sync-check says the model is stale.
+---
+
+# Save-safety formal verification
+
+Run: `node formal/save-safety/run.mjs` (about 5 s; add `--trace` to print each counterexample as a step list).
+Freshness: `node formal/save-safety/sync-check.mjs` (exit 1 = the model may be stale).
+
+Sync commit: 511d815673637265571a54cf5001e5c2141689d6
+
+Needs Java 11+ (macOS: `brew install openjdk`; the runner also finds Homebrew's keg-only copy). The runner downloads `tla2tools.jar` v1.8.0 to `.tools/` (git-ignored) and checks its SHA-256. Read every TLC result with the `/statechart` skill. Do not commit the jar.
+
+## What is promised, in one sentence each
+
+| Property (TLA+ name) | Promise | Harm if broken |
+| --- | --- | --- |
+| `NoSilentOverwrite` | Kalamos overwrites a file whose content it has not seen only when the user chose "keep mine". | An external edit disappears with no banner. |
+| `HistoryBeforeOverwrite` | Any external content that gets overwritten is already in version history. | An external edit cannot be recovered. |
+| `NoAutosaveWhileConflict` | No autosave write while the tab shows a conflict or missing file. | Autosave overwrites the external version the banner is asking about. |
+| `NoLostUnsavedEdit` | Auto reload never replaces unsaved typing. | The user's typing vanishes. |
+| `NoSpuriousExternalChange` | A conflict/missing banner always has an external cause; Kalamos's own save never triggers it. | False conflict banners and paused autosave. |
+
+## What the model covers (files and functions)
+
+| Model action | Real code |
+| --- | --- |
+| `StartSave`, `ManualSave`, `AutoSave`, `KeepMine`, `ClientResult` | `src/main.ts` `persistFileToPath` (expectedHash = force ? null : `tab.external.baseline?.hash ?? null`), `scheduleNamedAutosave`, `src/external-changes/external-change-state.ts` `applySaveFileResult`, `canAutosave` |
+| `RustCheck` | `src-tauri/src/files.rs` `save_file_checked_impl` (hash compare → `Conflict` / `Missing`) |
+| `RustWrite` | `files.rs` `save_file_checked` closure: `history::snapshot_before_save_in` (dedupe, autosave throttle), `FileWatcherManager::record_self_write`, then `save_file_impl` (atomic rename) |
+| `CheckMissing`, `CheckSame`, `CheckBaseline`, `CheckDiverged` | `evaluateDiskCheck` in `external-change-state.ts`, called by `checkTabExternalChange` in `main.ts` (skipped while `tab.saving`) |
+| `ApplyReload`, `AbortReload` | the `autoReload` branch of `checkTabExternalChange` (re-checks `isSessionDirty` after `openFileSnapshot`) |
+| `UserReload` | banner "load disk version" |
+| `ExtWrite`, `ExtRevert`, `ExtDelete`, `Tick`, `UserEdit` | other programs, history throttle window (5 min), typing |
+
+Bounds: one tab, one file, 4 distinct contents (`MaxId = 4`: edits plus external writes), about 500 000 states. A pass covers every ordering of these actions inside those bounds, not larger histories.
+
+## Assumptions and what is NOT covered
+
+- Disk checks (`CheckXxx`) are atomic: the `statFileSnapshot` reply is not reordered past a later save. Real code awaits it; if the reply could arrive after a whole save, a stale snapshot could raise a false conflict. Not modeled.
+- Saves of one tab never overlap (timer delay 1 s ≫ save time; manual saves await). `persistFileToPath` has no explicit lock.
+- Watcher events and `record_self_write`/`should_suppress_self_write` are **not** in the model. The window-focus check can run at any time, so events add no new behavior to the five properties. `record_self_write` only cuts redundant checks; the safety comes from `tab.saving` + the baseline update (see `mutant-no-saving-guard`). Its suppression logic is tested in `src-tauri/src/watch.rs` tests.
+- History is on (`HistoryPolicy.enabled`), dedupe is by content id, and the 5-minute autosave throttle is explicit (`recent`, `Tick`). Pruning by `max_versions`/`max_total_bytes` is not modeled.
+- Close-tab and quit saves call the same `persistFileToPath` path and are covered as `ManualSave`/`AutoSave`. Restoring a history version calls `restoreContent` with `skipAutosave`; it is an ordinary edit here, so "skip autosave" itself is not verified.
+- Renames and moves of the open file, multiple tabs on one file, and Save As to another path are not modeled.
+
+## Failure proofs (each property fails on a broken copy of the code)
+
+`run.mjs` runs these every time and requires them to fail:
+
+| Case | Broken variant | Fails on |
+| --- | --- | --- |
+| `mutant-no-expected-hash` | `save_file_checked` ignores `expected_hash` | `NoSilentOverwrite` |
+| `mutant-no-history-snapshot` | no snapshot before overwrite | `HistoryBeforeOverwrite` |
+| `mutant-no-autosave-guard` | autosave ignores `canAutosave`, timers survive conflict | `NoAutosaveWhileConflict` |
+| `mutant-no-dirty-recheck` | autoReload skips the "user typed meanwhile" check | `NoLostUnsavedEdit` |
+| `mutant-no-saving-guard` | disk check runs while `tab.saving` | `NoSpuriousExternalChange` |
+
+## Findings: the current code breaks two properties (product code was not changed)
+
+`run.mjs` runs these as `finding-*` and expects them to fail. When a finding is fixed, the case starts passing and `run.mjs` reports BAD: move it to a `pass` case.
+
+1. **Recovered tab saves without a hash check** (`finding-recovered-tab-unchecked-save`, `-history-throttled`).
+   1. App crashes with an unsaved named document; another program edits the `.md` file.
+   2. Restart, click "Restore": `restoreRecovery()` builds the tab with `baseline = null` and calls `scheduleNamedAutosave`.
+   3. One second later `persistFileToPath` computes `expectedHash = null` (`main.ts`: `tab.external.baseline?.hash ?? null`), so `save_file_checked_impl` skips the comparison and overwrites. `evaluateDiskCheck` also returns `noop` while `baseline === null`, so no banner ever appears.
+   4. The external version survives only if `snapshot_before_save_in` runs; an autosave inside the 5-minute throttle window skips it, and the external edit is gone.
+   Reproduced on real code: `src/external-changes/save-safety-findings.test.ts` and `known_gap_unchecked_autosave_inside_throttle_window_drops_external_content` in `src-tauri/tests/save_safety_findings.rs`.
+2. **Hash check and rename are not atomic** (`finding-rust-check-then-write-race`).
+   `save_file_checked_impl` compares the hash, runs `before_write` (snapshot), then renames. A program that writes the file after the snapshot and before the rename is overwritten with no `Conflict` and no history entry. The window is milliseconds, so it is rare, but the model proves the interleaving exists.
+   Reproduced: `known_gap_external_write_after_hash_check_is_overwritten_without_history` in `src-tauri/tests/save_safety_findings.rs`.
+
+## When the code changed
+
+1. `node formal/save-safety/sync-check.mjs`. If it lists files or anchors, run `git diff 511d815 -- <file>` for each.
+2. Decide per change: is a model action different now (new guard, new step, new participant)? Edit `formal/save-safety/SaveSafety.tla` so the action matches the code, keeping one TLA+ action = one indivisible code step.
+3. `node formal/save-safety/run.mjs`. A failing `base` case is either a bug in the new code (read the trace with `/statechart` and translate it into the code's words) or an out-of-date model (the trace shows a step the code cannot take). Never weaken a property or add a constraint just to make `base` pass.
+4. Add a `mutant-*` case for any new guard, and add the new file/anchor to `COVERED` in `sync-check.mjs`.
+5. Only after `base` passes and `sync-check.mjs` is clean, set `Sync commit:` above to the new `git rev-parse HEAD`.

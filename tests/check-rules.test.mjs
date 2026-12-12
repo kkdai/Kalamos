@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  checkClipboardEol,
+  checkHostPathInPlatformFunction,
+  checkLangMarkdownUse,
+  checkNoWallClockWait,
+  checkRepo,
+} from "../scripts/check-rules.mjs";
+
+const TODAY = new Date("2026-12-12T00:00:00Z");
+
+// --- no-wall-clock-wait: sites that existed in tests/e2e before this check ---
+test("past mistake (#131/#139/#167 class): e2e waits on the wall clock", () => {
+  const preferences = `    await page.waitForTimeout(250);\n    await page.keyboard.press("F8");`;
+  const brokenLinks = `  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 350)));`;
+  for (const text of [preferences, brokenLinks]) {
+    const v = checkNoWallClockWait("tests/e2e/x.spec.ts", text, TODAY);
+    assert.equal(v.length, 1);
+    assert.match(v[0].message, /tests\/e2e\/time\.ts/);
+  }
+});
+
+test("test.setTimeout (a test budget) and the time helper are fine", () => {
+  assert.deepEqual(
+    checkNoWallClockWait(
+      "tests/e2e/x.spec.ts",
+      "test.setTimeout(60_000);",
+      TODAY,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    checkNoWallClockWait(
+      "tests/e2e/time.ts",
+      "await page.waitForTimeout(1);",
+      TODAY,
+    ),
+    [],
+  );
+});
+
+test("a wall-clock wait needs a complete exception with a human approver", () => {
+  const line = (c) => `// ${c}\nawait page.waitForTimeout(5);`;
+  const ok = `rule-exception(no-wall-clock-wait): reason="hardware settle" expires=2027-01-01 approved-by="Dana Maintainer"`;
+  assert.deepEqual(checkNoWallClockWait("a.ts", line(ok), TODAY), []);
+  const pending = ok.replace('"Dana Maintainer"', '""');
+  const v = checkNoWallClockWait("a.ts", line(pending), TODAY);
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /human maintainer/);
+});
+
+// --- host-path-in-platform-function: resolveSmokeBaseDir as of #175 ---
+const SMOKE_SHARED_AT_175 = `import { basename, join, resolve } from "node:path";
+
+export function resolveSmokeBaseDir(
+  env = process.env,
+  platform = process.platform,
+) {
+  if (env.RUNNER_TEMP?.trim()) {
+    return join(resolve(env.RUNNER_TEMP.trim()), "kalamos-test");
+  }
+  return "/tmp/kalamos-test";
+}
+`;
+
+test("past mistake (#175): host path rules inside a platform-aware function", () => {
+  const v = checkHostPathInPlatformFunction(
+    "scripts/smoke-shared.mjs",
+    SMOKE_SHARED_AT_175,
+    TODAY,
+  );
+  assert.deepEqual(v.map((x) => x.line).sort(), [8, 8]);
+  assert.match(v[0].message, /pathFor\(platform\)/);
+});
+
+test("the fixed form passes, and host paths outside platform functions are fine", () => {
+  const fixed = SMOKE_SHARED_AT_175.replace(
+    'return join(resolve(env.RUNNER_TEMP.trim()), "kalamos-test");',
+    'const p = pathFor(platform);\n    return p.join(p.resolve(env.RUNNER_TEMP.trim()), "kalamos-test");',
+  );
+  assert.deepEqual(checkHostPathInPlatformFunction("a.mjs", fixed, TODAY), []);
+  const hostOnly = `import { resolve } from "node:path";\nfunction binary(p) { return resolve(p); }`;
+  assert.deepEqual(
+    checkHostPathInPlatformFunction("a.mjs", hostOnly, TODAY),
+    [],
+  );
+});
+
+// --- clipboard-eol (#144) ---
+test("past mistake (#144): clipboard text compared without normalising CRLF", () => {
+  const before = `expect(clip.plain).toBe(clip.mockPlain);`;
+  const v = checkClipboardEol("tests/e2e/copy.spec.ts", before, TODAY);
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /normalizeEol/);
+  assert.deepEqual(
+    checkClipboardEol(
+      "tests/e2e/copy.spec.ts",
+      `import { normalizeEol } from "./helpers";\n${before}`,
+      TODAY,
+    ),
+    [],
+  );
+});
+
+// --- lang-markdown-stub (#192) ---
+test("past mistake (#192): link-autocomplete.ts called the stubbed markdown()", () => {
+  // Verbatim from 7c51627^:src/editor/link-autocomplete.ts
+  const before = `import { markdown, markdownLanguage } from "@codemirror/lang-markdown";`;
+  const v = checkLangMarkdownUse(
+    "src/editor/link-autocomplete.ts",
+    before,
+    TODAY,
+  );
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /createMarkdownSupport\(\)/);
+});
+
+test("other ways to reach markdown() are caught too; safe exports are not", () => {
+  for (const bad of [
+    `import * as lm from "@codemirror/lang-markdown";`,
+    `const m = await import("@codemirror/lang-markdown");`,
+    `export { markdown } from "@codemirror/lang-markdown";`,
+    `import { markdown as md } from "@codemirror/lang-markdown";`,
+  ]) {
+    assert.equal(checkLangMarkdownUse("src/a.ts", bad, TODAY).length, 1, bad);
+  }
+  assert.deepEqual(
+    checkLangMarkdownUse(
+      "src/a.ts",
+      `import { markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown";`,
+      TODAY,
+    ),
+    [],
+  );
+});
+
+test("the repo itself passes every source rule", () => {
+  assert.deepEqual(checkRepo(".", TODAY), []);
+});

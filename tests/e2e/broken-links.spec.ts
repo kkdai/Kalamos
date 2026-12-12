@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { boot, MOD, setCursor, setDoc, withIpc } from "./helpers";
+import { quietPeriod } from "./time";
 
 /**
  * Issue #186: Broken link indicator (missing files, headings, and local images).
@@ -292,7 +293,7 @@ test("#186 stays fluid when typing in a 500-link document with batched IPC", asy
   });
 
   // Zero additional IPC calls during typing (even after debounce window).
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 350)));
+  await quietPeriod(page, 350);
   const callsAfterTyping = await withIpc<number>(
     page,
     "return ipc.getMockCheckFilesReadableCallCount();",

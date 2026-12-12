@@ -1,0 +1,24 @@
+{
+  "budgets": {
+    "index": {
+      "baselineBytes": 464734,
+      "allowedGrowthBytes": 8192,
+      "history": [
+        {
+          "bytes": 464734,
+          "reason": "0.15.2 starting point (#197). The main chunk was ~340 kB right after #146 and grew with every feature since."
+        }
+      ]
+    },
+    "startupTotal": {
+      "baselineBytes": 913972,
+      "allowedGrowthBytes": 12288,
+      "history": [
+        {
+          "bytes": 913972,
+          "reason": "0.15.2 starting point (#197): index + codemirror + markdown-lang preloaded by dist/index.html."
+        }
+      ]
+    }
+  }
+}

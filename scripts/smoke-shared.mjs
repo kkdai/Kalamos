@@ -9,8 +9,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import path, { basename, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
+import { pathFor } from "./platform-path.mjs";
 
 export const SMOKE_EDIT_MARKER = "SMOKE_EDIT_MARKER_175";
 export const SMOKE_PRIMARY_EXPECTED_TEXT = "Kalamos 煙霧測試文件";
@@ -77,19 +78,19 @@ export function resolveSmokeBaseDir(
   env = process.env,
   platform = process.platform,
 ) {
+  // Use the target platform's path rules so the result does not depend on
+  // the OS running the unit tests.
+  const p = pathFor(platform);
   if (env.KALAMOS_SMOKE_DIR?.trim()) {
-    return resolve(env.KALAMOS_SMOKE_DIR.trim());
+    return p.resolve(env.KALAMOS_SMOKE_DIR.trim());
   }
   if (env.RUNNER_TEMP?.trim()) {
-    // Use the target platform's path rules so the result does not depend on
-    // the OS running the unit tests.
-    const p = platform === "win32" ? path.win32 : path.posix;
     return p.join(p.resolve(env.RUNNER_TEMP.trim()), "kalamos-test");
   }
   if (platform === "darwin" || platform === "linux") {
     return "/tmp/kalamos-test";
   }
-  return join(tmpdir(), "kalamos-test");
+  return p.join(tmpdir(), "kalamos-test");
 }
 
 /**

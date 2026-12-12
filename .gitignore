@@ -13,6 +13,7 @@ src-tauri/gen/
 service-account*.json
 credentials*.json
 .herdr/
+.tools/
 
 # verification skill evidence (#199)
 .verify-evidence/

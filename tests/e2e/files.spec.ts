@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { boot, getDoc, MOD, nextFrames, withIpc } from "./helpers";
+import { quietPeriod } from "./time";
 
 /**
  * Frontend halves of AC2 / AC4 / AC11 against the ipc mock. The disk-level
@@ -78,7 +79,7 @@ test("AC4 named file autosaves ~1 s after typing stops", async ({ page }) => {
     "return ipc.readMockFile('/demo/notes.md');",
   );
   await page.keyboard.type(" 新增");
-  await page.waitForTimeout(500);
+  await quietPeriod(page, 500);
   expect(
     await withIpc<string>(page, "return ipc.readMockFile('/demo/notes.md');"),
   ).toBe(before);

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { boot, nextFrames, setDoc } from "./helpers";
+import { settleLayout } from "./time";
 
 /** #63 The paper column is centred in the editor area and never under the sidebar. */
 
@@ -28,7 +29,7 @@ async function openSidebar(page: Page) {
     if (!app.sidebar.isVisible()) await app.toggleSidebar();
   });
   // Wait out the slide-in / padding transition.
-  await page.waitForTimeout(400);
+  await settleLayout(page, ["#sidebar", ".cm-content"]);
   await nextFrames(page);
 }
 

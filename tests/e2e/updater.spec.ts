@@ -59,9 +59,9 @@ test.describe("#91 in-app auto-updater", () => {
         body: "### 新功能\n\n- **自動更新**：支援應用程式內更新。\n- 安全純文字渲染 `<script>alert(1)</script>`",
         download: async (onEvent) => {
           onEvent?.({ event: "Started", data: { contentLength: 2048 } });
-          await new Promise((r) => setTimeout(r, 40));
+          await new Promise((r) => requestAnimationFrame(r));
           onEvent?.({ event: "Progress", data: { chunkLength: 1024 } });
-          await new Promise((r) => setTimeout(r, 40));
+          await new Promise((r) => requestAnimationFrame(r));
           onEvent?.({ event: "Progress", data: { chunkLength: 1024 } });
           onEvent?.({ event: "Finished" });
           state.downloaded = true;
