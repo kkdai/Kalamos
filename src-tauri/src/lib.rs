@@ -154,6 +154,8 @@ pub fn run() {
         smoke::smoke_exit,
         smoke::smoke_read_file_text,
         smoke::smoke_write_report,
+        smoke::smoke_ctl_poll,
+        smoke::smoke_ctl_reply,
     ]);
 
     #[allow(unused_mut)]

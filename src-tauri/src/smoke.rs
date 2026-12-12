@@ -9,6 +9,9 @@
 //!   pipeline without blocking on an OS Save File dialog.
 //! - Early JS error capture (`window.__kalamosSmokeErrors`) and, on macOS
 //!   (`KALAMOS_SMOKE_MODE=macos`), the self-driving smoke driver.
+//! - `KALAMOS_SMOKE_MODE=interactive` (#199): the in-page `smoke_interactive_driver.js`
+//!   polls a file queue under `KALAMOS_SMOKE_CTL_DIR` so an agent can drive the
+//!   real app one step at a time (see `.claude/skills/verify/`).
 //! - Narrow test-only IPC commands (`smoke_*`) used by both the macOS
 //!   self-driving runner and the Windows `tauri-driver` WebDriver runner.
 
@@ -52,6 +55,7 @@ const ENV_SMOKE_PRIMARY_EXPECTED: &str = "KALAMOS_SMOKE_PRIMARY_EXPECTED";
 const ENV_SMOKE_SECONDARY_EXPECTED: &str = "KALAMOS_SMOKE_SECONDARY_EXPECTED";
 const ENV_SMOKE_PASTE_HTML: &str = "KALAMOS_SMOKE_PASTE_HTML";
 const ENV_SMOKE_PASTE_PLAIN: &str = "KALAMOS_SMOKE_PASTE_PLAIN";
+const ENV_SMOKE_CTL_DIR: &str = "KALAMOS_SMOKE_CTL_DIR";
 
 const EARLY_ERROR_COLLECTOR_JS: &str = r#"
 (() => {
@@ -81,6 +85,7 @@ const EARLY_ERROR_COLLECTOR_JS: &str = r#"
 "#;
 
 const MACOS_DRIVER_JS: &str = include_str!("smoke_macos_driver.js");
+const INTERACTIVE_DRIVER_JS: &str = include_str!("smoke_interactive_driver.js");
 
 /// Managed state holding the next path returned by the smoke dialog `save` command.
 #[derive(Default)]
@@ -115,12 +120,12 @@ impl SmokeDialogState {
     }
 }
 
-/// Returns the active smoke mode (`"macos"` or `"webdriver"`), if enabled via env.
+/// Returns the active smoke mode (`"macos"`, `"webdriver"` or `"interactive"`), if enabled via env.
 pub fn smoke_mode() -> Option<String> {
     std::env::var(ENV_SMOKE_MODE)
         .ok()
         .map(|s| s.trim().to_ascii_lowercase())
-        .filter(|s| s == "macos" || s == "webdriver")
+        .filter(|s| s == "macos" || s == "webdriver" || s == "interactive")
 }
 
 /// Returns `true` when running inside an automated smoke session.
@@ -215,10 +220,10 @@ pub fn log_setup<R: Runtime>(app: &AppHandle<R>) {
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let mut builder = PluginBuilder::new("smoke-test");
     if let Some(mode) = smoke_mode() {
-        let script = if mode == "macos" {
-            format!("{EARLY_ERROR_COLLECTOR_JS}\n{MACOS_DRIVER_JS}")
-        } else {
-            EARLY_ERROR_COLLECTOR_JS.to_string()
+        let script = match mode.as_str() {
+            "macos" => format!("{EARLY_ERROR_COLLECTOR_JS}\n{MACOS_DRIVER_JS}"),
+            "interactive" => format!("{EARLY_ERROR_COLLECTOR_JS}\n{INTERACTIVE_DRIVER_JS}"),
+            _ => EARLY_ERROR_COLLECTOR_JS.to_string(),
         };
         builder = builder.js_init_script(script);
     }
@@ -532,6 +537,43 @@ pub fn smoke_write_report(report_json: String) -> Result<(), AppError> {
     let tmp = report_path.with_extension("json.tmp");
     fs::write(&tmp, report_json.as_bytes())?;
     fs::rename(&tmp, &report_path)?;
+    Ok(())
+}
+
+fn ctl_dir() -> Result<PathBuf, AppError> {
+    std::env::var_os(ENV_SMOKE_CTL_DIR)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            AppError::new(ErrorKind::InvalidPath, "KALAMOS_SMOKE_CTL_DIR is not set")
+        })
+}
+
+/// Interactive mode: returns (and consumes) the next command written by the
+/// verify CLI to `<ctl>/cmd.json`, if any.
+#[tauri::command]
+pub fn smoke_ctl_poll() -> Result<Option<String>, AppError> {
+    require_smoke_mode()?;
+    let path = ctl_dir()?.join("cmd.json");
+    match fs::read_to_string(&path) {
+        Ok(text) => {
+            fs::remove_file(&path)?;
+            Ok(Some(text))
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(AppError::from(err)),
+    }
+}
+
+/// Interactive mode: publishes the result of the last command to `<ctl>/reply.json`.
+#[tauri::command]
+pub fn smoke_ctl_reply(reply_json: String) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    let dir = ctl_dir()?;
+    fs::create_dir_all(&dir)?;
+    let tmp = dir.join("reply.json.tmp");
+    fs::write(&tmp, reply_json.as_bytes())?;
+    fs::rename(&tmp, dir.join("reply.json"))?;
     Ok(())
 }
 
