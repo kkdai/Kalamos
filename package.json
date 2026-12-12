@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "bench": "node tests/bench/run.mjs",
     "changeset": "changeset",
-    "version-packages": "changeset version && node scripts/sync-version.mjs"
+    "version-packages": "changeset version && node scripts/sync-version.mjs",
+    "check:changesets": "node scripts/check-changesets.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
