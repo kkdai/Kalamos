@@ -40,3 +40,7 @@ Proposals that do not fit get a reply and the `not-planned: 不符合產品精�
 | 關注點 | 強制驗證機制 | 說明 |
 | --- | --- | --- |
 | 智慧貼上的結構正確性 | fixture 語料（`src/editor/__fixtures__/smart-paste/`）加上不變量與屬性測試（`src/editor/smart-paste-invariants.test.ts`） | 透過 `createMarkdownSupport()` 驗證表格二維格線（含 `colspan`／`rowspan`、`<br>`、儲存格清單）、清單結構與 `<br>` 以外無 HTML 標籤；**新增支援來源或修補貼上結構問題時，必須在 `src/editor/__fixtures__/smart-paste/` 補上對應的表格與清單 fixture**。 |
+
+### Formal verification: save safety
+
+Changes to `save_file_checked`, `record_self_write`, history snapshots, `src/external-changes/`, or autosave / `persistFileToPath` in `src/main.ts` must keep the TLA+ model in step. Run `node formal/save-safety/sync-check.mjs` and `node formal/save-safety/run.mjs` (about 5 s, needs Java); the workflow is in `.claude/skills/save-safety-formal/SKILL.md`. Never weaken a property to make `base` pass.
