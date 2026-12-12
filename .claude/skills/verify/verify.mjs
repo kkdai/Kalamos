@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn, spawnSync } from "node:child_process";
 /**
  * Step-by-step driver for the REAL Kalamos desktop app (macOS). #199
  *
@@ -9,7 +10,7 @@
  *
  *   node .claude/skills/verify/verify.mjs <command> [args]    (see `help`)
  */
-import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   closeSync,
@@ -36,7 +37,11 @@ const EVIDENCE_ROOT = join(REPO, ".verify-evidence");
 const MARKER = "KALAMOS_SMOKE_TEST_HARNESS_ENABLED";
 
 const HELP = `verify.mjs commands (every command prints one JSON object; exit 1 on failure)
-  launch [--binary P] [--build]     start isolated real app (waits until editor is usable)
+  launch [--binary P] [--build] [--keep-data]  start isolated real app (waits until editor is usable);
+                                    --keep-data keeps work/ and appdata/ (restart after crash)
+  crash                             SIGKILL our app (a real crash: no flush, scratch and recovery kept)
+  write-recovery <docId> <file> <draft> [--baseline-from-disk]
+                                    write the recovery entry a crash leaves behind for a named file
   doctor                            read-only: is this instance ours, alive, usable?
   write <file> [text|--from F]      create/overwrite a fixture under ${WORK}
   open <file>...                    open files in tabs via the real open-with pipeline
@@ -227,7 +232,11 @@ async function main() {
     if (!existsSync(join(REPO, "dist", "index.html")))
       die("dist/ missing; run `npm run build` first");
 
-    rmSync(BASE, { recursive: true, force: true });
+    if (bool(args, "--keep-data")) {
+      rmSync(CTL, { recursive: true, force: true });
+    } else {
+      rmSync(BASE, { recursive: true, force: true });
+    }
     for (const d of [WORK, DATA, CTL]) mkdirSync(d, { recursive: true });
     const runId = new Date().toISOString().replace(/[:.]/g, "-");
     const evidenceDir = join(EVIDENCE_ROOT, runId);
@@ -312,6 +321,38 @@ async function main() {
   }
 
   if (!session) die("no session; run launch first");
+
+  if (cmd === "crash") {
+    if (!alive(session.pid)) die("app is not running");
+    process.kill(session.pid, "SIGKILL");
+    for (let i = 0; i < 50 && alive(session.pid); i += 1) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    logEvidence(session, { cmd: "crash", pid: session.pid });
+    return out({ crashed: !alive(session.pid), pid: session.pid });
+  }
+  if (cmd === "write-recovery") {
+    const docId = args[0] ?? die("write-recovery <docId> <file> <draft>");
+    const file = workPath(
+      args[1] ?? die("write-recovery <docId> <file> <draft>"),
+    );
+    const draft = args[2] ?? die("write-recovery <docId> <file> <draft>");
+    const baselineHash = bool(args, "--baseline-from-disk")
+      ? createHash("sha256").update(readFileSync(file)).digest("hex")
+      : null;
+    const dir = join(DATA, "recovery");
+    mkdirSync(dir, { recursive: true });
+    const entry = {
+      docId,
+      path: file,
+      content: draft,
+      savedAtMs: Date.now(),
+      baselineHash,
+    };
+    writeFileSync(join(dir, `${docId}.json`), JSON.stringify(entry, null, 2));
+    logEvidence(session, { cmd: "write-recovery", entry });
+    return out({ entry });
+  }
 
   switch (cmd) {
     case "doctor": {

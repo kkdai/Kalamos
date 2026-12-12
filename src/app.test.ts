@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sha256Hex } from "./external-changes/content-hash";
 import {
   type FileMeta,
   listRecovery,
@@ -263,6 +264,7 @@ describe("Kalamos app — shortcuts, byte-exact save, autosave & crash recovery"
       "doc-named",
       "recovered newer content",
       "/tmp/named-recover.md",
+      sha256Hex("old content"),
     );
 
     app = createKalamosApp(document);
