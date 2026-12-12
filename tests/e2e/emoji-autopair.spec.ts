@@ -1,5 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
-import { boot, getDoc, MOD, nextFrames, setDoc, withIpc } from "./helpers";
+import {
+  boot,
+  getDoc,
+  getSelection,
+  MOD,
+  nextFrames,
+  setDoc,
+  withIpc,
+} from "./helpers";
 import { quietPeriod } from "./time";
 
 /** Issues #17 (ED-08 emoji autocomplete) and #18 (ED-09 auto-pairing). */
@@ -148,4 +156,117 @@ test("#18 spec: 「 committed through IME composition is inserted once, never du
   await cdp.send("Input.insertText", { text: "」" });
   await nextFrames(page, 4);
   expect((await getDoc(page)).split("」").length - 1).toBe(1);
+});
+
+test("#209 spec: Markdown auto-pair full flow (pair, Cmd+Z escape, Backspace, Delete, unclosed guard, ``` Enter, toggle)", async ({
+  page,
+}) => {
+  // Open Preferences > Editor, check hint text, enable autoPairMarkdown.
+  await page.keyboard.press(`${MOD}+Comma`);
+  await expect(page.getByTestId("preferences")).toBeVisible();
+  await page.getByTestId("pref-tab-editor").click();
+  const editorPanel = page.getByTestId("pref-panel-editor");
+  await expect(editorPanel).toContainText(
+    /按 (?:⌘Z|Ctrl\+Z) 可以只移除自動補上的符號/,
+  );
+  const mdToggle = page.getByTestId("pref-auto-pair-markdown");
+  await expect(mdToggle).not.toBeChecked();
+  await mdToggle.check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("preferences")).toHaveCount(0);
+
+  // 1. Backtick pair + immediate Cmd+Z removes ONLY the auto-inserted closer; second Cmd+Z removes typed `.
+  await setDoc(page, "hello ", 6);
+  await page.keyboard.type("`");
+  expect(await getDoc(page)).toBe("hello ``");
+  expect((await getSelection(page)).head).toBe(7);
+  await page.keyboard.press(`${MOD}+z`);
+  expect(await getDoc(page)).toBe("hello `");
+  expect((await getSelection(page)).head).toBe(7);
+  await page.keyboard.press(`${MOD}+z`);
+  expect(await getDoc(page)).toBe("hello ");
+
+  // 2. Bold **|** + Backspace deletes whole empty pair; Delete removes closer permanently.
+  await setDoc(page, "a ", 2);
+  await page.keyboard.type("**");
+  expect(await getDoc(page)).toBe("a ****");
+  await page.keyboard.press("Backspace");
+  expect(await getDoc(page)).toBe("a ");
+
+  await setDoc(page, "a ", 2);
+  await page.keyboard.type("`");
+  expect(await getDoc(page)).toBe("a ``");
+  await page.keyboard.press("Delete");
+  expect(await getDoc(page)).toBe("a `");
+  await page.keyboard.press("Backspace");
+  expect(await getDoc(page)).toBe("a ");
+
+  // 3. Single ~ stays single in prose; ~~ pairs to ~~|~~ and Cmd+Z leaves ~~.
+  await setDoc(page, "約 10 ", 5);
+  await page.keyboard.type("~ 20");
+  expect(await getDoc(page)).toBe("約 10 ~ 20");
+
+  await setDoc(page, "a ", 2);
+  await page.keyboard.type("~~");
+  expect(await getDoc(page)).toBe("a ~~~~");
+  await page.keyboard.press(`${MOD}+z`);
+  expect(await getDoc(page)).toBe("a ~~");
+
+  // 4. Unclosed symbol earlier on the same line: inserts only 1 closing symbol.
+  await setDoc(page, "`code ", 6);
+  await page.keyboard.type("`");
+  expect(await getDoc(page)).toBe("`code `");
+
+  await setDoc(page, "**粗。", 4);
+  await page.keyboard.type("**");
+  expect(await getDoc(page)).toBe("**粗。**");
+
+  // 5. ``` at line start + language + Enter closes the fence; Cmd+Z removes only closing fence.
+  await setDoc(page, "", 0);
+  await page.keyboard.type("```js");
+  expect(await getDoc(page)).toBe("```js");
+  await page.keyboard.press("Enter");
+  expect(await getDoc(page)).toBe("```js\n\n```");
+  await page.keyboard.press(`${MOD}+z`);
+  expect(await getDoc(page)).toBe("```js\n");
+
+  // 6. Deleting a pre-existing symbol never removes its partner.
+  await setDoc(page, "a `` b", 3);
+  await page.keyboard.press("Backspace");
+  expect(await getDoc(page)).toBe("a ` b");
+
+  // 7. Turning the preference off takes effect immediately.
+  await page.keyboard.press(`${MOD}+Comma`);
+  await page.getByTestId("pref-tab-editor").click();
+  await page.getByTestId("pref-auto-pair-markdown").uncheck();
+  await page.keyboard.press("Escape");
+  await setDoc(page, "a ", 2);
+  await page.keyboard.type("`");
+  expect(await getDoc(page)).toBe("a `");
+});
+
+test("#209 spec: does not affect autoPairBrackets or table cell editing", async ({
+  page,
+}) => {
+  await page.keyboard.press(`${MOD}+Alt+Shift+KeyP`);
+  await expect(page.getByTestId("status")).toHaveText(
+    "自動配對 Markdown 符號：開",
+  );
+
+  // Brackets + Markdown symbols cooperate cleanly.
+  await setDoc(page, "", 0);
+  await page.keyboard.type("「`code`」 (**粗體**)");
+  expect(await getDoc(page)).toBe("「`code`」 (**粗體**)");
+
+  // Table cell editing stays unaffected (no unexpected auto-pairing inside table cells).
+  await setDoc(page, "intro\n\n| a | b |\n| - | - |\n| c | d |\n\nend", 0);
+  const cell = page
+    .getByTestId("table-widget")
+    .locator('[data-row="1"][data-col="0"] .k-table-cell-content');
+  await cell.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" *");
+  await expect(cell).toHaveText("c *");
+  await page.keyboard.press(`${MOD}+z`);
+  await expect(cell).toHaveText("c");
 });

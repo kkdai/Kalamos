@@ -657,7 +657,7 @@ export function createPreferences(
       ),
     );
     panel.append(
-      row(t("prefs.autoPair"), pairs),
+      row(t("prefs.autoPair"), pairs, shortcutLabel(t("prefs.autoPairHint"))),
       row(t("prefs.blocks"), blocks),
       row(
         t("prefs.paste"),

@@ -341,6 +341,7 @@
   "prefs.autoCheckUpdatesHint": "Kalamos will always ask before downloading or installing an update.",
   "prefs.autoPair": "Auto-pair",
   "prefs.autoPairBrackets": "Automatically pair brackets and quotes (Cmd+Opt+P)",
+  "prefs.autoPairHint": "Press ⌘Z to remove only the auto-inserted closing symbol.",
   "prefs.autoPairMarkdown": "Automatically pair Markdown symbols * _ ` ~ (Cmd+Opt+Shift+P)",
   "prefs.autoSave": "Autosave",
   "prefs.autoSaveDescription": "Save named documents 1 second after you stop typing",
