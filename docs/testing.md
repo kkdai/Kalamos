@@ -64,6 +64,10 @@ node scripts\smoke-windows.mjs --native-driver "$edgeDriver"
 
 > **Windows 權限提醒（WebView2 Runtime ≥ 150）**：WebView2 Runtime 150 起在高權限（系統管理員 / High Integrity）行程中會忽略 `msedgedriver` 注入的 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`（見 `tauri-apps/wry#1782`、`MicrosoftEdge/WebView2Feedback#5645`），導致連線逾時並報 `DevToolsActivePort file doesn't exist`。在本機請使用一般使用者權限（Medium Integrity）的終端機執行；GitHub Actions `windows-latest` 預設為系統管理員，因此 `.github/workflows/smoke.yml` 會以 SHA-256 校驗後的固定版本 `gsudo v2.6.1 --integrity Medium` 降權執行。
 
+## 互動式驗證（`/verify` skill，#199）
+
+固定的 6 步煙霧測試無法驗證 agent 剛改的功能。`.claude/skills/verify/` 以同一套 `smoke-test` feature 提供**逐步驅動**介面：`KALAMOS_SMOKE_MODE=interactive` 時，WebView 內的 `smoke_interactive_driver.js` 輪詢 `KALAMOS_SMOKE_CTL_DIR` 的指令檔，由 `node .claude/skills/verify/verify.mjs <launch|doctor|open|type|paste-html|menu|shortcut|read-doc|read-disk|external-write|screenshot|cleanup …>` 一次執行一步並回傳結果。證據（log、截圖、文件內容）寫入被 gitignore 的 `.verify-evidence/<run-id>/`，`cleanup` 之後仍保留。Feature map 見 `.claude/skills/verify/features/`。僅支援 macOS；Windows 仍使用上述 WebDriver 煙霧測試。新增的 `smoke_ctl_*` 指令也列入 `check-no-smoke-in-binary.mjs` 的標記，正式版不會包含。
+
 ## 驗證正式版不含測試碼
 
 ```bash

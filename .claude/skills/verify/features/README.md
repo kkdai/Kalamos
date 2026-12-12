@@ -1,0 +1,30 @@
+# Kalamos verification map
+
+Maintained source for verifying user-facing behavior in the real app. Read [../SKILL.md](../SKILL.md) first (launch, doctor, commands), then the matching file.
+
+## Baseline preconditions
+
+- `v launch` succeeded and `v doctor` reports no problems. Empty app data, only the Welcome tab.
+- All fixtures are created with `v write` under `/tmp/kalamos-test/verify/work`.
+- Never drive an instance this run did not launch. Never touch `/Applications` or real settings.
+
+## Driving conventions
+
+- `v` = `node .claude/skills/verify/verify.mjs`. Treat every command literally; use `wait` instead of sleeping.
+- Prefer `data-testid` handles and `state` over coordinates.
+- Run `v cleanup` at the end; evidence stays in `.verify-evidence/<run-id>/`.
+
+## Proof and skip reporting
+
+- Record the feature ID, the entry point used, the action and the resulting state (`state`, `read-doc`, `read-disk`, screenshot).
+- Report an unreachable path with the command tried and the unmet precondition. Don't claim a different entry point as verified.
+
+## Features
+
+- [Open and save](./open-save.md): open `.md`, edit, save, disk content.
+- [External change banner (#145)](./external-change.md): file modified behind the app's back.
+- [Version history restore (#148)](./version-history.md)
+- [Smart paste tables and lists (#194)](./smart-paste.md)
+- [Export PDF and fonts (#157)](./export-pdf.md)
+- [Tab restore and reopen closed tab (#169, #170)](./tabs.md)
+- [Link autocomplete and broken links (#180, #186)](./links.md)

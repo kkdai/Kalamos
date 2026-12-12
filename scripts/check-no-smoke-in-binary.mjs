@@ -19,6 +19,8 @@ export const SMOKE_BINARY_MARKERS = [
   "smoke_write_report",
   "smoke_get_window_rect",
   "smoke_emit_menu_action",
+  "smoke_ctl_poll",
+  "smoke_ctl_reply",
 ];
 
 export function scanBufferForSmokeMarkers(

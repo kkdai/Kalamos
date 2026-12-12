@@ -59,3 +59,6 @@ Proposals that do not fit get a reply and the `not-planned: 不符合產品精�
 ### Formal verification: save safety
 
 Changes to `save_file_checked`, `record_self_write`, history snapshots, `src/external-changes/`, or autosave / `persistFileToPath` in `src/main.ts` must keep the TLA+ model in step. Run `node formal/save-safety/sync-check.mjs` and `node formal/save-safety/run.mjs` (about 5 s, needs Java); the workflow is in `.claude/skills/save-safety-formal/SKILL.md`. Never weaken a property to make `base` pass.
+### Verifying changes in the real app
+
+- **Real-app verification**: for changes that touch Rust IPC, file I/O, the file watcher, smart paste, PDF export or tabs, drive the real macOS app with the `verify` skill (`.claude/skills/verify/SKILL.md`; map in `features/`) instead of relying on IPC-mock Playwright alone. Evidence goes to the gitignored `.verify-evidence/`. When you add a user-facing feature, add or update its file in `.claude/skills/verify/features/`.
