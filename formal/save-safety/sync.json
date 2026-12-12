@@ -1,0 +1,10 @@
+{
+  "files": {
+    "src-tauri/src/files.rs": "918c69ee6fa57aa6f12f238a51270f3064141c20",
+    "src-tauri/src/recovery.rs": "128bd30a6af2613e4dee38410476a3d35fad86e7",
+    "src-tauri/src/watch.rs": "3f2c9fd6e6c365e3d86d2bf6635a083694afda42",
+    "src-tauri/src/history.rs": "a56328a6a084685e9aaa7858c9b45874fd833c7e",
+    "src/external-changes/external-change-state.ts": "0bc13ce10eda1776f80c419d220121fc65577d29",
+    "src/main.ts": "31f344d7c6d9b230d963d99f1731475f7e648647"
+  }
+}
