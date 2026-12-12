@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { boot, getDoc, MOD, nextFrames, selectRange, setDoc } from "./helpers";
+import { waitRealTime } from "./time";
 
 /**
  * #74: native menu bar + 偏好設定. The native menu cannot be clicked in the
@@ -284,7 +285,11 @@ test.describe("#74 menu actions", () => {
     await expect
       .poll(() => menuChecks(page))
       .toMatchObject({ "view.focusMode": true });
-    await page.waitForTimeout(250);
+    await waitRealTime(
+      page,
+      250,
+      "F8 must not be debounced against the previous menu click",
+    );
     await page.keyboard.press("F8");
     await expect
       .poll(() => menuChecks(page))
@@ -295,7 +300,7 @@ test.describe("#74 menu actions", () => {
       .poll(() => menuChecks(page))
       .toMatchObject({ "view.sourceMode": true });
     // A menu click well after the key press (inside 500 ms it counts as the same press).
-    await page.waitForTimeout(600);
+    await waitRealTime(page, 600, "the shortcut de-dup window is 500 ms");
     await menuAction(page, "view.sourceMode");
     await expect
       .poll(() => menuChecks(page))

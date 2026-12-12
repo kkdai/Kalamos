@@ -13,6 +13,7 @@ import {
   selectRange,
   setDoc,
 } from "./helpers";
+import { settleLayout } from "./time";
 
 /**
  * #89: Windows UX — shortcut labels, native-style tab bar & theme button layout,
@@ -191,7 +192,7 @@ test("#89 Windows tab bar, quick buttons & theme button layout: aligned with no 
 
     // Sidebar open: quick buttons shift right after the sidebar, and tab bar follows 10px after them.
     await runWithApp(page, "await app.toggleSidebar();");
-    await page.waitForTimeout(300);
+    await settleLayout(page, ["#sidebar", ".cm-content"]);
     const open = await measure();
     expect(open.quick.left).toBeGreaterThan(open.sidebar.right);
     expect(open.track.left - open.quick.right).toBeGreaterThanOrEqual(8);

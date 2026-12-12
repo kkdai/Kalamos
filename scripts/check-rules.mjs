@@ -1,0 +1,205 @@
+// Source lint for mistakes agents keep repeating. One command for CI and local:
+//   node scripts/check-rules.mjs      (also run by tests/check-rules.test.mjs)
+// Every message names the file, helper or function to use instead.
+// Exceptions: see scripts/rule-exceptions.mjs (reason, expires, human approval).
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { findException } from "./rule-exceptions.mjs";
+
+/** @typedef {{ rule: string, file: string, line: number, message: string }} Violation */
+
+const E2E_TIME_HELPER = "tests/e2e/time.ts";
+
+function walk(dir, accept, out = []) {
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules" || name === "target" || name === "dist")
+      continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, accept, out);
+    else if (accept(p)) out.push(p);
+  }
+  return out;
+}
+
+function lineOf(text, index) {
+  return text.slice(0, index).split("\n").length;
+}
+
+function withException(rule, file, text, index, message, today) {
+  const lines = text.split("\n");
+  const line = lineOf(text, index);
+  const ex = findException(lines, line - 1, rule, today);
+  if (ex?.valid) return null;
+  const suffix = ex ? ` (exception rejected: ${ex.problem})` : "";
+  return { rule, file, line, message: message + suffix };
+}
+
+/**
+ * Wall-clock waits in e2e tests make them slow and flaky (#131, #139, #167).
+ * Name the intent instead: assert on state, wait for layout to settle, or
+ * state that real time must pass.
+ * @returns {Violation[]}
+ */
+export function checkNoWallClockWait(file, text, today = new Date()) {
+  if (file === E2E_TIME_HELPER) return [];
+  const out = [];
+  for (const m of text.matchAll(
+    /(?<!test\.)(?<!testInfo\.)\b(waitForTimeout|setTimeout)\s*\(/g,
+  )) {
+    const v = withException(
+      "no-wall-clock-wait",
+      file,
+      text,
+      m.index,
+      `${m[1]}() makes the test depend on timing. Assert on state with expect(...).toHaveX / expect.poll; for CSS transitions use settleLayout(); for "nothing happens" use quietPeriod(); when real time must pass use waitRealTime() — all from ${E2E_TIME_HELPER}`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  return out;
+}
+
+const NODE_PATH_FUNCS = [
+  "resolve",
+  "join",
+  "isAbsolute",
+  "normalize",
+  "dirname",
+  "basename",
+  "relative",
+  "parse",
+  "format",
+  "extname",
+];
+
+function importedPathNames(text) {
+  const names = new Set();
+  for (const m of text.matchAll(
+    /import\s+(?:\w+\s*,\s*)?\{([^}]*)\}\s*from\s*["']node:path["']/g,
+  )) {
+    for (const part of m[1].split(",")) {
+      const [orig, alias] = part.trim().split(/\s+as\s+/);
+      if (NODE_PATH_FUNCS.includes(orig)) names.add(alias ?? orig);
+    }
+  }
+  return names;
+}
+
+function functionBodies(text) {
+  const bodies = [];
+  const re = /function\s+\w+\s*\(([^)]*)\)\s*\{/g;
+  for (const m of text.matchAll(re)) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    while (i < text.length && depth > 0) {
+      if (text[i] === "{") depth++;
+      else if (text[i] === "}") depth--;
+      i++;
+    }
+    bodies.push({
+      params: m[1],
+      start: m.index + m[0].length,
+      body: text.slice(m.index + m[0].length, i),
+    });
+  }
+  return bodies;
+}
+
+/**
+ * A function that takes a `platform` argument decides for a target platform,
+ * so it must not use the host's path rules (#175 resolveSmokeBaseDir failed
+ * on the Windows runner because of a bare resolve()).
+ * @returns {Violation[]}
+ */
+export function checkHostPathInPlatformFunction(
+  file,
+  text,
+  today = new Date(),
+) {
+  const names = importedPathNames(text);
+  const out = [];
+  for (const fn of functionBodies(text)) {
+    if (!/\bplatform\b/.test(fn.params)) continue;
+    for (const name of names) {
+      for (const m of fn.body.matchAll(
+        new RegExp(`(?<![.\\w])${name}\\s*\\(`, "g"),
+      )) {
+        const v = withException(
+          "host-path-in-platform-function",
+          file,
+          text,
+          fn.start + m.index,
+          `${name}() uses the host OS path rules inside a function that takes \`platform\`. Use pathFor(platform).${name}() from scripts/platform-path.mjs`,
+          today,
+        );
+        if (v) out.push(v);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The Windows clipboard turns text/plain line breaks into CRLF (#144), so
+ * e2e specs that read clipboard text must normalise it with normalizeEol().
+ * @returns {Violation[]}
+ */
+export function checkClipboardEol(file, text, today = new Date()) {
+  if (file === "tests/e2e/helpers.ts") return [];
+  const reads =
+    /\bclipboard\.readText\s*\(|\bclip\.plain\b|\bgetData\(\s*["']text\/plain["']\s*\)/.exec(
+      text,
+    );
+  if (!reads || /\bnormalizeEol\b/.test(text)) return [];
+  const v = withException(
+    "clipboard-eol",
+    file,
+    text,
+    reads.index,
+    "This spec reads clipboard text, which is CRLF on Windows. Wrap it: import { normalizeEol } from './helpers' and compare normalizeEol(text)",
+    today,
+  );
+  return v ? [v] : [];
+}
+
+export function checkRepo(root = ".", today = new Date()) {
+  /** @type {Violation[]} */
+  const out = [];
+  const rel = (p) => relative(root, p).split("\\").join("/");
+  for (const p of walk(join(root, "tests/e2e"), (f) => f.endsWith(".ts"))) {
+    const file = rel(p);
+    const text = readFileSync(p, "utf8");
+    out.push(
+      ...checkNoWallClockWait(file, text, today),
+      ...checkClipboardEol(file, text, today),
+    );
+  }
+  const nodeFiles = [
+    ...walk(join(root, "scripts"), (f) => f.endsWith(".mjs")),
+    ...walk(
+      join(root, "tests"),
+      (f) => f.endsWith(".mjs") && !f.includes("/e2e/"),
+    ),
+  ];
+  for (const p of nodeFiles) {
+    // This rule's own fixtures contain the bad code on purpose.
+    if (rel(p) === "tests/check-rules.test.mjs") continue;
+    out.push(
+      ...checkHostPathInPlatformFunction(
+        rel(p),
+        readFileSync(p, "utf8"),
+        today,
+      ),
+    );
+  }
+  return out;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const violations = checkRepo(".");
+  for (const v of violations)
+    console.error(`✗ [${v.rule}] ${v.file}:${v.line}  ${v.message}`);
+  if (violations.length) process.exit(1);
+  console.log("rules: ok");
+}
