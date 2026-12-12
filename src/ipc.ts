@@ -178,6 +178,8 @@ export interface RecoveryEntry {
   path: string | null;
   content: string;
   savedAtMs: number;
+  /** #200: hash of the disk file this copy was based on; null for untitled or older entries. */
+  baselineHash?: string | null;
 }
 
 export type SidebarTab = "tree" | "list" | "outline" | "search";
@@ -1464,15 +1466,22 @@ export async function writeRecovery(
   docId: string,
   content: string,
   path: string | null = null,
+  baselineHash: string | null = null,
 ): Promise<null> {
   if (isTauri()) {
-    return invoke<null>("write_recovery", { docId, path, content });
+    return invoke<null>("write_recovery", {
+      docId,
+      path,
+      content,
+      baselineHash,
+    });
   }
   validateDocId(docId);
   const entry: RecoveryEntry = {
     docId,
     path,
     content,
+    baselineHash,
     savedAtMs: nextMockTimestampMs(),
   };
   mockRecovery.set(docId, entry);

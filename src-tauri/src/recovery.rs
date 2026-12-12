@@ -18,6 +18,10 @@ pub struct RecoveryEntry {
     pub path: Option<String>,
     pub content: String,
     pub saved_at_ms: u64,
+    /// #200: hash of the file on disk the tab was based on when this copy was written.
+    /// None for untitled documents and for entries written before this field existed.
+    #[serde(default)]
+    pub baseline_hash: Option<String>,
 }
 
 fn validate_doc_id(doc_id: &str) -> Result<(), AppError> {
@@ -52,6 +56,7 @@ pub fn write_recovery_in(
     doc_id: &str,
     path: Option<String>,
     content: &str,
+    baseline_hash: Option<String>,
 ) -> Result<(), AppError> {
     validate_doc_id(doc_id)?;
     let recovery_dir = app_data_dir.join("recovery");
@@ -62,6 +67,7 @@ pub fn write_recovery_in(
         path,
         content: content.to_string(),
         saved_at_ms: next_timestamp_ms(),
+        baseline_hash,
     };
 
     let json = serde_json::to_string_pretty(&entry)?;
@@ -135,12 +141,13 @@ pub fn write_recovery(
     doc_id: String,
     path: Option<String>,
     content: String,
+    baseline_hash: Option<String>,
 ) -> Result<(), AppError> {
     let app_data_dir = app
         .path()
         .app_data_dir()
         .map_err(|e| AppError::invalid_path(e.to_string()))?;
-    write_recovery_in(&app_data_dir, &doc_id, path, &content)
+    write_recovery_in(&app_data_dir, &doc_id, path, &content, baseline_hash)
 }
 
 #[tauri::command]
@@ -173,12 +180,13 @@ mod tests {
 
         assert!(list_recovery_in(dir.path()).unwrap().is_empty());
 
-        write_recovery_in(dir.path(), "doc-1", None, "# 未命名草稿 1").expect("write doc-1");
+        write_recovery_in(dir.path(), "doc-1", None, "# 未命名草稿 1", None).expect("write doc-1");
         write_recovery_in(
             dir.path(),
             "doc-2",
             Some("/tmp/notes/a.md".to_string()),
             "# 已命名草稿 2\r\n第二行",
+            Some("abc123".to_string()),
         )
         .expect("write doc-2");
 
@@ -188,6 +196,8 @@ mod tests {
         assert_eq!(list[0].doc_id, "doc-2");
         assert_eq!(list[0].path.as_deref(), Some("/tmp/notes/a.md"));
         assert_eq!(list[0].content, "# 已命名草稿 2\r\n第二行");
+        assert_eq!(list[0].baseline_hash.as_deref(), Some("abc123"));
+        assert_eq!(list[1].baseline_hash, None);
         assert_eq!(list[1].doc_id, "doc-1");
         assert_eq!(list[1].path, None);
         assert_eq!(list[1].content, "# 未命名草稿 1");
@@ -213,7 +223,7 @@ mod tests {
     #[test]
     fn skips_corrupted_recovery_json_files() {
         let dir = tempdir().expect("tempdir");
-        write_recovery_in(dir.path(), "valid-doc", None, "# Valid content")
+        write_recovery_in(dir.path(), "valid-doc", None, "# Valid content", None)
             .expect("write valid-doc");
 
         let broken_path = dir.path().join("recovery").join("corrupted.json");
@@ -226,10 +236,26 @@ mod tests {
     }
 
     #[test]
+    fn reads_recovery_files_written_before_baseline_hash_existed() {
+        let dir = tempdir().expect("tempdir");
+        let recovery_dir = dir.path().join("recovery");
+        fs::create_dir_all(&recovery_dir).unwrap();
+        fs::write(
+            recovery_dir.join("old.json"),
+            r#"{"docId":"old","path":"/tmp/kalamos-test/a.md","content":"x","savedAtMs":1}"#,
+        )
+        .unwrap();
+
+        let list = list_recovery_in(dir.path()).expect("list recovery");
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].baseline_hash, None);
+    }
+
+    #[test]
     fn rejects_invalid_doc_id() {
         let dir = tempdir().expect("tempdir");
         for bad in ["", "  ", "../escape", "a/b", "a\\b"] {
-            let err = write_recovery_in(dir.path(), bad, None, "x").unwrap_err();
+            let err = write_recovery_in(dir.path(), bad, None, "x", None).unwrap_err();
             assert_eq!(err.kind, ErrorKind::InvalidPath);
         }
     }

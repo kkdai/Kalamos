@@ -1,6 +1,6 @@
-//! Real-code reproductions for the findings of formal/save-safety (see
-//! .claude/skills/save-safety-formal/SKILL.md).  These tests pin the CURRENT behavior of a known
-//! gap; when the gap is fixed, the assertion flips and the test must be rewritten to assert the fix.
+//! Real-code checks for formal/save-safety (see .claude/skills/save-safety-formal/SKILL.md).
+//! `known_gap_*` tests pin the CURRENT behavior of a known gap; when the gap is fixed, the
+//! assertion flips and the test must be rewritten to assert the fix.
 
 use std::fs;
 
@@ -54,32 +54,30 @@ fn known_gap_external_write_after_hash_check_is_overwritten_without_history() {
     );
 }
 
-/// Finding `finding-recovered-tab-history-throttled`: when the client sends no expected_hash
-/// (recovered tab) and the autosave falls inside the throttle window, the overwritten external
-/// content is not kept in history either.
+/// #200 (formal case `recovered-tab-checked-save`): a restored recovery copy sends the hash it
+/// was based on, so an autosave inside the history throttle window is refused with Conflict and
+/// the external edit stays on disk.
 #[test]
-fn known_gap_unchecked_autosave_inside_throttle_window_drops_external_content() {
+fn recovered_autosave_with_baseline_hash_conflicts_and_keeps_external_content() {
     let app_data = tempdir().unwrap();
     let work = tempdir().unwrap();
     let file = work.path().join("throttled.md");
     let path = file.to_str().unwrap();
-    let run = |content: &str, is_autosave: bool, now: u64| {
-        save_file_checked_impl(path, content, None, |_| {
+    let run = |content: &str, expected: Option<&str>, is_autosave: bool, now: u64| {
+        save_file_checked_impl(path, content, expected, |_| {
             snapshot_before_save_in(app_data.path(), path, content, is_autosave, &policy(), now)
                 .unwrap();
         })
         .unwrap()
     };
-    run("# V1\n", false, 1_000);
-    run("# V2\n", false, 2_000); // snapshots V1
+    run("# V1\n", None, false, 1_000);
+    let v2 = run("# V2\n", None, false, 2_000); // snapshots V1
+    let SaveFileResult::Saved { hash: baseline, .. } = v2 else {
+        panic!("V2 must save");
+    };
     fs::write(&file, "# External edit\n").unwrap();
-    run("# Recovered draft\n", true, 10_000); // expected_hash None, throttled
+    let result = run("# Recovered draft\n", Some(&baseline), true, 10_000);
 
-    assert_eq!(fs::read_to_string(&file).unwrap(), "# Recovered draft\n");
-    let kept: Vec<String> = list_history_in(app_data.path(), path)
-        .unwrap()
-        .iter()
-        .map(|v| read_history_version_in(app_data.path(), path, &v.id).unwrap())
-        .collect();
-    assert!(!kept.iter().any(|c| c == "# External edit\n"));
+    assert!(matches!(result, SaveFileResult::Conflict { .. }));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "# External edit\n");
 }
