@@ -37,6 +37,7 @@ const OFF = {
   MaxId: 4,
   AllowRaceInWrite: false,
   AllowRecoveredStart: false,
+  MutRecoveredNoBaseline: false,
   MutNoExpectedHash: false,
   MutNoHistory: false,
   MutNoSavingGuard: false,
@@ -79,15 +80,22 @@ const CASES = [
     inv: ["NoLostUnsavedEdit"],
   },
   {
-    name: "finding-recovered-tab-unchecked-save",
-    kind: "finding",
+    // #200: restoreRecovery carries the recovery entry's disk hash, so the first autosave is checked.
+    name: "recovered-tab-checked-save",
+    kind: "pass",
     set: { AllowRecoveredStart: true },
+    inv: ALL,
+  },
+  {
+    name: "mutant-recovered-tab-no-baseline",
+    kind: "mutant",
+    set: { AllowRecoveredStart: true, MutRecoveredNoBaseline: true },
     inv: ["NoSilentOverwrite"],
   },
   {
-    name: "finding-recovered-tab-history-throttled",
-    kind: "finding",
-    set: { AllowRecoveredStart: true },
+    name: "mutant-recovered-tab-no-baseline-history",
+    kind: "mutant",
+    set: { AllowRecoveredStart: true, MutRecoveredNoBaseline: true },
     inv: ["HistoryBeforeOverwrite"],
   },
   {

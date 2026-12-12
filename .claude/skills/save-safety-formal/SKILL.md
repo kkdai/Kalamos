@@ -8,7 +8,7 @@ description: Formal check (TLA+/TLC) of Kalamos save safety — save_file_checke
 Run: `node formal/save-safety/run.mjs` (about 5 s; add `--trace` to print each counterexample as a step list).
 Freshness: `node formal/save-safety/sync-check.mjs` (exit 1 = the model may be stale).
 
-Sync commit: 511d815673637265571a54cf5001e5c2141689d6
+Sync commit: a7ee5e985f9385c53d04c726f12db57fc14b3020
 
 Needs Java 11+ (macOS: `brew install openjdk`; the runner also finds Homebrew's keg-only copy). The runner downloads `tla2tools.jar` v1.8.0 to `.tools/` (git-ignored) and checks its SHA-256. Read every TLC result with the `/statechart` skill. Do not commit the jar.
 
@@ -30,6 +30,7 @@ Needs Java 11+ (macOS: `brew install openjdk`; the runner also finds Homebrew's 
 | `RustCheck` | `src-tauri/src/files.rs` `save_file_checked_impl` (hash compare → `Conflict` / `Missing`) |
 | `RustWrite` | `files.rs` `save_file_checked` closure: `history::snapshot_before_save_in` (dedupe, autosave throttle), `FileWatcherManager::record_self_write`, then `save_file_impl` (atomic rename) |
 | `CheckMissing`, `CheckSame`, `CheckBaseline`, `CheckDiverged` | `evaluateDiskCheck` in `external-change-state.ts`, called by `checkTabExternalChange` in `main.ts` (skipped while `tab.saving`) |
+| `Init` (recovered branch) | `main.ts` `restoreRecovery` (#200): baseline from `entry.baselineHash` (`UNKNOWN_RECOVERY_BASELINE_HASH` when absent), then `checkTabExternalChange`, then `scheduleNamedAutosave` only if `canAutosave`; `src-tauri/src/recovery.rs` stores `baseline_hash` |
 | `ApplyReload`, `AbortReload` | the `autoReload` branch of `checkTabExternalChange` (re-checks `isSessionDirty` after `openFileSnapshot`) |
 | `UserReload` | banner "load disk version" |
 | `ExtWrite`, `ExtRevert`, `ExtDelete`, `Tick`, `UserEdit` | other programs, history throttle window (5 min), typing |
@@ -56,20 +57,20 @@ Bounds: one tab, one file, 4 distinct contents (`MaxId = 4`: edits plus external
 | `mutant-no-autosave-guard` | autosave ignores `canAutosave`, timers survive conflict | `NoAutosaveWhileConflict` |
 | `mutant-no-dirty-recheck` | autoReload skips the "user typed meanwhile" check | `NoLostUnsavedEdit` |
 | `mutant-no-saving-guard` | disk check runs while `tab.saving` | `NoSpuriousExternalChange` |
+| `mutant-recovered-tab-no-baseline` | `restoreRecovery` builds the tab with `baseline = null` (code before #200) | `NoSilentOverwrite` |
+| `mutant-recovered-tab-no-baseline-history` | same, with the autosave inside the history throttle window | `HistoryBeforeOverwrite` |
 
-## Findings: the current code breaks two properties (product code was not changed)
+`recovered-tab-checked-save` is a `pass` case with every property: the tab starts as a restored recovery copy (disk untouched, or changed by another program since the crash; entry with or without a hash).
+
+## Findings: the current code breaks one property (product code was not changed)
 
 `run.mjs` runs these as `finding-*` and expects them to fail. When a finding is fixed, the case starts passing and `run.mjs` reports BAD: move it to a `pass` case.
 
-1. **Recovered tab saves without a hash check** (`finding-recovered-tab-unchecked-save`, `-history-throttled`).
-   1. App crashes with an unsaved named document; another program edits the `.md` file.
-   2. Restart, click "Restore": `restoreRecovery()` builds the tab with `baseline = null` and calls `scheduleNamedAutosave`.
-   3. One second later `persistFileToPath` computes `expectedHash = null` (`main.ts`: `tab.external.baseline?.hash ?? null`), so `save_file_checked_impl` skips the comparison and overwrites. `evaluateDiskCheck` also returns `noop` while `baseline === null`, so no banner ever appears.
-   4. The external version survives only if `snapshot_before_save_in` runs; an autosave inside the 5-minute throttle window skips it, and the external edit is gone.
-   Reproduced on real code: `src/external-changes/save-safety-findings.test.ts` and `known_gap_unchecked_autosave_inside_throttle_window_drops_external_content` in `src-tauri/tests/save_safety_findings.rs`.
-2. **Hash check and rename are not atomic** (`finding-rust-check-then-write-race`).
+1. **Hash check and rename are not atomic** (`finding-rust-check-then-write-race`).
    `save_file_checked_impl` compares the hash, runs `before_write` (snapshot), then renames. A program that writes the file after the snapshot and before the rename is overwritten with no `Conflict` and no history entry. The window is milliseconds, so it is rare, but the model proves the interleaving exists.
    Reproduced: `known_gap_external_write_after_hash_check_is_overwritten_without_history` in `src-tauri/tests/save_safety_findings.rs`.
+
+Fixed: **restored recovery copies saved without a hash check** (#200). `restoreRecovery()` used to build the tab with `baseline = null`, so the first autosave sent no `expected_hash` and `evaluateDiskCheck` never raised a banner. Now recovery entries store `baselineHash` (the disk hash the draft was based on) and `restoreRecovery` uses it as the baseline, runs `checkTabExternalChange`, and arms autosave only while `canAutosave`. Entries written before the fix have no hash and get an unmatchable one: if the disk differs from the draft the conflict banner shows (an unchanged disk also shows it; accepted, only legacy entries; the model covers the changed-disk case only). Real-code checks: `src/external-changes/save-safety-findings.test.ts` and `recovered_autosave_with_baseline_hash_conflicts_and_keeps_external_content` in `src-tauri/tests/save_safety_findings.rs`.
 
 ## When the code changed
 
