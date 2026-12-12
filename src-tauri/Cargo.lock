@@ -2245,7 +2245,7 @@ dependencies = [
 
 [[package]]
 name = "kalamos"
-version = "0.15.2"
+version = "0.15.3"
 dependencies = [
  "base64 0.22.1",
  "block2",
