@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   checkClipboardEol,
   checkHostPathInPlatformFunction,
+  checkLangMarkdownUse,
   checkNoWallClockWait,
   checkRepo,
 } from "../scripts/check-rules.mjs";
@@ -96,6 +97,38 @@ test("past mistake (#144): clipboard text compared without normalising CRLF", ()
     checkClipboardEol(
       "tests/e2e/copy.spec.ts",
       `import { normalizeEol } from "./helpers";\n${before}`,
+      TODAY,
+    ),
+    [],
+  );
+});
+
+// --- lang-markdown-stub (#192) ---
+test("past mistake (#192): link-autocomplete.ts called the stubbed markdown()", () => {
+  // Verbatim from 7c51627^:src/editor/link-autocomplete.ts
+  const before = `import { markdown, markdownLanguage } from "@codemirror/lang-markdown";`;
+  const v = checkLangMarkdownUse(
+    "src/editor/link-autocomplete.ts",
+    before,
+    TODAY,
+  );
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /createMarkdownSupport\(\)/);
+});
+
+test("other ways to reach markdown() are caught too; safe exports are not", () => {
+  for (const bad of [
+    `import * as lm from "@codemirror/lang-markdown";`,
+    `const m = await import("@codemirror/lang-markdown");`,
+    `export { markdown } from "@codemirror/lang-markdown";`,
+    `import { markdown as md } from "@codemirror/lang-markdown";`,
+  ]) {
+    assert.equal(checkLangMarkdownUse("src/a.ts", bad, TODAY).length, 1, bad);
+  }
+  assert.deepEqual(
+    checkLangMarkdownUse(
+      "src/a.ts",
+      `import { markdownLanguage, pasteURLAsLink } from "@codemirror/lang-markdown";`,
       TODAY,
     ),
     [],

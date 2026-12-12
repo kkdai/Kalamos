@@ -163,6 +163,61 @@ export function checkClipboardEol(file, text, today = new Date()) {
   return v ? [v] : [];
 }
 
+// The production build swaps @codemirror/lang-markdown's html() for a stub
+// that throws (scripts/lazy-markdown-html-plugin.mjs). markdown() reaches it,
+// and dev servers and unit tests do not apply the plugin, so a call passes
+// every test but kills the shipped app (0.15.0, #192). Only these exports are
+// known to be safe; anything else, and every non-static form of import, fails.
+const LANG_MARKDOWN_SAFE_EXPORTS = new Set([
+  "markdownLanguage",
+  "commonmarkLanguage",
+  "pasteURLAsLink",
+  "deleteMarkupBackward",
+  "insertNewlineContinueMarkupCommand",
+]);
+
+/**
+ * @returns {Violation[]}
+ */
+export function checkLangMarkdownUse(file, text, today = new Date()) {
+  const out = [];
+  const fix =
+    "Use createMarkdownSupport() from src/editor/markdown-lang.ts instead of markdown()";
+  const flag = (index, message) => {
+    const v = withException(
+      "lang-markdown-stub",
+      file,
+      text,
+      index,
+      `${message}. ${fix}`,
+      today,
+    );
+    if (v) out.push(v);
+  };
+  for (const m of text.matchAll(
+    /import\s*\{([^}]*)\}\s*from\s*["']@codemirror\/lang-markdown["']/g,
+  )) {
+    for (const part of m[1].split(",")) {
+      const name = part.trim().split(/\s+as\s+/)[0];
+      if (name && !LANG_MARKDOWN_SAFE_EXPORTS.has(name)) {
+        flag(
+          m.index,
+          `"${name}" from @codemirror/lang-markdown is not known to survive the production build`,
+        );
+      }
+    }
+  }
+  for (const m of text.matchAll(
+    /import\s*\*\s*as\s+\w+\s*from\s*["']@codemirror\/lang-markdown["']|import\s*\(\s*["']@codemirror\/lang-markdown["']\s*\)|require\s*\(\s*["']@codemirror\/lang-markdown["']\s*\)|export\s*(?:\*|\{[^}]*\})\s*from\s*["']@codemirror\/lang-markdown["']/g,
+  )) {
+    flag(
+      m.index,
+      "namespace, dynamic or re-exported use of @codemirror/lang-markdown can reach the stubbed markdown()",
+    );
+  }
+  return out;
+}
+
 export function checkRepo(root = ".", today = new Date()) {
   /** @type {Violation[]} */
   const out = [];
@@ -174,6 +229,12 @@ export function checkRepo(root = ".", today = new Date()) {
       ...checkNoWallClockWait(file, text, today),
       ...checkClipboardEol(file, text, today),
     );
+  }
+  for (const p of walk(
+    join(root, "src"),
+    (f) => /\.(ts|mts|js|mjs)$/.test(f) && !/\.test\./.test(f),
+  )) {
+    out.push(...checkLangMarkdownUse(rel(p), readFileSync(p, "utf8"), today));
   }
   const nodeFiles = [
     ...walk(join(root, "scripts"), (f) => f.endsWith(".mjs")),
