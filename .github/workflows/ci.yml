@@ -60,6 +60,9 @@ jobs:
       - name: Build frontend dist
         run: npm run build
 
+      - name: Check startup bundle size budget
+        run: node scripts/check-bundle-size.mjs
+
       - name: Run Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
@@ -83,3 +86,35 @@ jobs:
         env:
           CI: "1"
         run: npx playwright test
+
+  repo-rules:
+    name: repo-rules (source rules and privacy scan)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      # Source rules and changeset format: the same command as locally.
+      - name: Check source rules and changesets
+        run: npm run check:rules
+
+      # Same scanner and rules as the maintainer's pre-commit hook, applied to
+      # the lines this pull request (or push) adds.
+      - name: Privacy scan of added lines
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            python3 scripts/privacy_scan.py --diff "origin/$BASE_REF"
+          else
+            python3 scripts/privacy_scan.py --diff "$BEFORE_SHA"
+          fi

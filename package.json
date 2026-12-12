@@ -16,7 +16,10 @@
     "bench": "node tests/bench/run.mjs",
     "changeset": "changeset",
     "version-packages": "changeset version && node scripts/sync-version.mjs",
-    "check:changesets": "node scripts/check-changesets.mjs"
+    "check:changesets": "node scripts/check-changesets.mjs",
+    "check:privacy": "python3 scripts/privacy_scan.py --diff origin/main",
+    "check:rules": "node scripts/check-rules.mjs && node scripts/check-changesets.mjs",
+    "check:bundle": "node scripts/check-bundle-size.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
