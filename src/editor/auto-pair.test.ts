@@ -230,17 +230,22 @@ describe("ED-09 settings in the app", () => {
     app = null;
   });
 
-  it("defaults: brackets on, markdown off; toggles are live, persisted and announced", async () => {
+  it("defaults: brackets and markdown on; toggles are live, persisted and announced", async () => {
     app = createKalamosApp(document);
     await app.init();
     const editor = app.editor;
     expect(editor.isAutoPairBrackets()).toBe(true);
-    expect(editor.isAutoPairMarkdown()).toBe(false);
+    expect(editor.isAutoPairMarkdown()).toBe(true);
 
     editor.setContent("");
     editor.setCursor(0);
     type(editor.view, "(");
     expect(editor.getContent()).toBe("()");
+
+    editor.setContent("a ");
+    editor.setCursor(2);
+    type(editor.view, "`");
+    expect(editor.getContent()).toBe("a ``");
 
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -270,17 +275,21 @@ describe("ED-09 settings in the app", () => {
       }),
     );
     await new Promise((r) => setTimeout(r, 0));
-    expect(editor.isAutoPairMarkdown()).toBe(true);
-    expect(app.getStatusText()).toBe(AUTO_PAIR_MARKDOWN_MESSAGE(true));
-    expect(app.getStatusText()).toBe("自動配對 Markdown 符號：開");
-    expect((await getSettings()).autoPairMarkdown).toBe(true);
+    expect(editor.isAutoPairMarkdown()).toBe(false);
+    expect(app.getStatusText()).toBe(AUTO_PAIR_MARKDOWN_MESSAGE(false));
+    expect(app.getStatusText()).toBe("自動配對 Markdown 符號：關");
+    expect((await getSettings()).autoPairMarkdown).toBe(false);
+    editor.setContent("a ");
+    editor.setCursor(2);
+    type(editor.view, "`");
+    expect(editor.getContent()).toBe("a `");
 
     // Restored on the next start.
     app.destroy();
     app = createKalamosApp(document);
     await app.init();
     expect(app.editor.isAutoPairBrackets()).toBe(false);
-    expect(app.editor.isAutoPairMarkdown()).toBe(true);
+    expect(app.editor.isAutoPairMarkdown()).toBe(false);
   });
 });
 

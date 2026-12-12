@@ -50,12 +50,18 @@ describe("#147 welcome document & first-launch behavior", () => {
     expect(zhMac).toContain("歡迎使用 Kalamos");
     expect(zhMac).toContain("⌘P");
     expect(zhMac).toContain("⌘T");
+    expect(zhMac).toContain("⌘Z");
     expect(zhMac).toContain("⌥⌘/");
+    expect(zhMac).toContain("自動配對 Markdown 符號");
     expect(zhWin).toContain("Ctrl+P");
     expect(zhWin).toContain("Ctrl+T");
+    expect(zhWin).toContain("Ctrl+Z");
     expect(zhWin).toContain("Ctrl+Alt+/");
     expect(enMac).toContain("Welcome to Kalamos");
+    expect(enMac).toContain("Markdown symbol auto-pairing");
+    expect(enMac).toContain("⌘Z");
     expect(enWin).toContain("Ctrl+P");
+    expect(enWin).toContain("Ctrl+Z");
   });
 
   it("both zh-TW and en welcome documents parse with all required Markdown features", async () => {
@@ -110,7 +116,9 @@ describe("#147 welcome document & first-launch behavior", () => {
     expect(app.editor.getContent()).toContain("# 歡迎使用 Kalamos");
     expect(app.getTabs()).toHaveLength(1);
     expect(app.getTabs()[0].label).toBe("歡迎使用 Kalamos");
-    expect((await getSettings()).welcomeShown).toBe(true);
+    const saved = await getSettings();
+    expect(saved.welcomeShown).toBe(true);
+    expect(saved.seenNotices).toContain("auto-pair-markdown");
 
     // Second launch does NOT reopen the welcome document.
     app.destroy();
