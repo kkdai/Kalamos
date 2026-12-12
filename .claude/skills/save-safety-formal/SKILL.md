@@ -8,7 +8,7 @@ description: Formal check (TLA+/TLC) of Kalamos save safety — save_file_checke
 Run: `node formal/save-safety/run.mjs` (about 5 s; add `--trace` to print each counterexample as a step list).
 Freshness: `node formal/save-safety/sync-check.mjs` (exit 1 = the model may be stale).
 
-Sync commit: d3bc68a1db136e2e5b81e9091f902f5dc56cd9a2
+Sync commit: 227b7e758dd0b81620225f310540761ebb3223e9
 
 Needs Java 11+ (macOS: `brew install openjdk`; the runner also finds Homebrew's keg-only copy). The runner downloads `tla2tools.jar` v1.8.0 to `.tools/` (git-ignored) and checks its SHA-256. Read every TLC result with the `/statechart` skill. Do not commit the jar.
 
