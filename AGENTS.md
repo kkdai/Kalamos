@@ -40,3 +40,7 @@ Proposals that do not fit get a reply and the `not-planned: 不符合產品精�
 | 關注點 | 強制驗證機制 | 說明 |
 | --- | --- | --- |
 | 智慧貼上的結構正確性 | fixture 語料（`src/editor/__fixtures__/smart-paste/`）加上不變量與屬性測試（`src/editor/smart-paste-invariants.test.ts`） | 透過 `createMarkdownSupport()` 驗證表格二維格線（含 `colspan`／`rowspan`、`<br>`、儲存格清單）、清單結構與 `<br>` 以外無 HTML 標籤；**新增支援來源或修補貼上結構問題時，必須在 `src/editor/__fixtures__/smart-paste/` 補上對應的表格與清單 fixture**。 |
+
+### Verifying changes in the real app
+
+- **Real-app verification**: for changes that touch Rust IPC, file I/O, the file watcher, smart paste, PDF export or tabs, drive the real macOS app with the `verify` skill (`.claude/skills/verify/SKILL.md`; map in `features/`) instead of relying on IPC-mock Playwright alone. Evidence goes to the gitignored `.verify-evidence/`. When you add a user-facing feature, add or update its file in `.claude/skills/verify/features/`.
