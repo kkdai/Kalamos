@@ -175,13 +175,13 @@ for (const [locale, expectedTitle, expectedHeading] of [
     // Every demonstrated block renders cleanly in live preview (wait on explicit DOM states).
     await expect(page.getByTestId("front-matter-preview")).toBeVisible();
     await expect(page.locator(".k-table-wrapper table")).toBeVisible();
-    await expect(page.getByTestId("math-inline").first()).toBeVisible();
 
     // Scroll to the bottom so CodeMirror mounts the virtualized math, code, and diagram blocks.
     await page.evaluate(() => {
       const scroller = document.querySelector<HTMLElement>(".cm-scroller");
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
     });
+    await expect(page.getByTestId("math-inline").first()).toBeVisible();
     await expect(
       page.locator('[data-testid="math-block"] svg').first(),
     ).toBeVisible();

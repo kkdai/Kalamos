@@ -121,6 +121,7 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
       openTabs: [],
       activeTab: null,
       templatesDir: null,
+      seenNotices: ["auto-pair-markdown"],
     });
 
     await setSettings({ ...updated, focusMode: true, typewriterMode: true });

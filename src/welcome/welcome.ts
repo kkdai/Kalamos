@@ -29,6 +29,10 @@ const PLACEHOLDER_ACTIONS: Record<string, string> = {
   shortcuts: "help.shortcuts",
 };
 
+const STATIC_PLACEHOLDER_ACCELS: Record<string, string> = {
+  undo: "CmdOrCtrl+Z",
+};
+
 /** Returns the localized welcome document with platform-formatted shortcuts from menu-spec.json. */
 export function getWelcomeContent(
   locale: UiLocale = getUiLocale(),
@@ -40,7 +44,9 @@ export function getWelcomeContent(
   const template = WELCOME_RAW[locale] ?? WELCOME_RAW["zh-TW"];
   return template.replace(/\{\{(\w+)\}\}/g, (match, key: string) => {
     const actionId = PLACEHOLDER_ACTIONS[key];
-    const accel = actionId ? actions.get(actionId) : undefined;
+    const accel = actionId
+      ? actions.get(actionId)
+      : STATIC_PLACEHOLDER_ACCELS[key];
     return accel ? formatAccelerator(accel, platform) : match;
   });
 }

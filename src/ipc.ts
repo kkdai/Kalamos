@@ -11,6 +11,10 @@ import {
   type UiLocale,
 } from "./i18n";
 import {
+  FEATURE_NOTICE_IDS,
+  sanitizeSeenNotices,
+} from "./notices/feature-notices";
+import {
   IS_WINDOWS,
   isAbsolutePath,
   isMarkdownFilePath,
@@ -249,6 +253,8 @@ export interface Settings {
   activeTab?: string | null;
   /** #187: custom folder for document templates (`null` = default `templates/`). */
   templatesDir?: string | null;
+  /** #213: feature notice IDs already shown (or skipped on fresh install). */
+  seenNotices?: string[];
 }
 
 export type StartupBehavior = "restoreFolder" | "blank";
@@ -284,6 +290,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openTabs: [],
   activeTab: null,
   templatesDir: null,
+  seenNotices: [...FEATURE_NOTICE_IDS],
 };
 
 export const MAX_EXCERPT_CHARS = 120;
@@ -302,6 +309,7 @@ let mockSettings: Settings = {
   ...DEFAULT_SETTINGS,
   recentFiles: [],
   openTabs: [],
+  seenNotices: [...FEATURE_NOTICE_IDS],
 };
 let mockActiveUiLocale: UiLocale | undefined;
 let mockSystemLocale: string | null = "zh-TW";
@@ -506,7 +514,12 @@ export function resetMockState(): void {
   mockDirs.clear();
   mockRecovery.clear();
   mockCustomThemes.clear();
-  mockSettings = { ...DEFAULT_SETTINGS, recentFiles: [], openTabs: [] };
+  mockSettings = {
+    ...DEFAULT_SETTINGS,
+    recentFiles: [],
+    openTabs: [],
+    seenNotices: [...FEATURE_NOTICE_IDS],
+  };
   mockActiveUiLocale = undefined;
   mockSystemLocale = "zh-TW";
   mockSettingsWriteError = null;
@@ -1544,6 +1557,7 @@ export async function getSettings(): Promise<Settings> {
       })),
       activeTab: toSlashPath(s.activeTab ?? null),
       templatesDir: toSlashPath(s.templatesDir ?? null),
+      seenNotices: sanitizeSeenNotices(s.seenNotices),
     };
   }
   const uiLocale = parseUiLocale(mockSettings.uiLocale);
@@ -1559,6 +1573,7 @@ export async function getSettings(): Promise<Settings> {
     })),
     activeTab: mockSettings.activeTab ?? null,
     templatesDir: mockSettings.templatesDir ?? null,
+    seenNotices: sanitizeSeenNotices(mockSettings.seenNotices),
   };
   if (uiLocale) out.uiLocale = uiLocale;
   else delete out.uiLocale;
@@ -1639,6 +1654,11 @@ export async function setSettings(settings: Settings): Promise<null> {
       settings.templatesDir !== undefined
         ? settings.templatesDir
         : (mockSettings.templatesDir ?? DEFAULT_SETTINGS.templatesDir ?? null),
+    seenNotices: sanitizeSeenNotices(
+      settings.seenNotices ??
+        mockSettings.seenNotices ??
+        DEFAULT_SETTINGS.seenNotices,
+    ),
   };
   return null;
 }
@@ -1657,6 +1677,7 @@ export function seedMockFirstLaunch(): void {
     activeTab: null,
     lastFolder: null,
     welcomeShown: false,
+    seenNotices: [],
   };
 }
 

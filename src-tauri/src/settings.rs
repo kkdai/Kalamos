@@ -166,6 +166,27 @@ where
         .map(ToOwned::to_owned))
 }
 
+fn deserialize_seen_notices<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // A malformed seenNotices entry must not reset unrelated settings.
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    let Some(items) = raw.as_array() else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for item in items {
+        if let Some(s) = item.as_str() {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() && !out.iter().any(|existing| existing == trimmed) {
+                out.push(trimmed.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub const DEFAULT_FONT_SIZE: u32 = 17;
 pub const DEFAULT_CONTENT_WIDTH: u32 = 720;
 pub const DEFAULT_HISTORY_MAX_VERSIONS: u32 = 50;
@@ -241,6 +262,10 @@ pub struct Settings {
     /// #187: custom folder for document templates (`None` = default `templates/` under app data dir).
     #[serde(default, deserialize_with = "deserialize_optional_string")]
     pub templates_dir: Option<String>,
+    /// #213: feature notice IDs already shown (or skipped on fresh install).
+    /// Absent in older settings files on disk, where it defaults to empty.
+    #[serde(default, deserialize_with = "deserialize_seen_notices")]
+    pub seen_notices: Vec<String>,
 }
 
 impl Default for Settings {
@@ -277,6 +302,7 @@ impl Default for Settings {
             open_tabs: Vec::new(),
             active_tab: None,
             templates_dir: None,
+            seen_notices: Vec::new(),
         }
     }
 }
@@ -459,6 +485,7 @@ mod tests {
         assert_eq!(v["openTabs"], serde_json::json!([]));
         assert!(v["activeTab"].is_null());
         assert!(v["templatesDir"].is_null());
+        assert_eq!(v["seenNotices"], serde_json::json!([]));
     }
 
     #[test]
@@ -511,6 +538,7 @@ mod tests {
             ],
             active_tab: Some("/tmp/kalamos-test/Notes/a.md".to_string()),
             templates_dir: Some("/tmp/kalamos-test/templates".to_string()),
+            seen_notices: vec!["auto-pair-markdown".to_string()],
         };
         set_settings_in(dir.path(), &updated).expect("set_settings");
         let loaded = get_settings_in(dir.path()).expect("get_settings");
@@ -747,6 +775,7 @@ mod tests {
         assert!(loaded.open_tabs.is_empty());
         assert_eq!(loaded.active_tab, None);
         assert_eq!(loaded.templates_dir, None);
+        assert!(loaded.seen_notices.is_empty());
     }
 
     #[test]
@@ -1166,5 +1195,73 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
         assert_eq!(raw["templatesDir"], "/tmp/kalamos-test/_templates");
         assert_eq!(get_settings_in(dir.path()).unwrap(), custom);
+    }
+
+    #[test]
+    fn seen_notices_defaults_empty_roundtrips_and_handles_malformed_values() {
+        let dir = tempdir().expect("tempdir");
+        let settings_path = dir.path().join("settings.json");
+
+        // Legacy settings.json with autoPairMarkdown=false and no seenNotices loads cleanly.
+        fs::write(
+            &settings_path,
+            r#"{ "theme": "melan", "autoPairMarkdown": false }"#,
+        )
+        .unwrap();
+        let mut loaded = get_settings_in(dir.path()).expect("load legacy settings");
+        assert!(loaded.seen_notices.is_empty());
+        assert!(!loaded.auto_pair_markdown);
+        assert!(loaded.welcome_shown);
+
+        // Valid seenNotices round-trips in camelCase.
+        loaded.auto_pair_markdown = true;
+        loaded.seen_notices = vec!["auto-pair-markdown".to_string()];
+        set_settings_in(dir.path(), &loaded).expect("save seenNotices");
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(raw["seenNotices"], serde_json::json!(["auto-pair-markdown"]));
+        assert_eq!(raw["autoPairMarkdown"], true);
+        assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
+
+        // Malformed seenNotices values fall back cleanly without discarding other settings.
+        for invalid in [r#""bad""#, "123", "null", "{}"] {
+            fs::write(
+                &settings_path,
+                format!(r#"{{ "theme": "nyx", "fontSize": 20, "seenNotices": {invalid} }}"#),
+            )
+            .unwrap();
+            let recovered = get_settings_in(dir.path()).expect("load malformed seenNotices");
+            assert_eq!(recovered.theme, "nyx");
+            assert_eq!(recovered.font_size, 20);
+            assert!(recovered.seen_notices.is_empty());
+        }
+
+        // Mixed-type / duplicate entries keep only deduplicated non-empty strings.
+        fs::write(
+            &settings_path,
+            r#"{
+                "theme": "papyros",
+                "seenNotices": [123, null, "", "   ", "auto-pair-markdown", "auto-pair-markdown", " future-notice "]
+            }"#,
+        )
+        .unwrap();
+        let sanitized = get_settings_in(dir.path()).expect("load mixed seenNotices");
+        assert_eq!(sanitized.theme, "papyros");
+        assert_eq!(
+            sanitized.seen_notices,
+            vec!["auto-pair-markdown".to_string(), "future-notice".to_string()]
+        );
+
+        // Corrupted type on another field still falls back to defaults without failing startup.
+        fs::write(
+            &settings_path,
+            r#"{ "theme": "melan", "autoPairMarkdown": "not-a-bool" }"#,
+        )
+        .unwrap();
+        let fallback = get_settings_in(dir.path()).expect("fallback on bad field type");
+        assert_eq!(
+            fallback,
+            Settings { welcome_shown: true, ..Settings::default() }
+        );
     }
 }
