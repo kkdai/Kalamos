@@ -119,19 +119,31 @@ test("#18 AC: brackets pair by default; with the setting off typing ( inserts on
   await expect(page.getByTestId("status")).toHaveText("自動配對括號：開");
 });
 
-test("#18 spec: Markdown symbols pair only when enabled (Cmd+Opt+Shift+P)", async ({
+test("#18 spec: Markdown symbols pair by default and can be toggled off (Cmd+Opt+Shift+P)", async ({
   page,
 }) => {
   await setDoc(page, "a ", 2);
+  await page.keyboard.type("**粗體**");
+  expect(await getDoc(page)).toBe("a **粗體**");
+
+  await page.keyboard.press(`${MOD}+Alt+Shift+KeyP`);
+  await expect(page.getByTestId("status")).toHaveText(
+    "自動配對 Markdown 符號：關",
+  );
+  expect(
+    await withIpc<boolean>(
+      page,
+      "return (await ipc.getSettings()).autoPairMarkdown;",
+    ),
+  ).toBe(false);
+  await setDoc(page, "a ", 2);
   await page.keyboard.type("*");
   expect(await getDoc(page)).toBe("a *");
+
   await page.keyboard.press(`${MOD}+Alt+Shift+KeyP`);
   await expect(page.getByTestId("status")).toHaveText(
     "自動配對 Markdown 符號：開",
   );
-  await setDoc(page, "a ", 2);
-  await page.keyboard.type("**粗體**");
-  expect(await getDoc(page)).toBe("a **粗體**");
 });
 
 test("#18 spec: 「 committed through IME composition is inserted once, never duplicated", async ({
@@ -161,7 +173,7 @@ test("#18 spec: 「 committed through IME composition is inserted once, never du
 test("#209 spec: Markdown auto-pair full flow (pair, Cmd+Z escape, Backspace, Delete, unclosed guard, ``` Enter, toggle)", async ({
   page,
 }) => {
-  // Open Preferences > Editor, check hint text, enable autoPairMarkdown.
+  // Open Preferences > Editor, check hint text, verify autoPairMarkdown is enabled by default.
   await page.keyboard.press(`${MOD}+Comma`);
   await expect(page.getByTestId("preferences")).toBeVisible();
   await page.getByTestId("pref-tab-editor").click();
@@ -170,8 +182,7 @@ test("#209 spec: Markdown auto-pair full flow (pair, Cmd+Z escape, Backspace, De
     /按 (?:⌘Z|Ctrl\+Z) 可以只移除自動補上的符號/,
   );
   const mdToggle = page.getByTestId("pref-auto-pair-markdown");
-  await expect(mdToggle).not.toBeChecked();
-  await mdToggle.check();
+  await expect(mdToggle).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("preferences")).toHaveCount(0);
 
@@ -248,12 +259,7 @@ test("#209 spec: Markdown auto-pair full flow (pair, Cmd+Z escape, Backspace, De
 test("#209 spec: does not affect autoPairBrackets or table cell editing", async ({
   page,
 }) => {
-  await page.keyboard.press(`${MOD}+Alt+Shift+KeyP`);
-  await expect(page.getByTestId("status")).toHaveText(
-    "自動配對 Markdown 符號：開",
-  );
-
-  // Brackets + Markdown symbols cooperate cleanly.
+  // Brackets + Markdown symbols (both enabled by default) cooperate cleanly.
   await setDoc(page, "", 0);
   await page.keyboard.type("「`code`」 (**粗體**)");
   expect(await getDoc(page)).toBe("「`code`」 (**粗體**)");

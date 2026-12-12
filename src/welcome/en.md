@@ -5,7 +5,7 @@ tags: [Markdown, Quick Start]
 
 # Welcome to Kalamos
 
-Kalamos is a calm, local-first Markdown editor. Click any block to edit its raw Markdown, and move the cursor away to see clean **live preview**—including *italics*, **bold**, and `inline code`.
+Kalamos is a calm, local-first Markdown editor. Click any block to edit its raw Markdown, and move the cursor away to see clean **live preview**—including *italics*, **bold**, and `inline code`. Markdown symbol auto-pairing is on by default for `` ` `` and `**` (press {{undo}} right after to remove only the added closer).
 
 > This is an untitled sample document and is not saved to disk. Feel free to experiment—you can reopen it anytime from Help > Welcome Document.
 

@@ -1,0 +1,177 @@
+/* #213: non-blocking one-time feature notice banner.
+   Styled strictly with Kalamos theme tokens (Papyros / Melan / Nyx / custom). */
+
+.k-feature-notice-banner {
+  display: none;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--k-divider, #d9cdb3);
+  background-color: var(--k-surface, #ede4cf);
+  /* biome-ignore lint/suspicious/noDuplicateProperties: fallback for WebKit without color-mix */
+  background-color: color-mix(
+    in srgb,
+    var(--k-accent, #5e7a4a) 8%,
+    var(--k-surface, #ede4cf)
+  );
+  box-shadow: inset 3px 0 0 var(--k-accent, #5e7a4a);
+  color: var(--k-text, #2b2622);
+  font-family: var(--k-font-ui, Inter, "Noto Sans TC", sans-serif);
+  font-size: 13px;
+  line-height: 1.5;
+  transition: padding-left var(--k-transition, 180ms ease-out);
+}
+
+.k-feature-notice-banner[data-visible="true"] {
+  display: flex;
+}
+
+/* When the tab bar is hidden (single tab), leave room for the fixed top-right theme button. */
+.k-tabbar[data-visible="false"] ~ .k-feature-notice-banner {
+  padding-right: calc(16px + 30px + 12px);
+}
+
+/* When the sidebar is open, start the banner after it (like .k-tabbar and .k-external-banner). */
+.k-sidebar[data-visible="true"] ~ .k-feature-notice-banner {
+  padding-left: calc(var(--k-sidebar-width, 260px) + 16px);
+}
+
+/* On Windows, floating top-left quick controls occupy top-left when tab bar is hidden. */
+:has(> .k-sidebar-toggle-widget)
+  > .k-tabbar[data-visible="false"]
+  ~ .k-feature-notice-banner {
+  padding-left: calc(16px + 66px + 12px);
+}
+
+:has(> .k-sidebar-toggle-widget)
+  > .k-sidebar[data-visible="true"]
+  ~ .k-tabbar[data-visible="false"]
+  ~ .k-feature-notice-banner {
+  padding-left: calc(var(--k-sidebar-width, 260px) + 12px + 66px + 12px);
+}
+
+.k-feature-notice-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.k-feature-notice-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--k-accent, #5e7a4a);
+}
+
+.k-feature-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.k-feature-notice-message {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.k-feature-notice-code {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 4px;
+  background-color: var(--k-bg, #f5efe0);
+  font-family: var(--k-font-mono, "JetBrains Mono", ui-monospace, monospace);
+  font-size: 0.92em;
+  line-height: 1.3;
+}
+
+.k-feature-notice-hint {
+  color: var(--k-text-muted, #766c62);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.k-feature-notice-link {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--k-link, #a4552f);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--k-link, #a4552f) 55%,
+    transparent
+  );
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.k-feature-notice-link:hover:not(:disabled) {
+  text-decoration-color: var(--k-link, #a4552f);
+}
+
+.k-feature-notice-link:focus-visible {
+  outline: 2px solid
+    color-mix(in srgb, var(--k-accent, #5e7a4a) 60%, transparent);
+  outline-offset: 1px;
+}
+
+.k-feature-notice-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.k-feature-notice-btn {
+  padding: 5px 12px;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 6px;
+  background-color: var(--k-bg, #f5efe0);
+  color: var(--k-text, #2b2622);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color var(--k-transition-fast, 150ms ease-out),
+    background-color var(--k-transition-fast, 150ms ease-out),
+    filter var(--k-transition-fast, 150ms ease-out);
+}
+
+.k-feature-notice-btn:hover:not(:disabled) {
+  border-color: var(--k-accent, #5e7a4a);
+}
+
+.k-feature-notice-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.k-feature-notice-btn-primary {
+  border-color: var(--k-accent, #5e7a4a);
+  background-color: var(--k-accent, #5e7a4a);
+  color: var(--k-accent-text, var(--k-bg, #f5efe0));
+}
+
+.k-feature-notice-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.k-feature-notice-btn:focus-visible {
+  outline: 2px solid
+    color-mix(in srgb, var(--k-accent, #5e7a4a) 60%, transparent);
+  outline-offset: 1px;
+}

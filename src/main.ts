@@ -154,6 +154,8 @@ import {
   type MenuCommand,
   type MenuDispatcher,
 } from "./menu/menu-dispatch";
+import type { FeatureNoticeBanner } from "./notices/feature-notice-banner";
+import { planFeatureNoticeMigration } from "./notices/feature-notices";
 import { IS_WINDOWS, shortcutLabel, toNativePath, USES_CTRL } from "./platform";
 import {
   clampContentWidth,
@@ -1243,6 +1245,10 @@ export function createKalamosApp(
       fileName: baseNameOf(active.path),
     });
   }
+
+  // ---- #213: one-time feature notice banner (lazy-loaded only when shown) ----
+
+  let featureNoticeBanner: FeatureNoticeBanner | null = null;
 
   function syncWatchedOpenFiles(): void {
     if (destroyed) return;
@@ -3834,8 +3840,16 @@ export function createKalamosApp(
       unlistenFileDrop = unlistenDrop;
     }
     const settings = await getSettings().catch(() => null);
+    const noticeMigration = planFeatureNoticeMigration(settings);
     if (settings) {
-      currentSettings = { ...settings };
+      const effectiveAutoPairMarkdown = noticeMigration.enableAutoPairMarkdown
+        ? true
+        : (settings.autoPairMarkdown ?? true);
+      currentSettings = {
+        ...settings,
+        autoPairMarkdown: effectiveAutoPairMarkdown,
+        seenNotices: noticeMigration.nextSeenNotices,
+      };
       applySystemDarkTheme(settings.systemDarkTheme);
       applyTheme(settings.theme);
       editor.setSourceMode(Boolean(settings.sourceMode), false);
@@ -3845,7 +3859,7 @@ export function createKalamosApp(
       editor.setFocusMode(Boolean(settings.focusMode), false);
       editor.setTypewriterMode(Boolean(settings.typewriterMode), false);
       editor.setAutoPairBrackets(settings.autoPairBrackets ?? true, false);
-      editor.setAutoPairMarkdown(Boolean(settings.autoPairMarkdown), false);
+      editor.setAutoPairMarkdown(effectiveAutoPairMarkdown, false);
       editor.setSmartPaste(settings.smartPaste ?? true, false);
       recentFiles = sanitizeRecentFiles(settings.recentFiles);
       quickOpen.setRecentFiles(recentFiles);
@@ -3907,6 +3921,38 @@ export function createKalamosApp(
     } else {
       pendingRecovery = null;
       setRecoveryBannerVisible(false);
+    }
+    if (!destroyed && noticeMigration.shouldPersist) {
+      const firstNotice = noticeMigration.noticesToShow[0] ?? null;
+      if (firstNotice) {
+        const { mountFeatureNoticeBanner } = await import(
+          "./notices/feature-notice-banner"
+        );
+        if (!destroyed) {
+          featureNoticeBanner = mountFeatureNoticeBanner(
+            firstNotice,
+            editorContainer,
+            {
+              onDisableFeature: async (id) => {
+                if (id !== "auto-pair-markdown") return;
+                editor.setAutoPairMarkdown(false, false);
+                setStatus(AUTO_PAIR_MARKDOWN_MESSAGE(false), false);
+                await persistEditorSettingPatch({ autoPairMarkdown: false });
+              },
+              onOpenPreferences: (tab) => preferences.open(tab),
+              onDismiss: (_id, restoreFocus) => {
+                if (restoreFocus && !destroyed) editor.view.focus();
+              },
+            },
+          );
+        }
+      }
+      if (!destroyed) {
+        await persistEditorSettingPatch({
+          autoPairMarkdown: editor.isAutoPairMarkdown(),
+          seenNotices: noticeMigration.nextSeenNotices,
+        });
+      }
     }
     // #67: listen first, then take what the OS queued before we were ready —
     // the Rust side switches from queueing to emitting inside that call.
@@ -3974,6 +4020,8 @@ export function createKalamosApp(
     window.removeEventListener("focus", onWindowFocusCheck);
     document.removeEventListener("visibilitychange", onVisibilityCheck);
     externalBanner.destroy();
+    featureNoticeBanner?.destroy();
+    featureNoticeBanner = null;
     void watchOpenFiles([]).catch(() => null);
     if (menuSyncTimer !== null) clearTimeout(menuSyncTimer);
     menu.destroy();

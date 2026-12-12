@@ -90,7 +90,7 @@ export interface CreateEditorOptions {
   initialTypewriterMode?: boolean;
   /** ED-09 (default true). */
   initialAutoPairBrackets?: boolean;
-  /** ED-09 (default false). */
+  /** ED-09 (default true). */
   initialAutoPairMarkdown?: boolean;
   /** #174 (default true). */
   initialSmartPaste?: boolean;
@@ -219,7 +219,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
   let focusMode = Boolean(options.initialFocusMode);
   let typewriterMode = Boolean(options.initialTypewriterMode);
   let autoPairBrackets = options.initialAutoPairBrackets ?? true;
-  let autoPairMarkdown = Boolean(options.initialAutoPairMarkdown);
+  let autoPairMarkdown = options.initialAutoPairMarkdown ?? true;
   let smartPaste = options.initialSmartPaste ?? true;
 
   let imageRootDir: string | null = null;
