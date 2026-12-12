@@ -164,7 +164,7 @@
             </div>
             <div class="pillar">
               <h3>External Change Detection</h3>
-              <p>When another app or a sync service changes an open file, Kalamos reloads it for you. If you have unsaved edits too, a banner lets you choose which version to keep, and every save checks the disk first.</p>
+              <p>When another app or a sync service changes an open file, Kalamos reloads it for you. If you have unsaved edits too, a banner lets you choose which version to keep, and every save checks the disk first. If a file changed outside Kalamos after a crash, restoring the recovery file shows the conflict banner instead of overwriting it.</p>
             </div>
             <div class="pillar">
               <h3>Copy as Rich Text</h3>
@@ -511,7 +511,8 @@
               <p>
                 Hover footnotes with click-to-jump, clickable YAML Front Matter cards, Traditional Chinese &amp; English
                 UI switching, <kbd>Ctrl</kbd> + wheel zoom, heading bookmark links (<kbd>Cmd+Shift+C</kbd>), offline
-                GitHub emoji autocomplete (<code>:smile</code>), and smart CJK/ASCII auto-pairing.
+                GitHub emoji autocomplete (<code>:smile</code>), and auto-pairing for ASCII and CJK brackets and quotes plus Markdown
+                symbols (<code>`</code> <code>**</code> <code>_</code> <code>~~</code> and code fences). It is on by default and can be turned off in Preferences; <kbd>Cmd+Z</kbd> right after pairing removes only the auto-added closing symbol, and it stays out of the way when you edit existing text.
               </p>
               <ul class="feature-tags">
                 <li>Front Matter Card</li>
@@ -656,7 +657,7 @@
             </div>
             <div class="showcase-note">
               <strong>You decide on conflicts</strong>
-              <span>Keep your version or load the disk version. Autosave pauses until you choose.</span>
+              <span>Keep your version or load the disk version. Autosave pauses until you choose. Restoring a recovery file after a crash works the same way, so it never overwrites outside edits.</span>
             </div>
             <div class="showcase-note">
               <strong>Deleted or renamed files</strong>
@@ -714,7 +715,7 @@
           <div class="showcase-header">
             <span class="eyebrow">Smart Paste</span>
             <h2 class="section-title">Paste from the web, get clean Markdown</h2>
-            <p class="section-desc">Copy from a web page, Google Docs, Microsoft Word, or GitHub and paste as usual. Kalamos turns headings, bold and italic, strikethrough, code, links, image URLs, lists, quotes, and tables into standard Markdown, with no stray HTML left behind. Need the raw text? Choose <strong>Edit &gt; Paste as Plain Text</strong> (<kbd>Cmd+Opt+Shift+V</kbd>).</p>
+            <p class="section-desc">Copy from a web page, Google Docs, Microsoft Word, or GitHub and paste as usual. Kalamos turns headings, bold and italic, strikethrough, code, links, image URLs, lists, quotes, and tables into standard Markdown, with no stray HTML left behind. Tables from Google Sheets or Excel keep their structure: merged cells are padded with spaces so every value stays in its original column, and line breaks inside cells are kept. Bullets typed with "・" or "-" become a real list. Need the raw text? Choose <strong>Edit &gt; Paste as Plain Text</strong> (<kbd>Cmd+Opt+Shift+V</kbd>).</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
