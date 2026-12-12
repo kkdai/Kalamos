@@ -118,3 +118,36 @@ jobs:
           else
             python3 scripts/privacy_scan.py --diff "$BEFORE_SHA"
           fi
+
+  # Save-safety formal verification (TLA+ / TLC). See .claude/skills/save-safety-formal/SKILL.md.
+  formal-save-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache tla2tools.jar
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .tools/tla2tools-1.8.0.jar
+          key: tla2tools-1.8.0-f2f243b0
+
+      - name: Model is in sync with the code
+        run: node formal/save-safety/sync-check.mjs
+
+      - name: Run TLA+ model (properties, broken variants, known findings)
+        run: node formal/save-safety/run.mjs

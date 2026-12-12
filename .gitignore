@@ -13,3 +13,4 @@ src-tauri/gen/
 service-account*.json
 credentials*.json
 .herdr/
+.tools/

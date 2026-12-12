@@ -55,3 +55,7 @@ Proposals that do not fit get a reply and the `not-planned: 不符合產品精�
 | 只在正式 build 才會壞的呼叫（#192 `markdown()` 被 build plugin 換成會 throw 的 stub） | **已結構化**：`check-rules.mjs` 的 `lang-markdown-stub` 只允許已知安全的 `@codemirror/lang-markdown` 匯出，並擋下 `import *`、動態 `import()`、re-export；`tests/no-markdown-stub-call.test.mjs` 執行它；plugin 的 `buildEnd` 在套件版本變動時讓 build 失敗；真實 App smoke 驗證正式 build 能啟動 | 檢查。plugin 在 build 時才替換，dev 與 vitest 看不到 stub，所以型別與單元測試都抓不到。其他 plugin 沒有替換程式碼（`kalamos-strip-fontsource-woff` 只改 CSS、`kalamos-export-fonts` 是虛擬模組）。 |
 
 **例外**：規則允許在違規行（或上一行）加註解 `rule-exception(<規則 id>): reason="…" expires=YYYY-MM-DD approved-by="…"`，三個欄位都必填且不可過期。**`approved-by` 必須是真人維護者；agent 不得代填**，需要例外時請留空並回報 PM，檢查會一直失敗直到維護者填寫。目前沒有任何例外。
+
+### Formal verification: save safety
+
+Changes to `save_file_checked`, `record_self_write`, history snapshots, `src/external-changes/`, or autosave / `persistFileToPath` in `src/main.ts` must keep the TLA+ model in step. Run `node formal/save-safety/sync-check.mjs` and `node formal/save-safety/run.mjs` (about 5 s, needs Java); the workflow is in `.claude/skills/save-safety-formal/SKILL.md`. Never weaken a property to make `base` pass.
