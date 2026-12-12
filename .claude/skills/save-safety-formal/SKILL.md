@@ -6,9 +6,7 @@ description: Formal check (TLA+/TLC) of Kalamos save safety — save_file_checke
 # Save-safety formal verification
 
 Run: `node formal/save-safety/run.mjs` (about 5 s; add `--trace` to print each counterexample as a step list).
-Freshness: `node formal/save-safety/sync-check.mjs` (exit 1 = the model may be stale).
-
-Sync commit: 227b7e758dd0b81620225f310540761ebb3223e9
+Freshness: `node formal/save-safety/sync-check.mjs` (exit 1 = the model may be stale). It compares a content hash of each covered file with `formal/save-safety/sync.json`, so squash, rebase and cherry-pick cannot break it. There is no sync commit to maintain (#208); never write a commit SHA as the sync reference.
 
 Needs Java 11+ (macOS: `brew install openjdk`; the runner also finds Homebrew's keg-only copy). The runner downloads `tla2tools.jar` v1.8.0 to `.tools/` (git-ignored) and checks its SHA-256. Read every TLC result with the `/statechart` skill. Do not commit the jar.
 
@@ -74,8 +72,8 @@ Fixed: **restored recovery copies saved without a hash check** (#200). `restoreR
 
 ## When the code changed
 
-1. `node formal/save-safety/sync-check.mjs`. If it lists files or anchors, run `git diff 511d815 -- <file>` for each.
+1. `node formal/save-safety/sync-check.mjs`. It lists each covered file whose hash differs from `sync.json` and each missing anchor. Read the change with `git diff origin/main -- <file>` (or `git log -p` on the file).
 2. Decide per change: is a model action different now (new guard, new step, new participant)? Edit `formal/save-safety/SaveSafety.tla` so the action matches the code, keeping one TLA+ action = one indivisible code step.
 3. `node formal/save-safety/run.mjs`. A failing `base` case is either a bug in the new code (read the trace with `/statechart` and translate it into the code's words) or an out-of-date model (the trace shows a step the code cannot take). Never weaken a property or add a constraint just to make `base` pass.
 4. Add a `mutant-*` case for any new guard, and add the new file/anchor to `COVERED` in `sync-check.mjs`.
-5. Only after `base` passes and `sync-check.mjs` is clean, set `Sync commit:` above to the new `git rev-parse HEAD`.
+5. Only after steps 2-4 are done and `run.mjs` passes, run `node formal/save-safety/sync-check.mjs --update` and commit the new `sync.json` with the code. `--update` records whatever the files are now; it does not check the model. Running it without the review above makes the check lie. Merge conflicts in `sync.json`: rebase, re-run steps 1-3 against the merged code, then `--update` again.
