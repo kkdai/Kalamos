@@ -219,7 +219,7 @@ export interface Settings {
   uploadOnInsert?: boolean;
   /** ED-09: auto-close brackets / quotes (default on). */
   autoPairBrackets?: boolean;
-  /** ED-09: auto-close Markdown * _ ` ~ (default off). */
+  /** ED-09: auto-close Markdown * _ ` ~ (default on). */
   autoPairMarkdown?: boolean;
   /** #174: convert pasted HTML (web pages, Google Docs, Word) to Markdown (default on). */
   smartPaste?: boolean;
@@ -269,7 +269,7 @@ export const DEFAULT_SETTINGS: Settings = {
   uploadArgs: [],
   uploadOnInsert: false,
   autoPairBrackets: true,
-  autoPairMarkdown: false,
+  autoPairMarkdown: true,
   smartPaste: true,
   startupBehavior: "restoreFolder",
   autoSave: true,

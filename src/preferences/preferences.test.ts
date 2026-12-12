@@ -20,7 +20,7 @@ function makeValues(
     fontSize: 17,
     contentWidth: 720,
     autoPairBrackets: true,
-    autoPairMarkdown: false,
+    autoPairMarkdown: true,
     smartPaste: true,
     codeLineNumbers: false,
     mathAutoNumber: false,

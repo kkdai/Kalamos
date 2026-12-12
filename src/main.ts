@@ -3845,7 +3845,7 @@ export function createKalamosApp(
       editor.setFocusMode(Boolean(settings.focusMode), false);
       editor.setTypewriterMode(Boolean(settings.typewriterMode), false);
       editor.setAutoPairBrackets(settings.autoPairBrackets ?? true, false);
-      editor.setAutoPairMarkdown(Boolean(settings.autoPairMarkdown), false);
+      editor.setAutoPairMarkdown(settings.autoPairMarkdown ?? true, false);
       editor.setSmartPaste(settings.smartPaste ?? true, false);
       recentFiles = sanitizeRecentFiles(settings.recentFiles);
       quickOpen.setRecentFiles(recentFiles);

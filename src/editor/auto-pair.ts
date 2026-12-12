@@ -6,7 +6,7 @@
  *   the full-width pairs 「」 『』 （） 【】 《》 “” ‘’. Typing the closer over an
  *   auto-inserted closer skips it; Backspace inside an empty pair deletes
  *   both; `'` right after a letter is an apostrophe (`don't`) and is not paired.
- * - Markdown symbols (setting `autoPairMarkdown`, default off): `` ` ``, `*`,
+ * - Markdown symbols (setting `autoPairMarkdown`, default on): `` ` ``, `*`,
  *   `**`, `_`, `~~` plus fenced-code ```` ``` ```` + Enter closing. Auto-inserted
  *   closers are dispatched in an isolated history transaction so one Cmd/Ctrl+Z
  *   removes only the auto-inserted closer while leaving the character the user

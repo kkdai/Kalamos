@@ -262,7 +262,7 @@ impl Default for Settings {
             upload_args: Vec::new(),
             upload_on_insert: false,
             auto_pair_brackets: true,
-            auto_pair_markdown: false,
+            auto_pair_markdown: true,
             smart_paste: true,
             startup_behavior: StartupBehavior::RestoreFolder,
             auto_save: true,
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(v["uploadArgs"], serde_json::json!([]));
         assert_eq!(v["uploadOnInsert"], false);
         assert_eq!(v["autoPairBrackets"], true);
-        assert_eq!(v["autoPairMarkdown"], false);
+        assert_eq!(v["autoPairMarkdown"], true);
         assert_eq!(v["smartPaste"], true);
         assert_eq!(v["startupBehavior"], "restoreFolder");
         assert_eq!(v["autoSave"], true);
@@ -482,7 +482,7 @@ mod tests {
             upload_args: Vec::new(),
             upload_on_insert: true,
             auto_pair_brackets: false,
-            auto_pair_markdown: true,
+            auto_pair_markdown: false,
             smart_paste: false,
             startup_behavior: StartupBehavior::Blank,
             auto_save: false,
@@ -847,15 +847,40 @@ mod tests {
         let mut loaded = get_settings_in(dir.path()).expect("load settings");
         assert!(loaded.focus_mode);
         assert!(loaded.auto_pair_brackets, "brackets default on");
-        assert!(!loaded.auto_pair_markdown, "markdown pairs default off");
+        assert!(loaded.auto_pair_markdown, "markdown pairs default on");
 
         loaded.auto_pair_brackets = false;
-        loaded.auto_pair_markdown = true;
+        loaded.auto_pair_markdown = false;
         set_settings_in(dir.path(), &loaded).expect("save settings");
         let raw: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
         assert_eq!(raw["autoPairBrackets"], false);
-        assert_eq!(raw["autoPairMarkdown"], true);
+        assert_eq!(raw["autoPairMarkdown"], false);
+        assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
+    }
+
+    #[test]
+    fn preserves_explicit_false_auto_pair_markdown_from_settings_file() {
+        let dir = tempdir().expect("tempdir");
+        let settings_path = dir.path().join("settings.json");
+        fs::write(
+            &settings_path,
+            r#"{ "theme": "papyros", "autoPairMarkdown": false }"#,
+        )
+        .expect("write settings.json");
+        let mut loaded = get_settings_in(dir.path()).expect("load settings");
+        assert!(
+            !loaded.auto_pair_markdown,
+            "explicit false must not be overwritten by the new default"
+        );
+        assert!(loaded.auto_pair_brackets);
+
+        // Updating another unrelated setting keeps autoPairMarkdown false.
+        loaded.focus_mode = true;
+        set_settings_in(dir.path(), &loaded).expect("save settings");
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(raw["autoPairMarkdown"], false);
         assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
     }
 
