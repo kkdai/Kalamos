@@ -142,7 +142,7 @@
             </div>
             <div class="pillar">
               <h3>外部修改偵測</h3>
-              <p>檔案被其他程式或同步服務改動時自動重新載入；若你也有未儲存的修改，就以橫幅讓你選擇保留哪個版本，存檔前也會先比對磁碟內容。</p>
+              <p>檔案被其他程式或同步服務改動時自動重新載入；若你也有未儲存的修改，就以橫幅讓你選擇保留哪個版本，存檔前也會先比對磁碟內容。當機後還原復原檔時，如果檔案在外部被改過，會先跳出衝突提示，不會覆寫。</p>
             </div>
             <div class="pillar">
               <h3>複製為富文字</h3>
@@ -442,7 +442,7 @@
 
             <article class="feature-card">
               <h3>細膩的寫作細節</h3>
-              <p>支援懸停預覽與點擊跳轉的註腳、可點擊編輯的 YAML 文件資訊卡片、繁體中文與英文介面切換、<kbd>Ctrl</kbd> + 滾輪縮放、標題書籤連結（<kbd>Cmd+Shift+C</kbd>）、離線 GitHub Emoji 補全（<code>:smile</code>），以及半形與中文全形括號引號自動配對。</p>
+              <p>支援懸停預覽與點擊跳轉的註腳、可點擊編輯的 YAML 文件資訊卡片、繁體中文與英文介面切換、<kbd>Ctrl</kbd> + 滾輪縮放、標題書籤連結（<kbd>Cmd+Shift+C</kbd>）、離線 GitHub Emoji 補全（<code>:smile</code>），以及括號引號（半形與中文全形）與 Markdown 符號（<code>`</code>、<code>**</code>、<code>_</code>、<code>~~</code> 與程式碼圍欄）自動配對。預設開啟，可在偏好設定關閉；補齊後按 <kbd>Cmd+Z</kbd> 只會移除自動補上的結尾，修改既有文字時也不會干擾。</p>
               <ul class="feature-tags">
                 <li>文件資訊卡片</li>
                 <li>繁中／英文介面</li>
@@ -577,7 +577,7 @@
             </div>
             <div class="showcase-note">
               <strong>衝突時由你決定</strong>
-              <span>選擇保留我的版本或載入磁碟版本；決定之前會暫停自動儲存。</span>
+              <span>選擇保留我的版本或載入磁碟版本；決定之前會暫停自動儲存。當機後還原復原檔遇到外部修改時也一樣，不會直接覆寫。</span>
             </div>
             <div class="showcase-note">
               <strong>刪除與改名提示</strong>
@@ -635,7 +635,7 @@
           <div class="showcase-header">
             <span class="eyebrow">智慧貼上</span>
             <h2 class="section-title">從網頁貼上，得到乾淨的 Markdown</h2>
-            <p class="section-desc">從網頁、Google Docs、Microsoft Word 或 GitHub 複製後照常貼上，標題、粗斜體、刪除線、程式碼、連結、圖片網址、清單、引用與表格都會轉成標準 Markdown，不留多餘的 HTML。需要原樣貼上時，選擇「<strong>編輯 &gt; 貼上純文字</strong>」（<kbd>Cmd+Opt+Shift+V</kbd>）。</p>
+            <p class="section-desc">從網頁、Google Docs、Microsoft Word 或 GitHub 複製後照常貼上，標題、粗斜體、刪除線、程式碼、連結、圖片網址、清單、引用與表格都會轉成標準 Markdown，不留多餘的 HTML。從 Google Sheets、Excel 貼上的表格會保留結構：合併儲存格以空格補齊，每個值都留在原本的欄，儲存格內的換行也會保留；用「・」「-」排的條列會轉成清單。需要原樣貼上時，選擇「<strong>編輯 &gt; 貼上純文字</strong>」（<kbd>Cmd+Opt+Shift+V</kbd>）。</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">

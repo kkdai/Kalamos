@@ -142,7 +142,7 @@
             </div>
             <div class="pillar">
               <h3>外部変更の検出</h3>
-              <p>ほかのアプリや同期サービスが開いているファイルを変更すると自動で再読み込み。未保存の変更もある場合はバナーでどちらを残すか選べ、保存前にはディスクの内容を照合します。</p>
+              <p>ほかのアプリや同期サービスが開いているファイルを変更すると自動で再読み込み。未保存の変更もある場合はバナーでどちらを残すか選べ、保存前にはディスクの内容を照合します。クラッシュ後にリカバリファイルを復元するときも、ファイルが外部で変更されていれば上書きせず、まず競合バナーを表示します。</p>
             </div>
             <div class="pillar">
               <h3>リッチテキストとしてコピー</h3>
@@ -442,7 +442,7 @@
 
             <article class="feature-card">
               <h3>細部まで行き届いた執筆体験</h3>
-              <p>ホバー表示＆ジャンプ対応の脚注、クリック編集できる YAML 文書情報カード、繁体字中国語／英語の UI 切り替え、<kbd>Ctrl</kbd> + ホイール拡大・縮小、見出しブックマークコピー（<kbd>Cmd+Shift+C</kbd>）、オフライン GitHub 絵文字補完（<code>:smile</code>）、半角・全角括弧の自動ペア補完を標準搭載しています。</p>
+              <p>ホバー表示＆ジャンプ対応の脚注、クリック編集できる YAML 文書情報カード、繁体字中国語／英語の UI 切り替え、<kbd>Ctrl</kbd> + ホイール拡大・縮小、見出しブックマークコピー（<kbd>Cmd+Shift+C</kbd>）、オフライン GitHub 絵文字補完（<code>:smile</code>）、半角・全角の括弧・引用符と Markdown 記号（<code>`</code>、<code>**</code>、<code>_</code>、<code>~~</code>、コードフェンス）の自動ペア補完を標準搭載しています。デフォルトでオンで、Preferences からオフにできます。補完直後の <kbd>Cmd+Z</kbd> で自動挿入された閉じ記号だけを取り消せ、既存のテキストを修正するときも邪魔になりません。</p>
               <ul class="feature-tags">
                 <li>文書情報カード</li>
                 <li>繁体字・英語 UI</li>
@@ -635,7 +635,7 @@
           <div class="showcase-header">
             <span class="eyebrow">スマートペースト</span>
             <h2 class="section-title">Web から貼り付けて、きれいな Markdown に</h2>
-            <p class="section-desc">Web ページ、Google Docs、Microsoft Word、GitHub からコピーして、いつもどおり貼り付けるだけ。見出し、太字・斜体、取り消し線、コード、リンク、画像 URL、リスト、引用、テーブルを標準の Markdown に変換し、余計な HTML は残しません。そのまま貼り付けたいときは <strong>Edit &gt; Paste as Plain Text</strong>（<kbd>Cmd+Opt+Shift+V</kbd>）を使います。</p>
+            <p class="section-desc">Web ページ、Google Docs、Microsoft Word、GitHub からコピーして、いつもどおり貼り付けるだけ。見出し、太字・斜体、取り消し線、コード、リンク、画像 URL、リスト、引用、テーブルを標準の Markdown に変換し、余計な HTML は残しません。Google Sheets や Excel のテーブルも構造を保ち、結合セルは空白で補われてすべての値が元の列に残り、セル内の改行も保持されます。「・」や「-」で並べた箇条書きはリストになります。そのまま貼り付けたいときは <strong>Edit &gt; Paste as Plain Text</strong>（<kbd>Cmd+Opt+Shift+V</kbd>）を使います。</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
