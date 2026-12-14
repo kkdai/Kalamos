@@ -2122,6 +2122,52 @@ export function createKalamosApp(
       : editor.view,
   );
 
+  // #216: after a rename, offer to update the links that pointed at the old path.
+  // Loaded on first use, so the startup chunk does not grow.
+  type RenameLinksRuntime = {
+    flow: { afterRename: (from: string, to: string) => Promise<void> };
+    dialog: { destroy: () => void };
+  };
+  let renameLinksRuntime: Promise<RenameLinksRuntime> | null = null;
+  let renameLinksDialogRef: { destroy: () => void } | null = null;
+  function loadRenameLinks(): Promise<RenameLinksRuntime> {
+    renameLinksRuntime ??= Promise.all([
+      import("./sidebar/rename-links"),
+      import("./sidebar/rename-links-dialog"),
+    ]).then(([{ createRenameLinksFlow }, { createRenameLinksDialog }]) => {
+      const dialog = createRenameLinksDialog(document);
+      renameLinksDialogRef = dialog;
+      const flow = createRenameLinksFlow({
+        getFolder: () => sidebar.getCurrentFolder(),
+        listMarkdownPaths,
+        readFile: openFileSnapshot,
+        saveChecked: (path, content, expectedHash) =>
+          saveFileChecked(path, content, expectedHash),
+        getTabText: (path) => {
+          const tab = tabs.find((x) => x.path === path && x.doc !== null);
+          return tab?.doc ? editor.getSessionContent(tab.doc) : null;
+        },
+        openTabPaths: () =>
+          tabs.flatMap((x) => (x.path === null ? [] : [x.path])),
+        applyTabEdits: (path, edits) => {
+          const tab = tabs.find((x) => x.path === path && x.doc !== null);
+          if (!tab?.doc) return false;
+          editor.applySessionChanges(tab.doc, edits);
+          if (isTabDirty(tab) && canAutosave(tab.external)) {
+            scheduleNamedAutosave(tab);
+          }
+          renderTabs();
+          return true;
+        },
+        confirm: (plan) => dialog.confirm(plan),
+        report: (plan, outcomes) => dialog.showResults(plan, outcomes),
+        onFilesWritten: (paths) => brokenLinks.invalidate(paths),
+      });
+      return { flow, dialog };
+    });
+    return renameLinksRuntime;
+  }
+
   const sidebar = createSidebar({
     element: sidebarEl,
     editorView: editor.view,
@@ -2170,6 +2216,11 @@ export function createKalamosApp(
       syncWatchedOpenFiles();
       void persistOpenTabs();
       brokenLinks.invalidate([from, to]);
+      void loadRenameLinks()
+        .then(({ flow }) => flow.afterRename(from, to))
+        .catch((err: unknown) => {
+          setStatus(formatErrorMessage(t("renameLinks.failed"), err), true);
+        });
     },
     onPathTrashed: (trashedPath) => {
       for (const tab of [...tabs]) {
@@ -2563,7 +2614,7 @@ export function createKalamosApp(
     },
     "file.openRecent": (path) => (path ? openPath(path, "tab") : false),
     "file.clearRecent": () => clearRecentFiles(),
-    "file.openFolder": () => sidebar.openFolder(),
+    "file.openFolder": (path) => sidebar.openFolder(path || undefined),
     "file.save": () => saveDocument(),
     "file.saveAs": () => saveDocumentAs(),
     "file.versionHistory": () => {
@@ -4027,6 +4078,7 @@ export function createKalamosApp(
     menu.destroy();
     quickOpen.destroy();
     historyModal.destroy();
+    renameLinksDialogRef?.destroy();
     shortcuts.destroy();
     templatePicker?.destroy();
     preferences.destroy();

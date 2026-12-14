@@ -29,3 +29,4 @@ Maintained source for verifying user-facing behavior in the real app. Read [../S
 - [Tab restore and reopen closed tab (#169, #170)](./tabs.md)
 - [Link autocomplete and broken links (#180, #186)](./links.md)
 - [Crash recovery restore (#200)](./crash-recovery.md): restore a recovered draft; external edit during the crash.
+- [Update links after a rename (#216)](./rename-links.md): preview and rewrite links to a renamed note, image or folder.

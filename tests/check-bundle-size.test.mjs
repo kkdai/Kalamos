@@ -43,9 +43,11 @@ test("past mistake (#146 -> 0.15): the main chunk creeping from ~340 kB to ~455 
 test("current size passes; tolerated build noise passes; real growth fails", () => {
   const at = (index, total) =>
     checkBudget({ index, startupTotal: total }, budget).problems;
-  assert.deepEqual(at(464_734, 913_972), []);
-  assert.deepEqual(at(464_734 + 2_000, 913_972 + 2_000), []);
-  assert.equal(at(464_734 + 9_000, 913_972 + 9_000).length, 1);
+  const index = budget.budgets.index.baselineBytes;
+  const total = budget.budgets.startupTotal.baselineBytes;
+  assert.deepEqual(at(index, total), []);
+  assert.deepEqual(at(index + 2_000, total + 2_000), []);
+  assert.equal(at(index + 9_000, total + 9_000).length, 1);
 });
 
 test("raising a baseline without a history reason fails", () => {
