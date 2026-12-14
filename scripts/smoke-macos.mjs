@@ -11,7 +11,7 @@
  *   node scripts/smoke-macos.mjs [--binary <path>] [--keep-artifacts]
  */
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createWriteStream, existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { checkBinaryForSmokeMarkers } from "./check-no-smoke-in-binary.mjs";
@@ -58,17 +58,6 @@ function resolveBinaryPath(explicitPath) {
     return resolve(process.env.CARGO_TARGET_DIR, "debug", "kalamos");
   }
   return resolve("src-tauri", "target", "debug", "kalamos");
-}
-
-function captureMacScreenshot(outPath) {
-  try {
-    spawnSync("screencapture", ["-x", outPath], {
-      stdio: "ignore",
-      timeout: 10_000,
-    });
-  } catch {
-    // Best-effort capture (headless macOS runners may lack screen recording permission).
-  }
 }
 
 function tailLog(logPath, maxChars = 2000) {
@@ -122,9 +111,6 @@ async function runPhase(phaseNum, workspace, binaryPath) {
 
     const timer = setTimeout(() => {
       timedOut = true;
-      captureMacScreenshot(
-        join(workspace.artifactsDir, `failure-phase${phaseNum}-timeout.png`),
-      );
       child.kill("SIGTERM");
       setTimeout(() => {
         if (!child.killed) child.kill("SIGKILL");
@@ -167,17 +153,11 @@ async function runPhase(phaseNum, workspace, binaryPath) {
     );
   }
   if (!report) {
-    captureMacScreenshot(
-      join(workspace.artifactsDir, `failure-phase${phaseNum}-no-report.png`),
-    );
     throw new Error(
       `Phase ${phaseNum} exited (code=${exitResult.code}, signal=${exitResult.signal}) without writing ${reportPath}.\nLog tail:\n${tailLog(logPath)}`,
     );
   }
   if (!report.ok) {
-    captureMacScreenshot(
-      join(workspace.artifactsDir, `failure-phase${phaseNum}.png`),
-    );
     throw new Error(
       `Phase ${phaseNum} failed: ${report.error ?? "unknown error"}\nReport: ${JSON.stringify(report, null, 2)}\nLog tail:\n${tailLog(logPath)}`,
     );

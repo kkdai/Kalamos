@@ -47,7 +47,7 @@ Stable handles: `[data-testid=external-change-banner]` (`data-visible`, `data-ki
 
 - Every command is appended to `.verify-evidence/<run-id>/log.jsonl` (command, args, result). `v note "what I am proving"` adds your own line.
 - Mutations need a second view: after `v menu file.save` run `v read-disk f.md`; after typing run `v read-doc` (real CodeMirror document, saved as `read-doc-*.md`).
-- `v screenshot <name>` saves `<name>.png` (window region via `screencapture`; needs Screen Recording permission for the terminal, otherwise PNG is missing and the note says so) plus `<name>.state.json` (always works). Take one after the action, showing the resulting state, and Read the PNG to look at it.
+- `v screenshot <name>` saves `<name>.png` plus `<name>.state.json`. The PNG is the app's own WebView content, rendered by WebKit inside the app (`smoke_capture_webview`, `WKWebView takeSnapshot`). It is NOT a screen grab: other windows on top of Kalamos, the desktop and other apps can never appear, and no Screen Recording permission is needed. Native menus, the title bar and OS dialogs are not part of it; for those save only state (`v state`, `v read-doc`) and do not try to capture them. Never call the OS screen-capture tool (`check:rules` rule `no-screen-capture` fails on it, #219). Take one after the action, showing the resulting state, and Read the PNG to look at it.
 - `v inspect-pdf out.pdf` reports pages and embedded built-in fonts.
 - Proof standard: exercise the user path (menu/shortcut/paste/open), not internal setters; capture action and result; check the disk side effect; the harness's `smoke_*` IPC commands are only the transport, never the thing under test.
 

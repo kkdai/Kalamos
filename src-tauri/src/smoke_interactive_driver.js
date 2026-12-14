@@ -245,6 +245,9 @@
       case "set-save-path":
         await invoke("smoke_set_next_save_path", { path: a.path });
         return {};
+      case "screenshot":
+        // WebKit renders the page itself; the screen is never captured (#219).
+        return await invoke("smoke_capture_webview", { path: a.path });
       case "window-rect":
         return await invoke("smoke_get_window_rect");
       default:

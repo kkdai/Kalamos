@@ -429,8 +429,9 @@
 
   async function main() {
     let report = null;
+    let config = null;
     try {
-      const config = await invoke("smoke_get_config");
+      config = await invoke("smoke_get_config");
       if (config.phase === 1) {
         report = await runPhase1(config);
       } else if (config.phase === 2) {
@@ -453,6 +454,17 @@
         editorPreview: getEditorText().slice(0, 500),
         errors: window.__kalamosSmokeErrors ?? [],
       };
+      // WebView-only snapshot (never the screen): see smoke_snapshot.rs (#219).
+      if (config?.artifactsDir) {
+        try {
+          const shot = await invoke("smoke_capture_webview", {
+            path: `${config.artifactsDir}/failure-phase${config.phase}.png`,
+          });
+          report.screenshot = shot.path;
+        } catch (shotErr) {
+          report.screenshotError = String(shotErr?.message ?? shotErr);
+        }
+      }
     } finally {
       try {
         await invoke("smoke_write_report", {
