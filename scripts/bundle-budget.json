@@ -1,7 +1,7 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 476631,
+      "baselineBytes": 481172,
       "allowedGrowthBytes": 8192,
       "history": [
         {
@@ -9,13 +9,17 @@
           "reason": "0.15.2 starting point (#197). The main chunk was ~340 kB right after #146 and grew with every feature since."
         },
         {
-          "bytes": 476631,
-          "reason": "#216: rename-links wiring in main.ts, the editor's applySessionChanges and 19 UI strings x 2 locales (the link rewriter and preview dialog are lazy chunks)."
+          "bytes": 477271,
+          "reason": "0.16.0 auto-pair notice (#213) plus table column sorting (#217: cell plain-text stripping, numeric/date/collator sort, toolbar and context menu controls)."
+        },
+        {
+          "bytes": 481172,
+          "reason": "#216: rename-links wiring in main.ts, the editor's applySessionChanges and 20 UI strings x 2 locales on top of #217 (the link rewriter and preview dialog are lazy chunks). Measured after merging main."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 925879,
+      "baselineBytes": 930420,
       "allowedGrowthBytes": 12288,
       "history": [
         {
@@ -23,8 +27,12 @@
           "reason": "0.15.2 starting point (#197): index + codemirror + markdown-lang preloaded by dist/index.html."
         },
         {
-          "bytes": 925879,
-          "reason": "#216: same growth as index (strings and wiring); the rewriter and dialog load on first rename."
+          "bytes": 926509,
+          "reason": "0.16.0 auto-pair notice (#213) plus table column sorting (#217)."
+        },
+        {
+          "bytes": 930420,
+          "reason": "#216: same growth as index (strings and wiring) on top of #217; the rewriter and dialog load on first rename."
         }
       ]
     }

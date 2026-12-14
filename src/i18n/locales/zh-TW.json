@@ -122,6 +122,8 @@
   "editor.table.rowCountOne": "{{count}} 列",
   "editor.table.rowsWithHeader": "列數（含表頭）",
   "editor.table.size": "{{rows}} × {{cols}}",
+  "editor.table.sortColumnAsc": "依此欄遞增排序",
+  "editor.table.sortColumnDesc": "依此欄遞減排序",
   "editor.task.completed": "已完成的工作項目",
   "editor.task.incomplete": "未完成的工作項目",
   "editor.toc.empty": "目錄（尚無標題）",

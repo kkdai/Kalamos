@@ -122,6 +122,8 @@
   "editor.table.rowCountOne": "{{count}} row",
   "editor.table.rowsWithHeader": "Rows (including header)",
   "editor.table.size": "{{rows}} × {{cols}}",
+  "editor.table.sortColumnAsc": "Sort column ascending",
+  "editor.table.sortColumnDesc": "Sort column descending",
   "editor.task.completed": "Completed task",
   "editor.task.incomplete": "Incomplete task",
   "editor.toc.empty": "Table of contents (no headings yet)",
