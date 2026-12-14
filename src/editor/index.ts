@@ -176,6 +176,14 @@ export interface KalamosEditor {
   isDirty: () => boolean;
   markClean: (savedContent: string) => void;
   markDirty: () => void;
+  /**
+   * #216: apply edits to a session (shown or in the background) as one
+   * undoable step; marks it dirty so the tab's own save rules apply.
+   */
+  applySessionChanges: (
+    session: DocSession,
+    changes: ReadonlyArray<{ from: number; to: number; insert: string }>,
+  ) => void;
   /** #81: a new document session with the current global settings (not shown yet). */
   createSession: (content: string, options?: SetContentOptions) => DocSession;
   /** #81: the session the view is showing. */
@@ -480,6 +488,27 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
       annotations,
       userEvent: "input.restoreHistory",
     });
+  }
+
+  function applySessionChanges(
+    session: DocSession,
+    changes: ReadonlyArray<{ from: number; to: number; insert: string }>,
+  ): void {
+    if (changes.length === 0) return;
+    const spec = {
+      changes: [...changes],
+      annotations: [isolateHistory.of("full")],
+      userEvent: "input.rewriteLinks",
+    };
+    if (session === current) {
+      view.dispatch(spec);
+      return;
+    }
+    session.state = session.state.update(spec).state;
+    session.hasUserEditsSinceLoad = true;
+    session.dirty =
+      session.state.sliceDoc(0, session.state.doc.length) !==
+      session.savedContent;
   }
 
   function createSession(
@@ -824,6 +853,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     getContent,
     setContent,
     replaceContentUndoable,
+    applySessionChanges,
     setCursor,
     isSourceMode,
     setSourceMode,

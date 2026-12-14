@@ -42,6 +42,7 @@ Bounds: one tab, one file, 4 distinct contents (`MaxId = 4`: edits plus external
 - Watcher events and `record_self_write`/`should_suppress_self_write` are **not** in the model. The window-focus check can run at any time, so events add no new behavior to the five properties. `record_self_write` only cuts redundant checks; the safety comes from `tab.saving` + the baseline update (see `mutant-no-saving-guard`). Its suppression logic is tested in `src-tauri/src/watch.rs` tests.
 - History is on (`HistoryPolicy.enabled`), dedupe is by content id, and the 5-minute autosave throttle is explicit (`recent`, `Tick`). Pruning by `max_versions`/`max_total_bytes` is not modeled.
 - Close-tab and quit saves call the same `persistFileToPath` path and are covered as `ManualSave`/`AutoSave`. Restoring a history version calls `restoreContent` with `skipAutosave`; it is an ordinary edit here, so "skip autosave" itself is not verified.
+- Link updates after a rename (#216, `src/sidebar/rename-links.ts`) add no model action: each unopened file is written with `save_file_checked` and the hash it was read with (= `StartSave` with a baseline; a `conflict`/`missing` reply is skipped, never retried with `force`), and an open tab is changed by an editor edit (= `UserEdit`) that the tab's own autosave writes. Several files are independent single-file runs of the same actions.
 - Renames and moves of the open file, multiple tabs on one file, and Save As to another path are not modeled.
 
 ## Failure proofs (each property fails on a broken copy of the code)
