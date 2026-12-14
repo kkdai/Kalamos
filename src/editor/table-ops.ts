@@ -10,12 +10,15 @@
  * Cell coordinates: `row` 0 is the header, 1..n the body rows; `col` from 0.
  */
 
+import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { getUiLocale } from "../i18n";
 import {
   type ActiveTableCell,
   type DelimiterStyle,
+  extractCellPlainText,
   focusTableCell,
   formatMarkdownTable,
   getActiveTableCell,
@@ -173,6 +176,215 @@ export function deleteTable(_table: ParsedTable): TableOpResult {
   return { markdown: null, cell: { row: 0, col: 0 } };
 }
 
+// ---------------------------------------------------------------------------
+// #217: stable column sorting (numbers, dates, locale-aware text)
+// ---------------------------------------------------------------------------
+
+export type SortDirection = "asc" | "desc";
+export type ColumnSortKind = "number" | "date" | "text";
+
+const SORT_NUMBER_RE =
+  /^(?:[+-−])?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*%)?$|^(?:[+-−])?\.\d+(?:\s*%)?$/;
+
+/**
+ * Parse a cell's plain text as a number (supports thousands commas, optional
+ * leading sign including Unicode minus, decimals, and trailing `%`).
+ */
+export function parseSortNumber(text: string): number | null {
+  if (!text || !SORT_NUMBER_RE.test(text)) return null;
+  const isPercent = text.endsWith("%");
+  const normalized = text
+    .replace(/%$/, "")
+    .trim()
+    .replace(/^−/, "-")
+    .replace(/,/g, "");
+  const value = Number(normalized);
+  if (!Number.isFinite(value)) return null;
+  const scaled = isPercent ? value / 100 : value;
+  return Object.is(scaled, -0) ? 0 : scaled;
+}
+
+const SORT_DATE_RE =
+  /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?:[ Tt](\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:([Zz])|([+-])(\d{2}):?(\d{2}))?)?$/;
+
+/**
+ * Parse a cell's plain text as a date (`YYYY-MM-DD`, `YYYY/MM/DD`, or
+ * `YYYY.MM.DD`, with optional time and timezone offset) into a UTC timestamp.
+ */
+export function parseSortDate(text: string): number | null {
+  const m = SORT_DATE_RE.exec(text);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[3]);
+  const day = Number(m[4]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
+  const hour = m[5] !== undefined ? Number(m[5]) : 0;
+  const minute = m[6] !== undefined ? Number(m[6]) : 0;
+  const second = m[7] !== undefined ? Number(m[7]) : 0;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+
+  let ms = 0;
+  if (m[8] !== undefined) {
+    const frac = m[8].slice(0, 3).padEnd(3, "0");
+    ms = Number(frac);
+  }
+
+  let tzOffsetMinutes = 0;
+  if (m[10] !== undefined) {
+    const tzSign = m[10] === "-" ? -1 : 1;
+    const tzHour = Number(m[11]);
+    const tzMin = Number(m[12]);
+    if (tzHour > 23 || tzMin > 59) return null;
+    tzOffsetMinutes = tzSign * (tzHour * 60 + tzMin);
+  }
+
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  probe.setUTCHours(hour, minute, second, ms);
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return probe.getTime() - tzOffsetMinutes * 60_000;
+}
+
+const collatorCache = new Map<string, Intl.Collator>();
+
+function getSortCollator(locale: string): Intl.Collator {
+  const tag =
+    locale === "zh-TW" || locale.toLowerCase().startsWith("zh")
+      ? "zh-Hant"
+      : locale;
+  let collator = collatorCache.get(tag);
+  if (!collator) {
+    collator = new Intl.Collator(tag, { numeric: true });
+    collatorCache.set(tag, collator);
+  }
+  return collator;
+}
+
+/**
+ * Determine how to compare a column from its stripped plain-text values:
+ * all non-empty numbers → `"number"`, all non-empty dates → `"date"`,
+ * otherwise `"text"`.
+ */
+export function detectColumnSortKind(
+  plainTexts: readonly string[],
+): ColumnSortKind {
+  let hasNonEmpty = false;
+  let allNumbers = true;
+  let allDates = true;
+  for (const text of plainTexts) {
+    if (!text) continue;
+    hasNonEmpty = true;
+    if (allNumbers && parseSortNumber(text) === null) allNumbers = false;
+    if (allDates && parseSortDate(text) === null) allDates = false;
+    if (!allNumbers && !allDates) return "text";
+  }
+  if (!hasNonEmpty) return "text";
+  if (allNumbers) return "number";
+  if (allDates) return "date";
+  return "text";
+}
+
+/**
+ * Compare two stripped plain-text cell values using the given column kind,
+ * direction, and UI locale. Empty cells always sort last.
+ */
+export function compareSortCells(
+  a: string,
+  b: string,
+  kind: ColumnSortKind,
+  direction: SortDirection,
+  locale: string = getUiLocale(),
+): number {
+  const aEmpty = a.length === 0;
+  const bEmpty = b.length === 0;
+  if (aEmpty && bEmpty) return 0;
+  if (aEmpty) return 1;
+  if (bEmpty) return -1;
+
+  let cmp = 0;
+  if (kind === "number") {
+    const na = parseSortNumber(a);
+    const nb = parseSortNumber(b);
+    cmp =
+      na !== null && nb !== null
+        ? na < nb
+          ? -1
+          : na > nb
+            ? 1
+            : 0
+        : getSortCollator(locale).compare(a, b);
+  } else if (kind === "date") {
+    const da = parseSortDate(a);
+    const db = parseSortDate(b);
+    cmp =
+      da !== null && db !== null
+        ? da < db
+          ? -1
+          : da > db
+            ? 1
+            : 0
+        : getSortCollator(locale).compare(a, b);
+  } else {
+    cmp = getSortCollator(locale).compare(a, b);
+  }
+  return direction === "asc" ? cmp : -cmp;
+}
+
+/**
+ * Stably sort the table's body rows by `cell.col` without altering a single
+ * character of the header, delimiter, or any body row's raw Markdown line.
+ * Returns `null` when the table has no body rows or `cell.col` is out of range.
+ */
+export function sortColumn(
+  table: ParsedTable,
+  cell: TableCellRef,
+  direction: SortDirection,
+  locale: string = getUiLocale(),
+): TableOpResult | null {
+  if (
+    table.bodyRows.length === 0 ||
+    cell.col < 0 ||
+    cell.col >= table.colCount
+  ) {
+    return null;
+  }
+
+  const keyed = table.bodyRows.map((row, index) => ({
+    row,
+    index,
+    key: extractCellPlainText(row.cells[cell.col]?.text ?? ""),
+  }));
+
+  const kind = detectColumnSortKind(keyed.map((item) => item.key));
+  keyed.sort((a, b) => {
+    const cmp = compareSortCells(a.key, b.key, kind, direction, locale);
+    return cmp !== 0 ? cmp : a.index - b.index;
+  });
+
+  const markdown = [
+    table.headerRow.rawLineText,
+    table.delimiterRow.rawLineText,
+    ...keyed.map((item) => item.row.rawLineText),
+  ].join("\n");
+
+  const rowCount = table.bodyRows.length + 1;
+  return {
+    markdown,
+    cell: {
+      row: Math.max(0, Math.min(cell.row, rowCount - 1)),
+      col: cell.col,
+    },
+  };
+}
+
 /**
  * Markdown for a new rows × cols table (rows includes the header row).
  * Columns are left-aligned (`:---`), like the #7 default table.
@@ -246,8 +458,14 @@ export function applyTableOp(
     return true;
   }
   const range = cellRangeInMarkdown(op.markdown, table.from, op.cell);
+  const unchanged = op.markdown === state.sliceDoc(table.from, table.to);
   view.dispatch({
-    changes: { from: table.from, to: table.to, insert: op.markdown },
+    ...(unchanged
+      ? {}
+      : {
+          changes: { from: table.from, to: table.to, insert: op.markdown },
+          annotations: isolateHistory.of("full"),
+        }),
     selection: range
       ? EditorSelection.range(range.from, range.to)
       : EditorSelection.cursor(table.from),
@@ -383,6 +601,8 @@ export type TableAction =
   | "alignRight"
   | "moveColLeft"
   | "moveColRight"
+  | "sortAsc"
+  | "sortDesc"
   | "deleteTable";
 
 /** The result of `action` on `cell` (alignment buttons toggle). */
@@ -417,6 +637,10 @@ export function tableActionResult(
       return moveColumn(table, cell, -1);
     case "moveColRight":
       return moveColumn(table, cell, 1);
+    case "sortAsc":
+      return sortColumn(table, cell, "asc");
+    case "sortDesc":
+      return sortColumn(table, cell, "desc");
     case "deleteTable":
       return deleteTable(table);
   }
@@ -429,5 +653,14 @@ export function runTableAction(
   target: ActiveTableCell | null = getActiveTableCell(view.state),
 ): boolean {
   if (!target) return false;
-  return applyTableOp(view, target.table, tableActionResult(action, target));
+  const userEvent =
+    action === "sortAsc" || action === "sortDesc"
+      ? "input.table.sort"
+      : "input.table.structure";
+  return applyTableOp(
+    view,
+    target.table,
+    tableActionResult(action, target),
+    userEvent,
+  );
 }

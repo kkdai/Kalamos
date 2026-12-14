@@ -30,11 +30,13 @@ Real user-level inputs, one result per call:
 | Command | What it does in the app |
 | --- | --- |
 | `v open a.md [b.md]` | real `open_with` pipeline (same as Finder/Dock open) → new tab(s) |
+| `v open-folder dir` | opens the folder in the sidebar (Open Folder menu action with a path; the native dialog is stubbed) |
+| `v rename path newName` | right-click the sidebar row → Rename → type → Enter (file or folder) |
 | `v type [--end] "text"` | `insertText` at the caret (or end of doc) in the editor |
 | `v paste-html f.html [f.txt]` | dispatches a real `paste` ClipboardEvent with `text/html` (+ plain) |
 | `v menu file.save` | native-menu action id (`file.save`, `file.saveAs`, `file.exportPdf`, `file.versionHistory`, `file.closeTab`, `file.newTab`, `file.reopenClosedTab`…; full list: `src/main.ts` menu handler map) |
 | `v shortcut Cmd+Shift+T` | keydown on the focused element (JS-handled shortcuts: ⌘T, ⌘W, ⇧⌘T, ⌃Tab). Native-menu-only accelerators need `v menu` |
-| `v click --selector S [--text T]` / `--text T` | click a button/option/tab by `data-testid`/class/visible text |
+| `v click --selector S [--text T] [--meta]` / `--text T` | click a button/option/tab by `data-testid`/class/visible text |
 | `v query S`, `v state` | element text+attrs; tabs, status bar, external-change banner, autocomplete options, broken links, JS errors |
 | `v wait --selector S [--text T] [--gone]`, `--doc-includes T`, `--status-includes T` | poll until true (default 10 s, `--timeout ms`); prefer this over sleeping |
 | `v write-recovery id f.md draft [--baseline-from-disk]`, `v crash`, `v launch --keep-data` | simulate a crash: recovery entry, SIGKILL, restart with data kept ([features/crash-recovery.md](features/crash-recovery.md)) |

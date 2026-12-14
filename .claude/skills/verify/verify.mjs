@@ -18,6 +18,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   utimesSync,
@@ -45,11 +46,14 @@ const HELP = `verify.mjs commands (every command prints one JSON object; exit 1 
   doctor                            read-only: is this instance ours, alive, usable?
   write <file> [text|--from F]      create/overwrite a fixture under ${WORK}
   open <file>...                    open files in tabs via the real open-with pipeline
+  open-folder <dir> [--real]        open a folder in the sidebar (native dialog is stubbed); --real = canonical path
+                                    (/private/tmp), the form open tabs use, so open tabs match sidebar rows
+  rename <path> <newName> [--real]  sidebar context menu -> Rename -> type -> Enter (file or folder)
   type <text> [--end]               insert text at the caret (or end of doc)
   paste-html <htmlFile> [plainFile] dispatch a real paste event with text/html (+ plain)
   menu <action> [arg]               menu action, e.g. file.save file.exportPdf file.versionHistory
   shortcut <combo>                  e.g. Cmd+Shift+T, Cmd+W, Cmd+S (dispatched as keydown)
-  click [--selector S] [--text T]   click a button/option/tab/element
+  click [--selector S] [--text T] [--meta]   click a button/option/tab/element (--meta = Cmd+click, follows editor links)
   query <selector>                  list matching elements (text + attributes)
   wait --selector S [--text T] [--gone] | --doc-includes T | --status-includes T [--timeout ms]
   state                             tabs, status bar, banner, autocomplete options, broken links, JS errors
@@ -414,6 +418,24 @@ async function main() {
       const paths = args.map(workPath);
       return out(await drive(session, "open", "open", { paths }));
     }
+    case "open-folder":
+      return out(
+        await drive(session, "open-folder", "menu", {
+          action: "file.openFolder",
+          arg: bool(args, "--real")
+            ? realpathSync(workPath(args[0] ?? die("open-folder <dir>")))
+            : workPath(args[0] ?? die("open-folder <dir>")),
+        }),
+      );
+    case "rename":
+      return out(
+        await drive(session, "rename", "rename", {
+          path: bool(args, "--real")
+            ? realpathSync(workPath(args[0] ?? die("rename <path> <newName>")))
+            : workPath(args[0] ?? die("rename <path> <newName>")),
+          name: args[1] ?? die("rename <path> <newName>"),
+        }),
+      );
     case "type": {
       const end = bool(args, "--end");
       return out(
@@ -452,7 +474,13 @@ async function main() {
     case "click": {
       const selector = flag(args, "--selector");
       const text = flag(args, "--text");
-      return out(await drive(session, "click", "click", { selector, text }));
+      return out(
+        await drive(session, "click", "click", {
+          selector,
+          text,
+          meta: bool(args, "--meta"),
+        }),
+      );
     }
     case "query":
       return out(await drive(session, "query", "query", { selector: args[0] }));

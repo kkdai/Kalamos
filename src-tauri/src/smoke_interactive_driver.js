@@ -226,8 +226,52 @@
       case "read-doc":
         return { text: editorText() };
       case "click":
-        findClickable(a).click();
+        if (a.meta) {
+          // Cmd+click (follow a link in the editor): a click event carrying the modifier.
+          findClickable(a).dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              metaKey: true,
+            }),
+          );
+        } else {
+          findClickable(a).click();
+        }
         return {};
+      case "rename": {
+        // Same path as a user: right-click the sidebar row, "Rename", type, Enter (#216).
+        const row = Array.from(
+          document.querySelectorAll(
+            '[data-testid="file-item"], [data-testid="folder-item"]',
+          ),
+        ).find((e) => e.dataset.path === a.path);
+        if (!row) throw new Error(`no sidebar row for ${a.path}`);
+        row.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        );
+        const item = document.querySelector(
+          '[data-testid="context-menu-rename"]',
+        );
+        if (!item) throw new Error("rename context menu item not found");
+        item.click();
+        await waitFor({
+          selector: '[data-testid="sidebar-inline-input"]',
+          timeoutMs: 3000,
+        });
+        const input = document.querySelector(
+          '[data-testid="sidebar-inline-input"]',
+        );
+        input.value = a.name;
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Enter",
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        return {};
+      }
       case "query": {
         const els = Array.from(document.querySelectorAll(a.selector));
         return {

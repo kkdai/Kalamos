@@ -928,6 +928,103 @@ export function renderCellInlineMarkdownToFragment(
   return fragment;
 }
 
+const SKIPPED_PLAIN_TEXT_MARK_NAMES = new Set([
+  "EmphasisMark",
+  "CodeMark",
+  "StrikethroughMark",
+]);
+
+function collectLezerPlainText(
+  parentNode: SyntaxNode,
+  source: string,
+  fromBound: number,
+  toBound: number,
+  out: string[],
+): void {
+  let cursor = fromBound;
+
+  for (let child = parentNode.firstChild; child; child = child.nextSibling) {
+    if (child.to <= fromBound || child.from >= toBound) continue;
+    const childFrom = Math.max(fromBound, child.from);
+    const childTo = Math.min(toBound, child.to);
+
+    if (childFrom > cursor) {
+      out.push(source.slice(cursor, childFrom));
+    }
+
+    if (SKIPPED_PLAIN_TEXT_MARK_NAMES.has(child.name)) {
+      // Omit inline formatting delimiters.
+    } else if (
+      child.name === "HTMLTag" &&
+      /^<br\s*\/?>$/i.test(source.slice(childFrom, childTo))
+    ) {
+      out.push(" ");
+    } else if (child.name === "Entity") {
+      out.push(decodeEntity(source.slice(childFrom, childTo)));
+    } else if (child.name === "Escape") {
+      const escapedChar =
+        child.to - child.from >= 2
+          ? source.slice(child.from + 1, child.to)
+          : source.slice(childFrom, childTo);
+      out.push(escapedChar);
+    } else if (child.name === "InlineCode") {
+      const marks = child.getChildren("CodeMark");
+      if (marks.length >= 2) {
+        out.push(source.slice(marks[0].to, marks[marks.length - 1].from));
+      } else {
+        out.push(source.slice(childFrom, childTo));
+      }
+    } else if (child.name === "Link" || child.name === "Image") {
+      const linkMarks = child.getChildren("LinkMark");
+      if (linkMarks.length >= 2) {
+        collectLezerPlainText(
+          child,
+          source,
+          linkMarks[0].to,
+          linkMarks[1].from,
+          out,
+        );
+      } else {
+        out.push(source.slice(childFrom, childTo));
+      }
+    } else if (child.name === "Autolink") {
+      const urlNode = child.getChild("URL");
+      if (urlNode) {
+        out.push(source.slice(urlNode.from, urlNode.to));
+      } else {
+        out.push(source.slice(childFrom, childTo));
+      }
+    } else {
+      collectLezerPlainText(child, source, childFrom, childTo, out);
+    }
+
+    cursor = Math.max(cursor, childTo);
+  }
+
+  if (cursor < toBound) {
+    out.push(source.slice(cursor, toBound));
+  }
+}
+
+/**
+ * Strip inline Markdown formatting from a table cell for sorting/comparison:
+ * unescapes `\|`, strips bold/italic/strikethrough/code/link syntax, decodes
+ * entities, treats `<br>` as whitespace, and normalizes whitespace.
+ */
+export function extractCellPlainText(rawCellText: string): string {
+  // Leading `<br>` at column 0 would start a CommonMark HTMLBlock and swallow
+  // the rest of the cell; it cannot be inside inline code at offset 0.
+  const text = unescapeTableCellText(rawCellText).replace(
+    /^(?:\s*<br\s*\/?>\s*)+/i,
+    "",
+  );
+  if (!text) return "";
+  const tree = cellInlineParser().parse(text);
+  const out: string[] = [];
+  collectLezerPlainText(tree.topNode, text, 0, text.length, out);
+  return out.join("").replace(/\s+/g, " ").trim();
+}
+
 // ---------------------------------------------------------------------------
 // #59 A: WYSIWYG cell editing
 //

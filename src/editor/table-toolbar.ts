@@ -290,15 +290,38 @@ export function currentTableCell(view: EditorView): ActiveTableCell | null {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function alignIcon(
-  doc: Document,
-  kind: "left" | "center" | "right",
-): SVGSVGElement {
+type ToolbarIconKind = "left" | "center" | "right" | "sortAsc" | "sortDesc";
+
+function toolbarIcon(doc: Document, kind: ToolbarIconKind): SVGSVGElement {
   const svg = doc.createElementNS(SVG_NS, "svg");
   svg.setAttribute("width", "14");
   svg.setAttribute("height", "14");
   svg.setAttribute("viewBox", "0 0 14 14");
   svg.setAttribute("aria-hidden", "true");
+  if (kind === "sortAsc" || kind === "sortDesc") {
+    const paths =
+      kind === "sortAsc"
+        ? [
+            "M4 11.5V2.5",
+            "M2 4.5L4 2.5L6 4.5",
+            "M8 3.5H10",
+            "M8 7H11.2",
+            "M8 10.5H12.5",
+          ]
+        : [
+            "M4 2.5V11.5",
+            "M2 9.5L4 11.5L6 9.5",
+            "M8 3.5H12.5",
+            "M8 7H11.2",
+            "M8 10.5H10",
+          ];
+    for (const d of paths) {
+      const path = doc.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", d);
+      svg.append(path);
+    }
+    return svg;
+  }
   const lines: Array<[number, number]> =
     kind === "left"
       ? [
@@ -338,6 +361,8 @@ export const TABLE_ACTION_LABELS: Record<TableAction, MessageKey> = {
   alignRight: "editor.table.alignColumnRight",
   moveColLeft: "editor.table.moveColumnLeft",
   moveColRight: "editor.table.moveColumnRight",
+  sortAsc: "editor.table.sortColumnAsc",
+  sortDesc: "editor.table.sortColumnDesc",
   deleteRow: "editor.table.deleteRow",
   deleteCol: "editor.table.deleteColumn",
   deleteTable: "editor.table.deleteTable",
@@ -349,7 +374,7 @@ interface ButtonSpec {
   action: TableAction;
   labelKey: MessageKey;
   shortcut?: string;
-  icon?: "left" | "center" | "right";
+  icon?: ToolbarIconKind;
 }
 
 const TOOLBAR_GROUPS: ButtonSpec[][] = [
@@ -371,6 +396,18 @@ const TOOLBAR_GROUPS: ButtonSpec[][] = [
       labelKey: "editor.table.alignRight",
       shortcut: "⌥⇧⌘→",
       icon: "right",
+    },
+  ],
+  [
+    {
+      action: "sortAsc",
+      labelKey: "editor.table.sortColumnAsc",
+      icon: "sortAsc",
+    },
+    {
+      action: "sortDesc",
+      labelKey: "editor.table.sortColumnDesc",
+      icon: "sortDesc",
     },
   ],
   [
@@ -414,6 +451,7 @@ const MENU_GROUPS: { action: TableAction; shortcut?: string }[][] = [
     { action: "moveColLeft" },
     { action: "moveColRight" },
   ],
+  [{ action: "sortAsc" }, { action: "sortDesc" }],
   [
     { action: "deleteRow", shortcut: "⇧⌘⌫" },
     { action: "deleteCol", shortcut: "⌥⌘⌫" },
@@ -425,6 +463,8 @@ function isActionDisabled(action: TableAction, cell: ActiveTableCell): boolean {
   if (action === "deleteRow") return cell.row === 0;
   if (action === "moveColLeft") return cell.col === 0;
   if (action === "moveColRight") return cell.col >= cell.table.colCount - 1;
+  if (action === "sortAsc" || action === "sortDesc")
+    return cell.table.bodyRows.length === 0;
   return false;
 }
 
@@ -608,7 +648,7 @@ class TableToolbarView implements PluginValue {
             })
           : title;
         btn.setAttribute("aria-label", label);
-        if (spec.icon) btn.append(alignIcon(doc, spec.icon));
+        if (spec.icon) btn.append(toolbarIcon(doc, spec.icon));
         else btn.textContent = label;
         if (spec.action === "deleteTable") btn.classList.add("is-danger");
         this.buttons.set(spec.action, btn);
