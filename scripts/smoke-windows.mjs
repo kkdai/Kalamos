@@ -252,6 +252,8 @@ class WebDriverClient {
     );
   }
 
+  // W3C "Take Screenshot": msedgedriver renders the WebView2 page itself, so
+  // only Kalamos content is captured, never the desktop or other windows (#219).
   async captureScreenshot(outPath) {
     if (!this.sessionId) return;
     try {

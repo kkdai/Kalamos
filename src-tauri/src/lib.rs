@@ -13,6 +13,8 @@ pub mod search;
 pub mod settings;
 #[cfg(feature = "smoke-test")]
 pub mod smoke;
+#[cfg(feature = "smoke-test")]
+pub mod smoke_snapshot;
 pub mod templates;
 pub mod themes;
 pub mod tree;
@@ -156,6 +158,7 @@ pub fn run() {
         smoke::smoke_write_report,
         smoke::smoke_ctl_poll,
         smoke::smoke_ctl_reply,
+        smoke_snapshot::smoke_capture_webview,
     ]);
 
     #[allow(unused_mut)]

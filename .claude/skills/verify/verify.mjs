@@ -61,7 +61,7 @@ const HELP = `verify.mjs commands (every command prints one JSON object; exit 1 
   read-disk <file>                  file text from disk (+ size, mtime)
   external-write <file> <text>      modify a file behind the app's back (external edit)
   set-save-path <file>              answer the next Save dialog (PDF export) with this path
-  screenshot <name>                 PNG of the app window (+ state json) into evidence
+  screenshot <name>                 PNG of the app's WebView content only (+ state json) into evidence
   inspect-pdf <file>                PDF page count + embedded built-in fonts
   note <text>                       append a line to the evidence log
   cleanup [--rm-evidence]           quit our app instance, delete scratch; evidence is kept
@@ -526,37 +526,25 @@ async function main() {
       logEvidence(session, { cmd: "note", text: args.join(" ") });
       return out({});
     case "screenshot": {
+      // App-only: WebKit renders the page itself, so overlapping windows and
+      // other apps can never appear, and no screen-recording permission is
+      // needed. Never shell out to the OS screen-capture tool (check-rules:
+      // no-screen-capture).
       const name = (args[0] ?? "shot").replace(/[^\w.-]/g, "_");
-      const rect = await drive(session, "window-rect", "window-rect", {});
       const state = await drive(session, "state", "state", {});
       const png = join(session.evidenceDir, `${name}.png`);
-      writeFileSync(
-        join(session.evidenceDir, `${name}.state.json`),
-        JSON.stringify(state, null, 2),
-      );
-      const s = rect.scaleFactor || 1;
-      const region = [rect.x, rect.y, rect.width, rect.height].map((v) =>
-        Math.round(v / s),
-      );
-      const cap = spawnSync(
-        "screencapture",
-        ["-x", "-R", region.join(","), png],
-        { timeout: 15000 },
-      );
-      const captured = cap.status === 0 && existsSync(png);
-      logEvidence(session, {
-        cmd: "screenshot",
-        name,
-        png: captured ? png : null,
-        region,
+      const stateJson = join(session.evidenceDir, `${name}.state.json`);
+      writeFileSync(stateJson, JSON.stringify(state, null, 2));
+      const shot = await drive(session, "screenshot", "screenshot", {
+        path: png,
       });
+      logEvidence(session, { cmd: "screenshot", name, png, ...shot });
       return out({
-        png: captured ? png : null,
-        stateJson: join(session.evidenceDir, `${name}.state.json`),
-        region,
-        note: captured
-          ? undefined
-          : "screencapture failed (screen-recording permission?); state json still saved",
+        png,
+        stateJson,
+        width: shot.width,
+        height: shot.height,
+        note: "WebView content only (no title bar, native menus or dialogs)",
       });
     }
     default:

@@ -218,6 +218,30 @@ export function checkLangMarkdownUse(file, text, today = new Date()) {
   return out;
 }
 
+const SCREENSHOT_FIX =
+  'Capture the app\'s own WebView instead: `v screenshot <name>` (verify skill: op "screenshot" -> smoke_capture_webview in src-tauri/src/smoke_snapshot.rs), the in-app failure capture in src-tauri/src/smoke_macos_driver.js, or driver.captureScreenshot() (WebDriver) in scripts/smoke-windows.mjs';
+
+/**
+ * screencapture grabs screen pixels, so whatever sits on top of Kalamos (other
+ * apps, the whole desktop with -x) lands in the evidence (#219).
+ * @returns {Violation[]}
+ */
+export function checkNoScreencapture(file, text, today = new Date()) {
+  const out = [];
+  for (const m of text.matchAll(/\bscreencapture\b/gi)) {
+    const v = withException(
+      "no-screen-capture",
+      file,
+      text,
+      m.index,
+      `screencapture captures other apps and the whole screen. ${SCREENSHOT_FIX}`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  return out;
+}
+
 export function checkRepo(root = ".", today = new Date()) {
   /** @type {Violation[]} */
   const out = [];
@@ -243,6 +267,17 @@ export function checkRepo(root = ".", today = new Date()) {
       (f) => f.endsWith(".mjs") && !f.includes("/e2e/"),
     ),
   ];
+  const toolFiles = [
+    ...walk(join(root, "scripts"), (f) => /\.(mjs|js|cjs|ts|sh|py)$/.test(f)),
+    ...walk(join(root, ".claude/skills"), (f) =>
+      /\.(mjs|js|cjs|ts|sh|py)$/.test(f),
+    ),
+  ];
+  for (const p of toolFiles) {
+    // The rule defines the word it forbids.
+    if (rel(p) === "scripts/check-rules.mjs") continue;
+    out.push(...checkNoScreencapture(rel(p), readFileSync(p, "utf8"), today));
+  }
   for (const p of nodeFiles) {
     // This rule's own fixtures contain the bad code on purpose.
     if (rel(p) === "tests/check-rules.test.mjs") continue;

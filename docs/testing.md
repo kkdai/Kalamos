@@ -81,3 +81,5 @@ node scripts/check-no-smoke-in-binary.mjs src-tauri/target/debug/kalamos
 ## 驗證煙霧測試能抓到 IPC 破壞
 
 若想在本機確認煙霧測試對真實 IPC 錯誤敏感，可暫時在 `src-tauri/src/files.rs` 的 `save_file_checked`（主程式存檔呼叫的 IPC command）開頭回傳 `Err(AppError::new(ErrorKind::Io, "simulated save failure"))`，重新建置 smoke binary 後執行 `node scripts/smoke-macos.mjs`（或 `smoke-windows.mjs`），Step 3 會立即偵測到狀態列錯誤並以非零結束碼失敗，同時保留失敗 log 與截圖。測試完畢記得還原該暫時修改。
+
+**截圖只擷取 App 自己的內容（#219）**：verify 的 `v screenshot` 與 macOS 煙霧測試失敗時的截圖，都是由 App 內的 `smoke_capture_webview`（`src-tauri/src/smoke_snapshot.rs`，`WKWebView takeSnapshot`）把 WebView 內容存成 PNG，不是螢幕擷取：疊在 Kalamos 上的其他 App 視窗、整個桌面都不會入鏡，也不需要「螢幕錄影」權限；原生選單、標題列與系統對話框不在圖內（這些只存 state）。macOS 煙霧測試若逾時或程序已結束，App 無法自拍，artifact 裡就沒有 PNG（只有 log 與報告）。Windows 煙霧測試用 WebDriver 的 `takeScreenshot`（msedgedriver 擷取 WebView2 頁面本身，只有瀏覽器內容，不含桌面或其他視窗）。`scripts/` 與 `.claude/skills/` 禁止呼叫 `screencapture`，由 `npm run check:rules` 的 `no-screen-capture` 規則擋下；`smoke_capture_webview` 也列入 `check-no-smoke-in-binary.mjs` 的標記，正式版不會包含。

@@ -287,6 +287,8 @@ pub struct SmokeConfig {
     pub secondary_expected_text: String,
     pub paste_html: String,
     pub paste_plain: String,
+    /// Directory of the report file; failure screenshots (WebView only) go here.
+    pub artifacts_dir: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -319,7 +321,7 @@ pub struct SmokeWindowRect {
     pub monitor: Option<SmokeMonitorInfo>,
 }
 
-fn require_smoke_mode() -> Result<String, AppError> {
+pub(crate) fn require_smoke_mode() -> Result<String, AppError> {
     smoke_mode().ok_or_else(|| {
         AppError::new(
             ErrorKind::PermissionDenied,
@@ -354,6 +356,10 @@ pub fn smoke_get_config() -> Result<SmokeConfig, AppError> {
         paste_plain: std::env::var(ENV_SMOKE_PASTE_PLAIN).unwrap_or_else(|_| {
             "合併欄 數值\n第一行 第二行 項目甲 100\n・煙霧清單一\n・煙霧清單二".to_string()
         }),
+        artifacts_dir: std::env::var_os(ENV_SMOKE_REPORT_PATH)
+            .map(PathBuf::from)
+            .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned()))
+            .unwrap_or_default(),
     })
 }
 
@@ -538,6 +544,25 @@ pub fn smoke_write_report(report_json: String) -> Result<(), AppError> {
     fs::write(&tmp, report_json.as_bytes())?;
     fs::rename(&tmp, &report_path)?;
     Ok(())
+}
+
+/// Directories a smoke snapshot may be written to: the work dir, the report
+/// dir (macOS smoke artifacts) and the app-log dir (verify evidence).
+pub(crate) fn smoke_output_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for key in [ENV_SMOKE_WORK_DIR, ENV_SMOKE_REPORT_PATH, ENV_SMOKE_APP_LOG] {
+        let Some(raw) = std::env::var_os(key).filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        let path = PathBuf::from(raw);
+        // Work dir is a directory; the other two name files inside one.
+        dirs.push(if key == ENV_SMOKE_WORK_DIR {
+            path
+        } else {
+            path.parent().map(Path::to_path_buf).unwrap_or(path)
+        });
+    }
+    dirs
 }
 
 fn ctl_dir() -> Result<PathBuf, AppError> {

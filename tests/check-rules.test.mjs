@@ -4,6 +4,7 @@ import {
   checkClipboardEol,
   checkHostPathInPlatformFunction,
   checkLangMarkdownUse,
+  checkNoScreencapture,
   checkNoWallClockWait,
   checkRepo,
 } from "../scripts/check-rules.mjs";
@@ -137,4 +138,41 @@ test("other ways to reach markdown() are caught too; safe exports are not", () =
 
 test("the repo itself passes every source rule", () => {
   assert.deepEqual(checkRepo(".", TODAY), []);
+});
+
+// --- no-screen-capture: the code removed by #219 ---
+const SCREENCAPTURE_VERIFY_AT_199 = `      const cap = spawnSync(
+        "screencapture",
+        ["-x", "-R", region.join(","), png],
+        { timeout: 15000 },
+      );`;
+const SCREENCAPTURE_SMOKE_AT_175 = `function captureMacScreenshot(outPath) {
+  try {
+    spawnSync("screencapture", ["-x", outPath], { stdio: "ignore" });
+  } catch {}
+}`;
+
+test("past mistake (#219): verify and smoke grabbed screen pixels with screencapture", () => {
+  for (const [file, text] of [
+    [".claude/skills/verify/verify.mjs", SCREENCAPTURE_VERIFY_AT_199],
+    ["scripts/smoke-macos.mjs", SCREENCAPTURE_SMOKE_AT_175],
+  ]) {
+    const v = checkNoScreencapture(file, text, TODAY);
+    assert.equal(v.length, 1, file);
+    assert.equal(v[0].rule, "no-screen-capture");
+    assert.match(v[0].message, /smoke_capture_webview/);
+    assert.match(v[0].message, /v screenshot/);
+  }
+});
+
+test("no-screen-capture needs a human-approved exception", () => {
+  const pending = `// rule-exception(no-screen-capture): reason="x" expires=2027-01-01 approved-by=""\nspawn("screencapture");`;
+  assert.equal(checkNoScreencapture("a.mjs", pending, TODAY).length, 1);
+});
+
+test("the repo itself has no screencapture in scripts/ or .claude/skills/", () => {
+  assert.deepEqual(
+    checkRepo(".", TODAY).filter((v) => v.rule === "no-screen-capture"),
+    [],
+  );
 });
