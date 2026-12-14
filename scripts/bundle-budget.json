@@ -1,22 +1,30 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 464734,
+      "baselineBytes": 477271,
       "allowedGrowthBytes": 8192,
       "history": [
         {
           "bytes": 464734,
           "reason": "0.15.2 starting point (#197). The main chunk was ~340 kB right after #146 and grew with every feature since."
+        },
+        {
+          "bytes": 477271,
+          "reason": "0.16.0 auto-pair notice (#213) plus table column sorting (#217: cell plain-text stripping, numeric/date/collator sort, toolbar and context menu controls)."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 913972,
+      "baselineBytes": 926509,
       "allowedGrowthBytes": 12288,
       "history": [
         {
           "bytes": 913972,
           "reason": "0.15.2 starting point (#197): index + codemirror + markdown-lang preloaded by dist/index.html."
+        },
+        {
+          "bytes": 926509,
+          "reason": "0.16.0 auto-pair notice (#213) plus table column sorting (#217)."
         }
       ]
     }
