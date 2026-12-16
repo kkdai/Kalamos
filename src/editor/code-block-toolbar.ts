@@ -20,6 +20,7 @@ import {
   WidgetType,
 } from "@codemirror/view";
 import { t } from "../i18n";
+import { createImeGuard } from "../ime";
 import {
   activeCodeBlock,
   type CodeBlock,
@@ -30,9 +31,10 @@ import {
   selectedContentLines,
   setLanguageSpec,
   setTitleSpec,
+  titleProblem,
   toggleHighlightSpec,
 } from "./code-block-ops";
-import { type DiffKind, rangesContain } from "./code-info";
+import { type DiffKind, rangesContain, supportsDiffMarkers } from "./code-info";
 
 /**
  * #224: the code block toolbar. Like the table toolbar it sits in a spacer
@@ -274,8 +276,9 @@ function openLanguagePicker(
     active = 0;
     render();
   });
+  const isIme = createImeGuard(input);
   input.addEventListener("keydown", (e) => {
-    if (e.isComposing) return;
+    if (isIme(e)) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (shown.length === 0) return;
@@ -558,18 +561,41 @@ class CodeToolbarView implements PluginValue {
       done = true;
       this.filenameInput = null;
       const value = input.value;
+      const invalid = problem() !== null;
       input.remove();
+      error.remove();
       btn.hidden = false;
-      if (commit) {
+      if (commit && !invalid) {
         const now = this.block();
         if (now) this.dispatchSpec(setTitleSpec(this.view.state, now, value));
       }
       this.view.focus();
     };
+    const error = doc.createElement("span");
+    error.className = "k-code-toolbar-error";
+    error.dataset.testid = "code-filename-error";
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    input.after(error);
+    const problem = () => {
+      const now = this.block();
+      return now ? titleProblem(now, input.value) : null;
+    };
+    const showProblem = (): boolean => {
+      const bad = problem() !== null;
+      error.hidden = !bad;
+      error.textContent = bad ? t("editor.codeBlock.filenameBacktick") : "";
+      input.setAttribute("aria-invalid", String(bad));
+      return bad;
+    };
+    input.addEventListener("input", showProblem);
+    const isIme = createImeGuard(input);
     input.addEventListener("keydown", (e) => {
-      if (e.isComposing) return;
+      if (isIme(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
+        // A name the fence cannot hold is refused, not silently rewritten.
+        if (showProblem()) return;
         finish(true);
       } else if (e.key === "Escape") {
         e.preventDefault();
@@ -702,8 +728,22 @@ class CodeToolbarView implements PluginValue {
     );
     const every = (kind: DiffKind) =>
       hasLines && lines.every((n) => lineDiff(state, block, n) === kind);
-    set("diffAdd", !hasLines, every("add"));
-    set("diffDel", !hasLines, every("del"));
+    // A language without comments cannot hold a marker; one that is already
+    // there can still be removed.
+    const markable = supportsDiffMarkers(block.info.lang);
+    set("diffAdd", !hasLines || (!markable && !every("add")), every("add"));
+    set("diffDel", !hasLines || (!markable && !every("del")), every("del"));
+    for (const [action, label] of [
+      ["diffAdd", t("editor.codeBlock.diffAdd")],
+      ["diffDel", t("editor.codeBlock.diffDel")],
+    ] as const) {
+      const btn = this.buttons.get(action) as HTMLButtonElement;
+      const text = markable
+        ? label
+        : t("editor.codeBlock.diffUnsupported", { lang: block.info.lang });
+      btn.title = text;
+      btn.setAttribute("aria-label", text);
+    }
     set("copy", contentLineCount(block) === 0);
     // One tab stop for the whole toolbar.
     const stops = [...this.buttons.values()];

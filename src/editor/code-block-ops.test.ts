@@ -12,14 +12,21 @@ import {
   contentLineCount,
   copyableCode,
   findCodeBlock,
+  lineDiff,
   markDiffSpec,
   selectedContentLines,
   setHighlightSpec,
   setLanguageSpec,
   setTitleSpec,
+  titleProblem,
   toggleHighlightSpec,
 } from "./code-block-ops";
-import { parseInfo, serializeInfo } from "./code-info";
+import {
+  lineDiffKind,
+  parseInfo,
+  serializeInfo,
+  supportsDiffMarkers,
+} from "./code-info";
 import { mulberry32, pick, randomInfoString } from "./code-info-fuzz";
 import { createMarkdownSupport } from "./markdown-lang";
 import { ensureFullSyntaxTree } from "./test-utils";
@@ -97,12 +104,16 @@ describe("info string edits", () => {
     expect(s.doc.line(3).text).toBe("```go");
   });
 
-  it("never writes a backtick into a backtick fence", () => {
-    let s = stateOf(DOC, at);
-    s = apply(s, setTitleSpec(s, activeCodeBlock(s)!, "a`b")!);
-    expect(s.doc.line(3).text).toBe('```go title="a\'b"');
+  it("rejects a backtick in the file name of a backtick fence instead of rewriting it", () => {
+    const s = stateOf(DOC, at);
+    const block = activeCodeBlock(s)!;
+    expect(titleProblem(block, "a`b")).toBe("backtick");
+    expect(setTitleSpec(s, block, "a`b")).toBeNull();
+    expect(titleProblem(block, "main.go")).toBeNull();
     const t = stateOf("~~~\nx\n~~~", 5);
-    const u = apply(t, setTitleSpec(t, activeCodeBlock(t)!, "a`b")!);
+    const tb = activeCodeBlock(t)!;
+    expect(titleProblem(tb, "a`b")).toBeNull();
+    const u = apply(t, setTitleSpec(t, tb, "a`b")!);
     expect(u.doc.line(1).text).toBe('~~~title="a`b"');
   });
 
@@ -182,6 +193,39 @@ describe("diff marks", () => {
     expect(s.doc.line(2).text).toBe("-a");
     s = apply(s, markDiffSpec(s, activeCodeBlock(s)!, [1], "del")!);
     expect(s.doc.line(2).text).toBe(" a");
+  });
+
+  it("does not write a comment marker into a language without comments (json)", () => {
+    expect(supportsDiffMarkers("json")).toBe(false);
+    expect(supportsDiffMarkers("JSON")).toBe(false);
+    expect(supportsDiffMarkers("go")).toBe(true);
+    expect(supportsDiffMarkers("diff")).toBe(true);
+    const json = '```json\n{"a": 1}\n```';
+    const s = stateOf(json, 9);
+    expect(markDiffSpec(s, activeCodeBlock(s)!, [1], "add")).toBeNull();
+    expect(markDiffSpec(s, activeCodeBlock(s)!, [1], "del")).toBeNull();
+  });
+
+  it("still lets an existing marker be removed in such a language", () => {
+    const json = '```json\n{"a": 1} // [!code ++]\n```';
+    const s = stateOf(json, 9);
+    const next = apply(s, markDiffSpec(s, activeCodeBlock(s)!, [1], null)!);
+    expect(next.doc.line(2).text).toBe('{"a": 1}');
+  });
+
+  it("reads +/- of a diff block inside a list item with the indent removed, like the editor does", () => {
+    const doc = "- item\n\n  ```diff\n  +a\n  -b\n   c\n  ```\n";
+    const s = stateOf(doc, doc.indexOf("+a"));
+    const block = activeCodeBlock(s)!;
+    expect(block.indent).toBe(2);
+    expect(lineDiff(s, block, 1)).toBe("add");
+    expect(lineDiff(s, block, 2)).toBe("del");
+    expect(lineDiff(s, block, 3)).toBeNull();
+    for (let rel = 1; rel <= 3; rel++) {
+      expect(
+        lineDiffKind(s.doc.line(block.openLine + rel).text, "diff", 2),
+      ).toBe(lineDiff(s, block, rel));
+    }
   });
 
   it("the copied code never contains a diff marker", () => {

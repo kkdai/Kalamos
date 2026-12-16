@@ -290,6 +290,8 @@ export interface FencedCodeBlockInfo {
   infoString: string;
   languageName: string | null;
   active: boolean;
+  /** Columns the opening fence is indented by (list items). */
+  indent: number;
 }
 
 export function collectFencedCodeBlocks(
@@ -344,6 +346,7 @@ export function collectFencedCodeBlocks(
           infoString,
           languageName: matched?.name ?? null,
           active,
+          indent: codeMarks[0] ? codeMarks[0].from - startLine.from : 0,
         });
         return false;
       },
@@ -399,10 +402,9 @@ export function buildCodeBlockDecorations(
     const closeLine = state.doc.line(block.endLineNumber);
     const info = parseInfo(block.infoString);
     const diffLang = isDiffLanguage(info.lang);
-    // A block with highlighted lines shows its numbers while it is being
-    // edited, so lines can be added or removed by clicking them.
-    const showLineNumbers =
-      preferLineNumbers || (block.active && info.highlight.length > 0);
+    // The block being edited always shows its numbers, so lines can be
+    // highlighted (or un-highlighted) by clicking them.
+    const showLineNumbers = preferLineNumbers || block.active;
 
     // 1. Opening fence line
     const openLineClasses = [
@@ -489,7 +491,7 @@ export function buildCodeBlockDecorations(
       if (rangesContain(info.highlight, lineCounter)) {
         lineClasses.push("k-codeblock-hl");
       }
-      const diff = lineDiffKind(line.text, info.lang);
+      const diff = lineDiffKind(line.text, info.lang, block.indent);
       if (diff) lineClasses.push(`k-codeblock-diff-${diff}`);
       if (!diffLang) {
         const marker = findDiffMarker(line.text);

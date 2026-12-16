@@ -250,3 +250,106 @@ test("#224: a space after the language lists title and highlight options", async
   await page.keyboard.type("a.go");
   expect(await getDoc(page)).toBe('```go title="a.go"');
 });
+
+/** An Enter keydown as WKWebView sends it when an IME confirms a composition. */
+async function imeEnter(
+  page: import("@playwright/test").Page,
+  testId: string,
+): Promise<void> {
+  await page.getByTestId(testId).evaluate((el) => {
+    const e = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      isComposing: false,
+    });
+    Object.defineProperty(e, "keyCode", { value: 229 });
+    el.dispatchEvent(e);
+  });
+}
+
+test("#224: an IME's confirming Enter (keyCode 229) does not submit the file name or pick a language", async ({
+  page,
+}) => {
+  await setDoc(page, SRC, SRC.length);
+  await setCursor(page, SRC.indexOf("func b") + 2);
+  const toolbar = page.getByTestId("code-toolbar");
+  await expect(toolbar).toBeVisible();
+
+  await toolbar.locator('[data-action="filename"]').click();
+  const nameInput = page.getByTestId("code-filename-input");
+  await nameInput.fill("ㄇㄞ");
+  await imeEnter(page, "code-filename-input");
+  await expect(nameInput).toBeVisible();
+  expect(await getDoc(page)).toBe(SRC);
+  await nameInput.press("Enter");
+  await expect.poll(() => getDoc(page)).toContain('```title="ㄇㄞ"\n');
+
+  await toolbar.locator('[data-action="language"]').click();
+  const search = page.getByTestId("code-lang-search");
+  await search.fill("go");
+  await imeEnter(page, "code-lang-search");
+  await expect(search).toBeVisible();
+  expect(await getDoc(page)).not.toContain("```go");
+  await search.press("Enter");
+  await expect.poll(() => getDoc(page)).toContain("```go");
+});
+
+test("#224: line numbers of a block without highlights are clickable and start the highlight", async ({
+  page,
+}) => {
+  const src = "```py\na\nb\nc\n```\n\nend";
+  await setDoc(page, src, 0);
+  await setCursor(page, src.indexOf("b"));
+  await expect(page.locator(".k-codeblock-line-numbered")).toHaveCount(3);
+  const box = await page
+    .locator(".cm-line.k-codeblock-content-line")
+    .nth(1)
+    .boundingBox();
+  if (!box) throw new Error("no line");
+  await page.mouse.click(box.x + 20, box.y + box.height / 2);
+  await expect.poll(() => getDoc(page)).toContain("```py {2}\n");
+});
+
+test("#224: +/- lines of a diff block inside a list item are coloured", async ({
+  page,
+}) => {
+  const src =
+    "- item\n\n  ```diff\n  +added\n  -removed\n   same\n  ```\n\nend";
+  await setDoc(page, src, src.length);
+  await expect(page.locator(".k-codeblock-diff-add")).toHaveCount(1);
+  await expect(page.locator(".k-codeblock-diff-del")).toHaveCount(1);
+});
+
+test("#224: a backtick in the file name of a ``` block is refused with a message", async ({
+  page,
+}) => {
+  await setDoc(page, SRC, SRC.length);
+  await setCursor(page, SRC.indexOf("func b") + 2);
+  const toolbar = page.getByTestId("code-toolbar");
+  await toolbar.locator('[data-action="filename"]').click();
+  const nameInput = page.getByTestId("code-filename-input");
+  await nameInput.fill("a`b.go");
+  await expect(page.getByTestId("code-filename-error")).toBeVisible();
+  await nameInput.press("Enter");
+  await expect(nameInput).toBeVisible();
+  expect(await getDoc(page)).toBe(SRC);
+  await nameInput.fill("ab.go");
+  await expect(page.getByTestId("code-filename-error")).toBeHidden();
+  await nameInput.press("Enter");
+  await expect.poll(() => getDoc(page)).toContain('```title="ab.go"\n');
+});
+
+test("#224: json has no comments, so the diff buttons are disabled with a hint", async ({
+  page,
+}) => {
+  const src = '```json\n{"a": 1}\n{"b": 2}\n```\n\nend';
+  await setDoc(page, src, src.length);
+  await setCursor(page, src.indexOf('"a"'));
+  const toolbar = page.getByTestId("code-toolbar");
+  await expect(toolbar).toBeVisible();
+  const add = toolbar.locator('[data-action="diffAdd"]');
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute("title", /diff/);
+  expect(await getDoc(page)).toBe(src);
+});
