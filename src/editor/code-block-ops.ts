@@ -47,7 +47,7 @@ export interface CodeBlock {
   info: CodeInfo;
 }
 
-function describeBlock(
+export function describeBlock(
   state: EditorState,
   node: {
     from: number;

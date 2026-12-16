@@ -325,6 +325,11 @@
       },
       {
         "type": "action",
+        "id": "para.codeSnippet",
+        "labelKey": "menu.para.codeSnippet"
+      },
+      {
+        "type": "action",
         "id": "para.mathBlock",
         "labelKey": "menu.para.mathBlock",
         "accel": "CmdOrCtrl+Alt+B"

@@ -1,7 +1,7 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 495219,
+      "baselineBytes": 506649,
       "allowedGrowthBytes": 8192,
       "history": [
         {
@@ -19,11 +19,15 @@
         {
           "bytes": 495219,
           "reason": "#224: code block info-string parser, diff/highlight/title decorations, copy button, block edit operations, option completion and 17 UI strings x 2 locales on top of #216. The toolbar, language picker and their CSS are a lazy chunk (code-block-toolbar-lazy.ts). Measured on main aaae5f6 plus this change."
+        },
+        {
+          "bytes": 506649,
+          "reason": "#225: snippet source cache and status check, the file/lines info parser, the hint in the file name bar, source file read IPC (and its browser mock) and 29 UI strings x 2 locales on top of #224. The insert dialog, the edit builders and the toolbar buttons are lazy chunks. Measured on feat/224-code-blocks (2f61c40) plus this change."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 944467,
+      "baselineBytes": 955897,
       "allowedGrowthBytes": 12288,
       "history": [
         {
@@ -41,6 +45,10 @@
         {
           "bytes": 944467,
           "reason": "#224: same growth as index (parser, decorations, operations, strings); the toolbar loads after startup."
+        },
+        {
+          "bytes": 955897,
+          "reason": "#225: same growth as index (cache, status check, strings, IPC); the dialog loads on first use."
         }
       ]
     }

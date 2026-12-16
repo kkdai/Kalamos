@@ -1058,6 +1058,107 @@ export async function listMarkdownPaths(
   };
 }
 
+// ---------------------------------------------------------------------------
+// #225: local source files quoted by code snippets (read-only)
+// ---------------------------------------------------------------------------
+
+/** A source file larger than this is refused (1 MB, same as the Rust side). */
+export const MAX_SNIPPET_SOURCE_BYTES = 1024 * 1024;
+
+export type SourceFileStatus =
+  | "ok"
+  | "missing"
+  | "tooLarge"
+  | "binary"
+  | "unreadable";
+
+export interface SourceFileResult {
+  status: SourceFileStatus;
+  /** The file text; only when `status` is `ok`. */
+  content?: string;
+  size: number;
+  mtimeMs: number;
+}
+
+let mockReadSourceFileCalls = 0;
+
+/** Read one text file (at most 1 MB) so a code snippet can quote it. Never writes. */
+export async function readSourceFile(path: string): Promise<SourceFileResult> {
+  if (isTauri()) {
+    return invoke<SourceFileResult>("read_source_file", {
+      path: toNativePath(path),
+    });
+  }
+  mockReadSourceFileCalls += 1;
+  const norm = normalizePath(path);
+  const entry = mockFiles.get(norm);
+  if (!norm || !entry) return { status: "missing", size: 0, mtimeMs: 0 };
+  if (mockUnreadableFiles.has(norm)) {
+    return { status: "unreadable", size: 0, mtimeMs: 0 };
+  }
+  const size = new TextEncoder().encode(entry.content).byteLength;
+  if (size > MAX_SNIPPET_SOURCE_BYTES) {
+    return { status: "tooLarge", size, mtimeMs: entry.mtimeMs };
+  }
+  if (entry.content.includes("\0")) {
+    return { status: "binary", size, mtimeMs: entry.mtimeMs };
+  }
+  return {
+    status: "ok",
+    content: entry.content,
+    size,
+    mtimeMs: entry.mtimeMs,
+  };
+}
+
+export function getMockReadSourceFileCallCount(): number {
+  return mockReadSourceFileCalls;
+}
+
+/** The text files under `root` a snippet can quote (everything but Markdown, images, binaries, hidden). */
+export async function listSourcePaths(
+  root: string,
+): Promise<MarkdownPathsResult> {
+  if (isTauri()) {
+    const res = await invoke<MarkdownPathsResult>("list_source_paths", {
+      root,
+    });
+    return {
+      paths: res.paths.map((p) => toSlashPath(p)),
+      truncated: res.truncated,
+    };
+  }
+  const norm = assertValidMockDir(root);
+  const prefix = norm === "/" ? "/" : `${norm}/`;
+  const all = [...mockFiles.keys()]
+    .filter((p) => {
+      if (!p.startsWith(prefix)) return false;
+      const segs = p.slice(prefix.length).split("/");
+      return (
+        !segs.some(isIgnoredName) && !isMarkdownName(segs[segs.length - 1])
+      );
+    })
+    .sort();
+  const truncated = all.length > MAX_QUICK_OPEN_PATHS;
+  return {
+    paths: truncated ? all.slice(0, MAX_QUICK_OPEN_PATHS) : all,
+    truncated,
+  };
+}
+
+/** Pick any one file (Finder / Explorer dialog, no extension filter) to quote as a snippet. */
+export async function pickSourceFilePath(): Promise<string | null> {
+  if (isTauri()) {
+    const { open } = await loadTauriDialog();
+    const selected = await open({ multiple: false, directory: false });
+    return typeof selected === "string" ? toSlashPath(selected) : null;
+  }
+  if (mockOpenDialogHandler) {
+    return await mockOpenDialogHandler();
+  }
+  return null;
+}
+
 export function getMockListMarkdownPathsCallCount(): number {
   return mockListMarkdownPathsCalls;
 }

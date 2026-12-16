@@ -32,6 +32,11 @@ import { cjkEmphasisExtension } from "./cjk-emphasis";
 import { codeBlockCopyFacet } from "./code-block-ops";
 import { codeLineNumbersFacet } from "./code-blocks";
 import { codeInfoAutocompleteExtension } from "./code-info-autocomplete";
+import {
+  type CodeSnippetHost,
+  codeSnippetHostFacet,
+  codeSnippetStatusExtension,
+} from "./code-snippet-status";
 import { emojiExtension } from "./emoji";
 import { footnoteExtension } from "./footnotes";
 import { frontMatterExtension } from "./front-matter";
@@ -114,6 +119,8 @@ export interface CreateEditorOptions {
   onPasteImages?: PasteImagesHandler;
   /** #224: the code block copy button / toolbar (receives the code without diff markers). */
   onCopyCode?: (text: string) => void | Promise<void>;
+  /** #225: the source file cache and the line picker for code snippets. */
+  codeSnippetHost?: CodeSnippetHost;
   /** IM-04: the image root (setting or front matter) was refused as too broad. */
   onImageRootTooBroad?: ImageRootTooBroadHandler;
 }
@@ -349,6 +356,10 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
       ? [brokenLinksProviderFacet.of(options.brokenLinks)]
       : []),
     ...(options.onCopyCode ? [codeBlockCopyFacet.of(options.onCopyCode)] : []),
+    codeSnippetStatusExtension,
+    ...(options.codeSnippetHost
+      ? [codeSnippetHostFacet.of(options.codeSnippetHost)]
+      : []),
     ...(options.onOpenRelativeLink
       ? [relativeLinkHandlerFacet.of(options.onOpenRelativeLink)]
       : []),

@@ -9,9 +9,12 @@ import {
   listFiles,
   listMarkdownPaths,
   listRecovery,
+  listSourcePaths,
   listThemes,
+  MAX_SNIPPET_SOURCE_BYTES,
   onFsChanged,
   openFile,
+  readSourceFile,
   readThemeCss,
   readTree,
   renamePath,
@@ -293,5 +296,43 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
     await expect(readThemeCss("custom:missing")).rejects.toMatchObject({
       kind: "NotFound",
     } satisfies Partial<AppError>);
+  });
+
+  it("#225 reads a source file for a snippet: text, missing, binary, too large, unreadable", async () => {
+    seedMockFile("/tmp/kalamos-test/s/a.go", "package main\n");
+    seedMockFile("/tmp/kalamos-test/s/bin.dat", "ab\u0000cd");
+    seedMockFile(
+      "/tmp/kalamos-test/s/edge.txt",
+      "a".repeat(MAX_SNIPPET_SOURCE_BYTES),
+    );
+    seedMockFile(
+      "/tmp/kalamos-test/s/big.txt",
+      "a".repeat(MAX_SNIPPET_SOURCE_BYTES + 1),
+    );
+    const ok = await readSourceFile("/tmp/kalamos-test/s/a.go");
+    expect(ok.status).toBe("ok");
+    expect(ok.content).toBe("package main\n");
+    expect((await readSourceFile("/tmp/kalamos-test/s/none.go")).status).toBe(
+      "missing",
+    );
+    const bin = await readSourceFile("/tmp/kalamos-test/s/bin.dat");
+    expect(bin.status).toBe("binary");
+    expect(bin.content).toBeUndefined();
+    expect((await readSourceFile("/tmp/kalamos-test/s/edge.txt")).status).toBe(
+      "ok",
+    );
+    const big = await readSourceFile("/tmp/kalamos-test/s/big.txt");
+    expect(big.status).toBe("tooLarge");
+    expect(big.content).toBeUndefined();
+  });
+
+  it("#225 lists the files a snippet can quote (no Markdown, no hidden)", async () => {
+    seedMockFile("/tmp/kalamos-test/l/src/main.go", "x");
+    seedMockFile("/tmp/kalamos-test/l/notes.md", "# n");
+    seedMockFile("/tmp/kalamos-test/l/.git/config", "x");
+    seedMockFile("/tmp/kalamos-test/l/node_modules/p/i.js", "x");
+    const listed = await listSourcePaths("/tmp/kalamos-test/l");
+    expect(listed.paths).toEqual(["/tmp/kalamos-test/l/src/main.go"]);
+    expect(listed.truncated).toBe(false);
   });
 });

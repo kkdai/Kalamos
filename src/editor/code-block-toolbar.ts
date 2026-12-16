@@ -25,6 +25,7 @@ import {
   type CodeBlock,
   contentLineCount,
   copyCodeBlock,
+  findCodeBlock,
   lineDiff,
   markDiffSpec,
   selectedContentLines,
@@ -33,6 +34,12 @@ import {
   toggleHighlightSpec,
 } from "./code-block-ops";
 import { type DiffKind, rangesContain } from "./code-info";
+import { updateFromSourceSpec } from "./code-snippet-edit";
+import {
+  codeSnippetHostFacet,
+  snippetStateOf,
+  snippetStatusText,
+} from "./code-snippet-status";
 
 /**
  * #224: the code block toolbar. Like the table toolbar it sits in a spacer
@@ -330,7 +337,9 @@ type ToolbarAction =
   | "highlight"
   | "diffAdd"
   | "diffDel"
-  | "copy";
+  | "copy"
+  | "snippetUpdate"
+  | "snippetReselect";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -362,6 +371,9 @@ class CodeToolbarView implements PluginValue {
   private readonly languageLabel: HTMLElement;
   private readonly filenameLabel: HTMLElement;
   private filenameInput: HTMLInputElement | null = null;
+  /** #225: the snippet group (hint, 從原始檔更新, 重新選取範圍), shown for blocks with `file="…"`. */
+  private readonly snippetEls: HTMLElement[] = [];
+  private readonly snippetHint: HTMLElement;
   /** Element whose screen position must not change across a spacer toggle. */
   private anchorTop: number | null = null;
 
@@ -427,6 +439,22 @@ class CodeToolbarView implements PluginValue {
     sep();
     this.dom.append(copy);
 
+    // #225: only for a block that quotes a source file.
+    const snippetSep = doc.createElement("span");
+    snippetSep.className = "k-code-toolbar-sep";
+    snippetSep.setAttribute("role", "separator");
+    this.snippetHint = doc.createElement("span");
+    this.snippetHint.className = "k-code-toolbar-hint";
+    this.snippetHint.dataset.testid = "snippet-toolbar-hint";
+    this.snippetHint.setAttribute("role", "status");
+    const update = make("snippetUpdate", t("editor.codeSnippet.update"));
+    update.textContent = t("editor.codeSnippet.update");
+    const reselect = make("snippetReselect", t("editor.codeSnippet.reselect"));
+    reselect.textContent = t("editor.codeSnippet.reselect");
+    this.snippetEls.push(snippetSep, this.snippetHint, update, reselect);
+    for (const el of this.snippetEls) el.hidden = true;
+    this.dom.append(snippetSep, this.snippetHint, update, reselect);
+
     // Keep the editor focused while clicking (the language search and the
     // file name field take focus on purpose).
     this.dom.addEventListener("mousedown", (e) => {
@@ -447,7 +475,7 @@ class CodeToolbarView implements PluginValue {
 
   /** Buttons that can take focus (roving tabindex). */
   private focusable(): HTMLButtonElement[] {
-    return [...this.buttons.values()].filter((b) => !b.disabled);
+    return [...this.buttons.values()].filter((b) => !b.disabled && !b.hidden);
   }
 
   focusFirst(): boolean {
@@ -533,7 +561,27 @@ class CodeToolbarView implements PluginValue {
       case "copy":
         void copyCodeBlock(this.view);
         break;
+      case "snippetUpdate":
+        void this.updateFromSource(block);
+        break;
+      case "snippetReselect": {
+        const host = state.facet(codeSnippetHostFacet);
+        if (host) void host.reselect(this.view, block.from);
+        break;
+      }
     }
+  }
+
+  /** 從原始檔更新: read the source now and replace the copy, as one undoable edit. */
+  private async updateFromSource(block: CodeBlock): Promise<void> {
+    const host = this.view.state.facet(codeSnippetHostFacet);
+    const known = snippetStateOf(this.view.state, block);
+    if (!host || !known?.path) return;
+    const file = block.info.file;
+    const source = await host.provider.readFresh(known.path);
+    const now = findCodeBlock(this.view.state, block.from);
+    if (!now || now.info.file !== file) return;
+    this.dispatchSpec(updateFromSourceSpec(this.view.state, now, source));
   }
 
   private editFilename(block: CodeBlock): void {
@@ -705,12 +753,34 @@ class CodeToolbarView implements PluginValue {
     set("diffAdd", !hasLines, every("add"));
     set("diffDel", !hasLines, every("del"));
     set("copy", contentLineCount(block) === 0);
+    this.refreshSnippet(block);
     // One tab stop for the whole toolbar.
     const stops = [...this.buttons.values()];
     if (!stops.some((b) => b.tabIndex === 0 && !b.disabled)) {
       const first = this.focusable()[0];
       for (const b of stops) b.tabIndex = b === first ? 0 : -1;
     }
+  }
+
+  private refreshSnippet(block: CodeBlock): void {
+    const isSnippet = block.info.file !== null;
+    const snippet = isSnippet ? snippetStateOf(this.view.state, block) : null;
+    const text =
+      snippet && snippet.status !== "ok"
+        ? snippetStatusText(snippet.status)
+        : "";
+    const show = (el: HTMLElement, visible: boolean) => {
+      el.hidden = !visible;
+    };
+    show(this.snippetEls[0], isSnippet);
+    show(this.snippetHint, text !== "");
+    this.snippetHint.textContent = text;
+    this.snippetHint.dataset.snippetStatus = snippet?.status ?? "";
+    show(
+      this.buttons.get("snippetUpdate") as HTMLElement,
+      snippet?.status === "changed",
+    );
+    show(this.buttons.get("snippetReselect") as HTMLElement, isSnippet);
   }
 
   destroy(): void {

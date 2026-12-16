@@ -11,6 +11,7 @@ pub mod platform;
 pub mod recovery;
 pub mod search;
 pub mod settings;
+pub mod snippet;
 #[cfg(feature = "smoke-test")]
 pub mod smoke;
 #[cfg(feature = "smoke-test")]
@@ -34,6 +35,8 @@ macro_rules! register_handlers {
             tree::read_tree,
             tree::list_files,
             tree::list_markdown_paths,
+            snippet::read_source_file,
+            snippet::list_source_paths,
             watch::watch_folder,
             watch::watch_open_files,
             fsops::create_file,
