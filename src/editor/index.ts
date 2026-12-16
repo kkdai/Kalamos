@@ -61,6 +61,12 @@ import {
 import { createMarkdownSupport } from "./markdown-lang";
 import { mathAutoNumberFacet, mathMarkdownExtension } from "./math";
 import { kalamosSearchExtension, kalamosSearchKeymap } from "./search";
+import {
+  type SlashMenuActionRunner,
+  slashMenuActionRunnerFacet,
+  slashMenuEnabledFacet,
+  slashMenuExtension,
+} from "./slash-menu";
 import { smartPasteExtension, smartPasteFacet } from "./smart-paste";
 import { createSourceModeController } from "./source-mode";
 import { focusModeExtension, typewriterModeExtension } from "./writing-modes";
@@ -94,6 +100,8 @@ export interface CreateEditorOptions {
   initialAutoPairMarkdown?: boolean;
   /** #174 (default true). */
   initialSmartPaste?: boolean;
+  /** #226 (default true). */
+  initialSlashMenu?: boolean;
   handlers: FileCommandHandlers;
   onUserChange?: (content: string, info?: { skipAutosave?: boolean }) => void;
   onSourceModeChange?: (sourceMode: boolean) => void;
@@ -104,6 +112,9 @@ export interface CreateEditorOptions {
   onAutoPairBracketsChange?: (enabled: boolean) => void;
   onAutoPairMarkdownChange?: (enabled: boolean) => void;
   onSmartPasteChange?: (enabled: boolean) => void;
+  onSlashMenuChange?: (enabled: boolean) => void;
+  /** #226: dispatches `/` insert menu actions through the app's menu dispatcher. */
+  onSlashMenuAction?: SlashMenuActionRunner;
   onOpenRelativeLink?: RelativeLinkHandler;
   /** #180: link autocomplete file index & cross-file heading provider. */
   linkAutocomplete?: LinkAutocompleteProvider;
@@ -173,6 +184,10 @@ export interface KalamosEditor {
   isSmartPaste: () => boolean;
   setSmartPaste: (enabled: boolean, notify?: boolean) => void;
   toggleSmartPaste: () => boolean;
+  /** #226 `/` insert menu at the start of an empty line. */
+  isSlashMenu: () => boolean;
+  setSlashMenu: (enabled: boolean, notify?: boolean) => void;
+  toggleSlashMenu: () => boolean;
   isDirty: () => boolean;
   markClean: (savedContent: string) => void;
   markDirty: () => void;
@@ -221,6 +236,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
   const autoPairBracketsCompartment = new Compartment();
   const autoPairMarkdownCompartment = new Compartment();
   const smartPasteCompartment = new Compartment();
+  const slashMenuCompartment = new Compartment();
   const initialContent = options.initialContent ?? "";
   let codeLineNumbers = Boolean(options.initialCodeLineNumbers);
   let mathAutoNumber = Boolean(options.initialMathAutoNumber);
@@ -229,6 +245,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
   let autoPairBrackets = options.initialAutoPairBrackets ?? true;
   let autoPairMarkdown = options.initialAutoPairMarkdown ?? true;
   let smartPaste = options.initialSmartPaste ?? true;
+  let slashMenu = options.initialSlashMenu ?? true;
 
   let imageRootDir: string | null = null;
 
@@ -245,6 +262,10 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     mathAutoNumberFacet.of(true),
   ];
   const smartPasteExt = [smartPasteFacet.of(false), smartPasteFacet.of(true)];
+  const slashMenuExt = [
+    slashMenuEnabledFacet.of(false),
+    slashMenuEnabledFacet.of(true),
+  ];
   const flag = (on: boolean) => (on ? 1 : 0);
   const globalCompartments = (): Array<[Compartment, Extension]> => [
     [codeLineNumbersCompartment, codeLineNumbersExt[flag(codeLineNumbers)]],
@@ -263,6 +284,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
       autoPairMarkdown ? autoPairMarkdownExtension : NONE,
     ],
     [smartPasteCompartment, smartPasteExt[flag(smartPaste)]],
+    [slashMenuCompartment, slashMenuExt[flag(slashMenu)]],
   ];
   const lineSeparatorFor = (content: string): Extension =>
     detectLineSeparator(content) === "\r\n" ? CRLF : NONE;
@@ -337,6 +359,10 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     }),
     emojiExtension,
     linkAutocompleteExtension,
+    slashMenuExtension,
+    ...(options.onSlashMenuAction
+      ? [slashMenuActionRunnerFacet.of(options.onSlashMenuAction)]
+      : []),
     ...(options.linkAutocomplete
       ? [linkAutocompleteProviderFacet.of(options.linkAutocomplete)]
       : []),
@@ -718,6 +744,23 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     return smartPaste;
   }
 
+  function isSlashMenu(): boolean {
+    return slashMenu;
+  }
+
+  function setSlashMenu(enabled: boolean, notify = false): void {
+    slashMenu = enabled;
+    view.dispatch({
+      effects: slashMenuCompartment.reconfigure(slashMenuExt[flag(slashMenu)]),
+    });
+    if (notify) options.onSlashMenuChange?.(slashMenu);
+  }
+
+  function toggleSlashMenu(): boolean {
+    setSlashMenu(!slashMenu, true);
+    return slashMenu;
+  }
+
   function isDirty(): boolean {
     return current.dirty;
   }
@@ -879,6 +922,9 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     isSmartPaste,
     setSmartPaste,
     toggleSmartPaste,
+    isSlashMenu,
+    setSlashMenu,
+    toggleSlashMenu,
     isDirty,
     markClean,
     markDirty,

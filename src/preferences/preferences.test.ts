@@ -22,6 +22,7 @@ function makeValues(
     autoPairBrackets: true,
     autoPairMarkdown: true,
     smartPaste: true,
+    slashMenu: true,
     codeLineNumbers: false,
     mathAutoNumber: false,
     theme: "papyros",
