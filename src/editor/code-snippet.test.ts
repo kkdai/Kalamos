@@ -130,6 +130,10 @@ describe("paths", () => {
     expect(snippetFileValue("/w/a.md", "/w/main.go")).toBe("main.go");
     expect(snippetFileValue("/w/a.md", "/w/x/y/z.go")).toBe("x/y/z.go");
     expect(snippetFileValue(null, "/w/src/main.go")).toBe("/w/src/main.go");
+    // Hardly any shared folder: the full path, not ../../../..
+    expect(
+      snippetFileValue("/private/tmp/x/work/n.md", "/tmp/x/work/a.go"),
+    ).toBe("/tmp/x/work/a.go");
     expect(snippetFileValue("C:/w/a.md", "D:/x/y.go")).toBe("D:/x/y.go");
     expect(snippetFileValue("c:/w/a.md", "C:/w/src/y.go")).toBe("src/y.go");
   });

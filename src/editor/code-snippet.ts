@@ -104,7 +104,7 @@ export function resolveSnippetPath(
 /**
  * What to write in `file="…"` for `sourcePath`: relative to the document's
  * folder when the document is saved (so the pair moves together), the full
- * path when it is not.
+ * path when it is not, or when the two share less than they differ.
  */
 export function snippetFileValue(
   docPath: string | null,
@@ -129,6 +129,8 @@ export function snippetFileValue(
   )
     common++;
   const up = docDir.length - common;
+  // Barely related paths (`/private/tmp/…` and `/tmp/…`) read better, and survive a move, as full paths.
+  if (up > common) return source;
   return [...Array(up).fill(".."), ...srcParts.slice(common)].join("/");
 }
 
