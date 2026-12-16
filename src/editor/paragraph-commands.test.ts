@@ -1,3 +1,4 @@
+import { history, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +9,12 @@ import {
   setHeadingLevel,
   toggleBlockquote,
 } from "./paragraph-commands";
+import {
+  insertFootnote,
+  insertHorizontalRule,
+  insertMermaidBlock,
+  runEditorCommandReplacingRange,
+} from "./slash-menu-registry";
 
 const views: EditorView[] = [];
 
@@ -16,6 +23,7 @@ function viewOf(doc: string, anchor: number, head = anchor): EditorView {
     state: EditorState.create({
       doc,
       selection: EditorSelection.single(anchor, head),
+      extensions: [history()],
     }),
     parent: document.body,
   });
@@ -78,6 +86,58 @@ describe("#74 段落 commands", () => {
     insertCodeBlock(view);
     expect(view.state.doc.toString()).toBe("```\n\n```");
     expect(view.state.selection.main.head).toBe(4);
+  });
+
+  it("#226 puts the cursor at the code language position when cursorAtLang is set", () => {
+    const view = viewOf("", 0);
+    insertCodeBlock(view, { cursorAtLang: true });
+    expect(view.state.doc.toString()).toBe("```\n\n```");
+    expect(view.state.selection.main.head).toBe(3);
+  });
+
+  it("#226 inserts a Mermaid block, horizontal rule, and next-numbered footnote", () => {
+    const mermaid = viewOf("", 0);
+    expect(insertMermaidBlock(mermaid)).toBe(true);
+    expect(mermaid.state.doc.toString()).toBe("```mermaid\n\n```");
+    expect(mermaid.state.selection.main.head).toBe("```mermaid\n".length);
+
+    const hrEmpty = viewOf("", 0);
+    expect(insertHorizontalRule(hrEmpty)).toBe(true);
+    expect(hrEmpty.state.doc.toString()).toBe("---\n");
+    expect(hrEmpty.state.selection.main.head).toBe(4);
+
+    // Keeps a blank line after preceding text so `---` never becomes a Setext heading.
+    const hrAfterText = viewOf("Paragraph\n", 10);
+    expect(insertHorizontalRule(hrAfterText)).toBe(true);
+    expect(hrAfterText.state.doc.toString()).toBe("Paragraph\n\n---\n");
+
+    const fn = viewOf("Has [^1]\n\n[^1]: first\n", 22);
+    expect(insertFootnote(fn)).toBe(true);
+    expect(fn.state.doc.toString()).toBe(
+      "Has [^1]\n\n[^1]: first\n[^2]\n\n[^2]: ",
+    );
+    expect(fn.state.selection.main.head).toBe(fn.state.doc.length);
+  });
+
+  it("#226 runEditorCommandReplacingRange replaces a range in one undoable transaction", () => {
+    const view = viewOf("intro\n/code", 11);
+    let docChangeTransactions = 0;
+    const origDispatch = view.dispatch.bind(view);
+    view.dispatch = ((...args: Parameters<EditorView["dispatch"]>) => {
+      const before = view.state.doc;
+      origDispatch(...args);
+      if (view.state.doc !== before) docChangeTransactions++;
+    }) as EditorView["dispatch"];
+
+    runEditorCommandReplacingRange(view, { from: 6, to: 11 }, (v) =>
+      insertCodeBlock(v, { cursorAtLang: true }),
+    );
+    expect(docChangeTransactions).toBe(1);
+    expect(view.state.doc.toString()).toBe("intro\n```\n\n```");
+    expect(view.state.selection.main.head).toBe(9);
+
+    expect(undo(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("intro\n/code");
   });
 });
 

@@ -293,7 +293,20 @@ export function matchesKey(m: KeyMatcher, e: KeyboardEvent): boolean {
   return e.code === m.code;
 }
 
-export type MenuCommand = (arg?: string | null) => unknown;
+export interface MenuActionContext {
+  /**
+   * #226: when invoked from the `/` slash menu, the range covering `/` and its
+   * query text so commands replace it and insert their structure in one transaction.
+   */
+  replaceRange?: { from: number; to: number };
+  /** #226: true when triggered from the `/` slash menu rather than the native menu bar. */
+  fromSlashMenu?: boolean;
+}
+
+export type MenuCommand = (
+  arg?: string | null,
+  context?: MenuActionContext,
+) => unknown;
 
 export interface MenuDispatcherOptions {
   commands: Record<string, MenuCommand>;
@@ -309,7 +322,11 @@ export interface MenuDispatcherOptions {
 
 export interface MenuDispatcher {
   /** Runs a menu action; false when it was a duplicate, unknown or blocked. */
-  dispatch: (action: string, arg?: string | null) => boolean;
+  dispatch: (
+    action: string,
+    arg?: string | null,
+    context?: MenuActionContext,
+  ) => boolean;
   hasCommand: (action: string) => boolean;
   destroy: () => void;
 }
@@ -344,11 +361,16 @@ export function createMenuDispatcher(
   };
   target.addEventListener("keydown", onKeydownCapture, true);
 
-  function dispatch(action: string, arg?: string | null): boolean {
+  function dispatch(
+    action: string,
+    arg?: string | null,
+    context?: MenuActionContext,
+  ): boolean {
     const command = commands[action];
     if (!command) return false;
     const matcher = matchers.get(action);
     if (
+      !context?.fromSlashMenu &&
       matcher &&
       lastKey &&
       now() - lastKey.at <= DUPLICATE_WINDOW_MS &&
@@ -360,9 +382,12 @@ export function createMenuDispatcher(
       return false;
     }
     if (options.canRun && !options.canRun(action)) return false;
-    if (matcher) lastMenuRun = { matcher, at: now() };
+    if (!context?.fromSlashMenu && matcher) {
+      lastMenuRun = { matcher, at: now() };
+    }
     try {
-      const result = command(arg);
+      const result =
+        context !== undefined ? command(arg, context) : command(arg);
       if (result && typeof (result as Promise<unknown>).then === "function") {
         void (result as Promise<unknown>)
           .catch(() => null)

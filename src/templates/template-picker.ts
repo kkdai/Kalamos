@@ -5,6 +5,9 @@
  */
 import "./template-picker.css";
 
+import { isolateHistory } from "@codemirror/commands";
+import type { EditorView } from "@codemirror/view";
+import type { ReplaceRange } from "../editor/paragraph-commands";
 import { t } from "../i18n";
 import {
   appErrorDetail,
@@ -54,8 +57,16 @@ export interface TemplatePickerOptions {
   doc?: Document;
 }
 
+export interface TemplatePickerOpenOptions {
+  /** `"create"` creates a new file/tab (#187); `"insert"` inserts into the active document (#226). */
+  mode?: "create" | "insert";
+  onInsert?: (
+    request: Pick<TemplateCreateRequest, "template" | "rendered">,
+  ) => Promise<TemplateCreateOutcome> | TemplateCreateOutcome;
+}
+
 export interface TemplatePickerController {
-  open: () => Promise<void>;
+  open: (options?: TemplatePickerOpenOptions) => Promise<void>;
   close: (restoreFocus?: boolean) => void;
   isOpen: () => boolean;
   destroy: () => void;
@@ -201,6 +212,8 @@ export function createTemplatePicker(
   let loadError: string | null = null;
   let conflictTargetDir: string | null = null;
   let previousFocus: HTMLElement | null = null;
+  let activeMode: "create" | "insert" = "create";
+  let activeOnInsert: TemplatePickerOpenOptions["onInsert"] | null = null;
   const contentCache = new Map<string, string>();
   let previewSeq = 0;
 
@@ -259,6 +272,10 @@ export function createTemplatePicker(
 
   function updatePreview(): void {
     if (!previewEl || !previewLabelEl || !previewValueEl) return;
+    if (activeMode === "insert") {
+      previewEl.hidden = true;
+      return;
+    }
     const tpl = selectedTemplate();
     if (!tpl) {
       previewEl.hidden = true;
@@ -521,12 +538,15 @@ export function createTemplatePicker(
         overrideFilename !== undefined
           ? sanitizeTemplateFilename(overrideFilename)
           : undefined;
-      const outcome = await options.onCreate({
-        template: tpl,
-        rendered,
-        overrideFilename: cleanOverride,
-        targetDir: conflictTargetDir ?? undefined,
-      });
+      const outcome =
+        activeMode === "insert" && activeOnInsert
+          ? await activeOnInsert({ template: tpl, rendered })
+          : await options.onCreate({
+              template: tpl,
+              rendered,
+              overrideFilename: cleanOverride,
+              targetDir: conflictTargetDir ?? undefined,
+            });
       if (!backdrop) return;
       if (outcome.status === "created") {
         close(false);
@@ -617,7 +637,10 @@ export function createTemplatePicker(
     const heading = doc.createElement("div");
     heading.id = "k-tpl-heading";
     heading.className = "k-tpl-heading";
-    heading.textContent = t("templates.dialog.title");
+    heading.textContent =
+      activeMode === "insert"
+        ? t("templates.dialog.insertTitle")
+        : t("templates.dialog.title");
 
     const openFolderBtn = doc.createElement("button");
     openFolderBtn.type = "button";
@@ -806,7 +829,12 @@ export function createTemplatePicker(
     hints.className = "k-tpl-hints";
     for (const text of [
       t("quickOpen.hint.move", { shortcut: "↑↓" }),
-      t("templates.hint.create", { shortcut: "Enter" }),
+      t(
+        activeMode === "insert"
+          ? "templates.hint.insert"
+          : "templates.hint.create",
+        { shortcut: "Enter" },
+      ),
       t("quickOpen.hint.close", { shortcut: "Esc" }),
     ]) {
       const span = doc.createElement("span");
@@ -829,7 +857,8 @@ export function createTemplatePicker(
     createBtn.type = "button";
     createBtn.className = "k-tpl-btn k-tpl-btn-primary";
     createBtn.dataset.testid = "template-create";
-    createBtn.textContent = t("templates.create");
+    createBtn.textContent =
+      activeMode === "insert" ? t("templates.insert") : t("templates.create");
     createBtn.addEventListener("click", () => {
       void submitSelected();
     });
@@ -884,12 +913,18 @@ export function createTemplatePicker(
     }
   };
 
-  async function open(): Promise<void> {
+  async function open(openOptions?: TemplatePickerOpenOptions): Promise<void> {
+    const nextMode = openOptions?.mode ?? "create";
     if (backdrop) {
-      titleInputEl?.focus();
-      titleInputEl?.select();
-      return;
+      if (activeMode === nextMode && nextMode === "create") {
+        titleInputEl?.focus();
+        titleInputEl?.select();
+        return;
+      }
+      close(false);
     }
+    activeMode = nextMode;
+    activeOnInsert = openOptions?.onInsert ?? null;
     previousFocus = doc.activeElement as HTMLElement | null;
     composing = false;
     loading = true;
@@ -950,6 +985,8 @@ export function createTemplatePicker(
     composing = false;
     loadError = null;
     conflictTargetDir = null;
+    activeMode = "create";
+    activeOnInsert = null;
     contentCache.clear();
 
     const prev = previousFocus;
@@ -973,4 +1010,41 @@ export function createTemplatePicker(
     isOpen: () => backdrop !== null,
     destroy,
   };
+}
+
+/** #226: inserts a rendered template into `view` (optionally replacing `replaceRange`) in one undoable transaction. */
+export function insertRenderedTemplateIntoEditor(
+  view: EditorView,
+  rendered: RenderedTemplate,
+  replaceRange?: ReplaceRange | null,
+): boolean {
+  if (view.state.readOnly) return false;
+  let from: number;
+  let to: number;
+  if (replaceRange) {
+    const docLen = view.state.doc.length;
+    const rawFrom = Math.max(0, Math.min(replaceRange.from, docLen));
+    const rawTo = Math.max(rawFrom, Math.min(replaceRange.to, docLen));
+    const line = view.state.doc.lineAt(rawFrom);
+    from =
+      view.state.sliceDoc(line.from, rawFrom).trim() === ""
+        ? line.from
+        : rawFrom;
+    to = rawTo;
+  } else {
+    from = view.state.selection.main.from;
+    to = view.state.selection.main.to;
+  }
+  const cursor =
+    rendered.cursorOffset > 0
+      ? from + rendered.cursorOffset
+      : from + rendered.content.length;
+  view.dispatch({
+    changes: { from, to, insert: rendered.content },
+    selection: { anchor: cursor, head: cursor },
+    annotations: [isolateHistory.of("full")],
+    scrollIntoView: true,
+    userEvent: "input.complete",
+  });
+  return true;
 }

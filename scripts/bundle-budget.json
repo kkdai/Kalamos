@@ -1,7 +1,7 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 481172,
+      "baselineBytes": 489729,
       "allowedGrowthBytes": 8192,
       "history": [
         {
@@ -15,11 +15,15 @@
         {
           "bytes": 481172,
           "reason": "#216: rename-links wiring in main.ts, the editor's applySessionChanges and 20 UI strings x 2 locales on top of #217 (the link rewriter and preview dialog are lazy chunks). Measured after merging main."
+        },
+        {
+          "bytes": 489729,
+          "reason": "#226: / insert menu thin trigger shell, slashMenu preference/compartment/IPC wiring, menu-dispatch context, and 36 UI strings x 2 locales (registry, icons, CSS, bilingual fuzzy search, and insert helpers load lazily on first / trigger)."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 930420,
+      "baselineBytes": 939203,
       "allowedGrowthBytes": 12288,
       "history": [
         {
@@ -33,6 +37,10 @@
         {
           "bytes": 930420,
           "reason": "#216: same growth as index (strings and wiring) on top of #217; the rewriter and dialog load on first rename."
+        },
+        {
+          "bytes": 939203,
+          "reason": "#226: same growth as index (thin trigger shell, settings/menu wiring, and 36 x 2 UI strings); the slash menu registry, CSS, icons, and insert helpers stay in a lazy chunk."
         }
       ]
     }
