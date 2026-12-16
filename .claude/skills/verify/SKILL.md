@@ -67,3 +67,4 @@ Stable handles: `[data-testid=external-change-banner]` (`data-visible`, `data-ki
 - One instance only; the workspace is wiped on every `launch`. Don't point `write`/`open` at paths outside `/tmp/kalamos-test/verify/work` (the driver refuses).
 - The Welcome tab is always present at start; closing the last real tab can hide the tab bar (`state.tabs` empty).
 - Rebuild after every frontend change (`npm run build` is embedded into the binary), otherwise you verify stale code.
+- **Replies stop after an idle gap**: macOS App Nap suspends the WebView, so `v` commands time out ('waiting for in-app reply') once the app sat idle between your calls. Run `defaults write io.kalamos.app.smoke NSAppSleepDisabled -bool YES` before `v launch` (smoke bundle id only; `defaults delete` it after) and keep a recipe's steps in one shell command.
