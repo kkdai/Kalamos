@@ -9,6 +9,7 @@
 import "./shortcuts-modal.css";
 
 import { t } from "../i18n";
+import { isImeKey } from "../ime";
 import { currentMenuPlatform, type MenuPlatform } from "../menu/menu-dispatch";
 import {
   buildShortcutGroups,
@@ -263,7 +264,7 @@ export function createShortcutsModal(
 
   const onDocumentKeydown = (e: KeyboardEvent) => {
     if (!backdrop) return;
-    if (e.isComposing || e.keyCode === 229 || composing) return;
+    if (isImeKey(e, composing)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();

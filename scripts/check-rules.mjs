@@ -218,6 +218,41 @@ export function checkLangMarkdownUse(file, text, today = new Date()) {
   return out;
 }
 
+const IME_HELPER = "src/ime.ts";
+
+/**
+ * A keydown that checks `e.isComposing` / `keyCode === 229` itself will miss
+ * one of the two signals again: WKWebView sends the composition-confirming
+ * Enter with isComposing false and keyCode 229 (#224 toolbar inputs).
+ * @returns {Violation[]}
+ */
+export function checkImeKeydown(file, text, today = new Date()) {
+  if (file === IME_HELPER) return [];
+  const out = [];
+  const flagged = new Set();
+  for (const m of text.matchAll(
+    /\bkeyCode\s*===\s*229\b|(?<!InputEvent\)|\bthis|\bplugin)\.isComposing\b(?!\s*=[^=])/g,
+  )) {
+    // `(x as InputEvent).isComposing` is the input event's flag, not a key's.
+    const before = text.slice(Math.max(0, m.index - 20), m.index);
+    if (/as InputEvent\)$/.test(before)) continue;
+    // One report per line, even when both signals are tested by hand.
+    const line = lineOf(text, m.index);
+    if (flagged.has(line)) continue;
+    flagged.add(line);
+    const v = withException(
+      "ime-keydown",
+      file,
+      text,
+      m.index,
+      `Do not test composition on a keydown yourself. Use isImeKey(e, composing) or createImeGuard(el) from ${IME_HELPER}`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  return out;
+}
+
 const SCREENSHOT_FIX =
   'Capture the app\'s own WebView instead: `v screenshot <name>` (verify skill: op "screenshot" -> smoke_capture_webview in src-tauri/src/smoke_snapshot.rs), the in-app failure capture in src-tauri/src/smoke_macos_driver.js, or driver.captureScreenshot() (WebDriver) in scripts/smoke-windows.mjs';
 
@@ -258,7 +293,12 @@ export function checkRepo(root = ".", today = new Date()) {
     join(root, "src"),
     (f) => /\.(ts|mts|js|mjs)$/.test(f) && !/\.test\./.test(f),
   )) {
-    out.push(...checkLangMarkdownUse(rel(p), readFileSync(p, "utf8"), today));
+    const file = rel(p);
+    const text = readFileSync(p, "utf8");
+    out.push(
+      ...checkLangMarkdownUse(file, text, today),
+      ...checkImeKeydown(file, text, today),
+    );
   }
   const nodeFiles = [
     ...walk(join(root, "scripts"), (f) => f.endsWith(".mjs")),

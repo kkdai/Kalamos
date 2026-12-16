@@ -149,14 +149,24 @@ describe("Fenced Code Blocks (BL-02) & Math Formulas (BL-03)", () => {
       "const b = 2;",
       "const c = 3;",
       "```",
+      "",
+      "end",
     ].join("\n");
 
     app.editor.setContent(doc);
+    const { view } = app.editor;
+    // Cursor outside the block: no numbers while the setting is off.
+    view.dispatch({ selection: { anchor: doc.length } });
     expect(app.editor.isCodeLineNumbers()).toBe(false);
     expect(
-      app.editor.view.contentDOM.querySelectorAll(".k-codeblock-line-numbered")
-        .length,
+      view.contentDOM.querySelectorAll(".k-codeblock-line-numbered").length,
     ).toBe(0);
+    // Cursor inside the block: numbers show so lines can be clicked (#224).
+    view.dispatch({ selection: { anchor: doc.indexOf("const b") } });
+    expect(
+      view.contentDOM.querySelectorAll(".k-codeblock-line-numbered").length,
+    ).toBe(3);
+    view.dispatch({ selection: { anchor: doc.length } });
 
     // Toggle line numbers ON via Cmd+Opt+L
     window.dispatchEvent(

@@ -361,11 +361,36 @@ export function isDiffLanguage(lang: string): boolean {
   return key === "diff" || key === "patch";
 }
 
-/** The diff kind of one line of code (`diff` blocks use the first character). */
-export function lineDiffKind(line: string, lang: string): DiffKind | null {
+/**
+ * Languages whose syntax has no comments: a `// [!code ++]` marker would make
+ * the code invalid, so the editor writes no marker there (use a `diff` block).
+ */
+const NO_COMMENT_LANGS = new Set([
+  "json",
+  "jsonl",
+  "ndjson",
+  "geojson",
+  "csv",
+  "tsv",
+]);
+
+export function supportsDiffMarkers(lang: string): boolean {
+  return !NO_COMMENT_LANGS.has(lang.toLowerCase());
+}
+
+/**
+ * The diff kind of one line of code (`diff` blocks use the first character
+ * after the fence's `indent`, e.g. inside a list item).
+ */
+export function lineDiffKind(
+  line: string,
+  lang: string,
+  indent = 0,
+): DiffKind | null {
   if (isDiffLanguage(lang)) {
-    if (line.startsWith("+")) return "add";
-    if (line.startsWith("-")) return "del";
+    const body = line.slice(Math.min(indent, line.length));
+    if (body.startsWith("+")) return "add";
+    if (body.startsWith("-")) return "del";
     return null;
   }
   return findDiffMarker(line)?.kind ?? null;

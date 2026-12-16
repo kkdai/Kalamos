@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   checkClipboardEol,
   checkHostPathInPlatformFunction,
+  checkImeKeydown,
   checkLangMarkdownUse,
   checkNoScreencapture,
   checkNoWallClockWait,
@@ -173,6 +174,41 @@ test("no-screen-capture needs a human-approved exception", () => {
 test("the repo itself has no screencapture in scripts/ or .claude/skills/", () => {
   assert.deepEqual(
     checkRepo(".", TODAY).filter((v) => v.rule === "no-screen-capture"),
+    [],
+  );
+});
+
+// --- ime-keydown: code-block-toolbar.ts as of #227 (Enter submitted mid-composition) ---
+test("past mistake (#224 class): keydown checks only e.isComposing, so WKWebView's keyCode 229 Enter submits", () => {
+  const toolbarAt224 = `    input.addEventListener("keydown", (e) => {\n      if (e.isComposing) return;\n      if (e.key === "Enter") {`;
+  const v = checkImeKeydown(
+    "src/editor/code-block-toolbar.ts",
+    toolbarAt224,
+    TODAY,
+  );
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /isImeKey|createImeGuard/);
+  assert.match(v[0].message, /src\/ime\.ts/);
+  const old = `    if (e.isComposing || e.keyCode === 229 || composing) return;`;
+  assert.equal(
+    checkImeKeydown("src/quick-open/quick-open.ts", old, TODAY).length,
+    1,
+  );
+});
+
+test("ime-keydown allows the helper, InputEvent.isComposing and src/ime.ts itself", () => {
+  const ok = [
+    `if (isImeKey(e, composing)) return;`,
+    `if (composing || (e as InputEvent).isComposing) return;`,
+    `if (this.isComposing || update.view.composing) {`,
+  ].join("\n");
+  assert.deepEqual(checkImeKeydown("src/a.ts", ok, TODAY), []);
+  assert.deepEqual(
+    checkImeKeydown(
+      "src/ime.ts",
+      `return composing || e.isComposing || e.keyCode === 229;`,
+      TODAY,
+    ),
     [],
   );
 });

@@ -10,6 +10,7 @@
  *   snippet, and clicking a hit asks the app to open the file at that spot.
  */
 import { t } from "../i18n";
+import { isImeKey } from "../ime";
 import {
   type FolderSearchHit,
   type FolderSearchOptions,
@@ -375,7 +376,7 @@ export function createFolderSearch(
     schedule();
   });
   input.addEventListener("keydown", (e) => {
-    if (e.isComposing || e.keyCode === 229 || composing) return;
+    if (isImeKey(e, composing)) return;
     if (e.key === "Enter") {
       e.preventDefault();
       void runNow();

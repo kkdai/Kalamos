@@ -20,9 +20,11 @@ import {
   findDiffMarker,
   isDiffLanguage,
   type LineRange,
+  lineDiffKind,
   parseInfo,
   rangesFromLines,
   serializeInfo,
+  supportsDiffMarkers,
   toggleLines,
 } from "./code-info";
 
@@ -178,9 +180,10 @@ export function infoChange(
   next: CodeInfo,
 ): ChangeSpec | null {
   if (sameInfo(block.info, next)) return null;
-  let text = serializeInfo(next);
-  // The info string of a backtick fence cannot contain a backtick.
-  if (block.fenceChar === "`") text = text.replace(/`/g, "'");
+  const text = serializeInfo(next);
+  // The info string of a backtick fence cannot contain a backtick: refuse
+  // rather than change what the user typed (see `titleProblem`).
+  if (block.fenceChar === "`" && text.includes("`")) return null;
   const from =
     text === "" || block.infoFrom < 0 ? block.markTo : block.infoFrom;
   const insert = text;
@@ -210,6 +213,14 @@ export function setLanguageSpec(
     (info) => ({ ...info, lang: lang.trim() }),
     "input.codeblock.language",
   );
+}
+
+/** Why `title` cannot be written into this block's info string, or null. */
+export function titleProblem(
+  block: CodeBlock,
+  title: string,
+): "backtick" | null {
+  return block.fenceChar === "`" && title.includes("`") ? "backtick" : null;
 }
 
 export function setTitleSpec(
@@ -269,12 +280,11 @@ export function lineDiff(
   block: CodeBlock,
   rel: number,
 ): DiffKind | null {
-  const text = state.doc.line(block.openLine + rel).text;
-  if (isDiffLanguage(block.info.lang)) {
-    const body = text.slice(Math.min(block.indent, text.length));
-    return body.startsWith("+") ? "add" : body.startsWith("-") ? "del" : null;
-  }
-  return findDiffMarker(text)?.kind ?? null;
+  return lineDiffKind(
+    state.doc.line(block.openLine + rel).text,
+    block.info.lang,
+    block.indent,
+  );
 }
 
 function diffChange(
@@ -326,6 +336,8 @@ export function markDiffSpec(
     kind !== null && lines.every((n) => lineDiff(state, block, n) === kind)
       ? null
       : kind;
+  // No comment syntax (json, csv): a marker would break the code.
+  if (target !== null && !supportsDiffMarkers(block.info.lang)) return null;
   const changes: ChangeSpec[] = [];
   for (const rel of lines) {
     const c = diffChange(state, block, rel, target);

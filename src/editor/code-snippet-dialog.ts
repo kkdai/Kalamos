@@ -4,6 +4,7 @@ import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import type { EditorView } from "@codemirror/view";
 import { t } from "../i18n";
+import { isImeKey } from "../ime";
 import {
   listSourcePaths,
   MAX_QUICK_OPEN_PATHS,
@@ -590,8 +591,7 @@ export function openCodeSnippetDialog(
     });
 
     panel.addEventListener("keydown", (e) => {
-      // keyCode 229: WebKit reports the Enter that commits an IME candidate this way.
-      if (e.isComposing || e.keyCode === 229) return;
+      if (isImeKey(e, composing)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
