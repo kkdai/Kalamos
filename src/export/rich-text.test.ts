@@ -43,6 +43,30 @@ function stateWithSelection(doc: string, from?: number, to?: number) {
   return state;
 }
 
+describe("#224 rich text keeps the file name and highlights", () => {
+  it("writes a title bar and per-line backgrounds as inline styles", async () => {
+    const md = [
+      '```js title="app.js" {1}',
+      "const a = 1;",
+      "const b = 2; // [!code ++]",
+      "const c = 3; // [!code --]",
+      "```",
+    ].join("\n");
+    const { html, plainText } = await buildRichTextHtml(md, {
+      docPath: null,
+      rasterizeSvg: fakeRasterizer,
+    });
+    expect(html).toContain(">app.js</div>");
+    expect(html).toContain("background-color:#f6ecce"); // highlight
+    expect(html).toContain("background-color:#e0f0e0"); // added
+    expect(html).toContain("background-color:#f8e1dc"); // removed
+    expect(html).not.toContain("[!code");
+    expect(html).not.toContain("class=");
+    // Plain text stays the Markdown source.
+    expect(plainText).toBe(md);
+  });
+});
+
 describe("#144 extractRichTextSource & front matter stripping", () => {
   it("strips YAML front matter from whole-document copies while preserving typora-root-url", () => {
     const doc = [

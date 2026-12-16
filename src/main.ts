@@ -147,6 +147,7 @@ import {
   uploadImages,
   watchOpenFiles,
   writeClipboardHtml,
+  writeClipboardText,
   writeRecovery,
 } from "./ipc";
 import {
@@ -979,6 +980,17 @@ export function createKalamosApp(
     },
     onImageRootTooBroad: (root) => {
       setStatus(t("app.imageRootTooBroad", { path: toNativePath(root) }), true);
+    },
+    onCopyCode: async (text) => {
+      try {
+        await writeClipboardText(text);
+        setStatus(t("editor.codeBlock.copied"), false);
+      } catch (err) {
+        setStatus(
+          formatErrorMessage(t("editor.codeBlock.copyFailed"), err),
+          true,
+        );
+      }
     },
   });
 

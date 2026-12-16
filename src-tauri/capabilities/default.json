@@ -11,6 +11,7 @@
     "core:webview:allow-set-webview-zoom",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-html",
+    "clipboard-manager:allow-write-text",
     "dialog:default",
     "opener:allow-open-url",
     "opener:allow-default-urls",

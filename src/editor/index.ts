@@ -29,7 +29,9 @@ import {
   brokenLinksProviderFacet,
 } from "./broken-links";
 import { cjkEmphasisExtension } from "./cjk-emphasis";
+import { codeBlockCopyFacet } from "./code-block-ops";
 import { codeLineNumbersFacet } from "./code-blocks";
+import { codeInfoAutocompleteExtension } from "./code-info-autocomplete";
 import { emojiExtension } from "./emoji";
 import { footnoteExtension } from "./footnotes";
 import { frontMatterExtension } from "./front-matter";
@@ -110,6 +112,8 @@ export interface CreateEditorOptions {
   /** #186: broken-link file existence & cross-file heading provider. */
   brokenLinks?: BrokenLinksProvider;
   onPasteImages?: PasteImagesHandler;
+  /** #224: the code block copy button / toolbar (receives the code without diff markers). */
+  onCopyCode?: (text: string) => void | Promise<void>;
   /** IM-04: the image root (setting or front matter) was refused as too broad. */
   onImageRootTooBroad?: ImageRootTooBroadHandler;
 }
@@ -337,12 +341,14 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     }),
     emojiExtension,
     linkAutocompleteExtension,
+    codeInfoAutocompleteExtension,
     ...(options.linkAutocomplete
       ? [linkAutocompleteProviderFacet.of(options.linkAutocomplete)]
       : []),
     ...(options.brokenLinks
       ? [brokenLinksProviderFacet.of(options.brokenLinks)]
       : []),
+    ...(options.onCopyCode ? [codeBlockCopyFacet.of(options.onCopyCode)] : []),
     ...(options.onOpenRelativeLink
       ? [relativeLinkHandlerFacet.of(options.onOpenRelativeLink)]
       : []),

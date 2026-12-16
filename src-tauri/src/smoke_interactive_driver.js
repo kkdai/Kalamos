@@ -78,6 +78,18 @@
   }
 
   function insertText(text, at) {
+    // A focused text field (code block toolbar, dialogs) takes the text, not the editor (#224).
+    const field = document.activeElement;
+    if (
+      field instanceof HTMLInputElement ||
+      field instanceof HTMLTextAreaElement
+    ) {
+      if (!document.execCommand("insertText", false, text)) {
+        field.value += text;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      return;
+    }
     const content = editorEl();
     if (!content) throw new Error("editor not mounted");
     content.focus();

@@ -1,0 +1,252 @@
+import { mkdirSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import {
+  boot,
+  getDoc,
+  MOD,
+  nextFrames,
+  selectRange,
+  setCursor,
+  setDoc,
+} from "./helpers";
+
+/**
+ * #224: code block toolbar (language, file name, highlight, diff, copy),
+ * line number clicks, option completion, and the 3-theme UI.
+ */
+
+test.beforeEach(async ({ page }) => {
+  await boot(page);
+});
+
+const SRC = [
+  "# Demo",
+  "",
+  "```",
+  "func a() {}",
+  "func b() {}",
+  "func c() {}",
+  "func d() {}",
+  "```",
+  "",
+  "end",
+].join("\n");
+
+async function lastCopied(page: import("@playwright/test").Page) {
+  return page.evaluate(async () => {
+    const ipc = await import("/src/ipc.ts" as string);
+    return ipc.getMockClipboardWrittenText() as string | null;
+  });
+}
+
+test("#224: language, file name, highlight, diff and copy through the toolbar only", async ({
+  page,
+}) => {
+  const shotsDir = ".herdr/local/shots-224";
+  mkdirSync(shotsDir, { recursive: true });
+  await setDoc(page, SRC, SRC.length);
+  const toolbar = page.getByTestId("code-toolbar");
+  await expect(toolbar).toBeHidden();
+
+  // Cursor into the block: the toolbar appears.
+  await setCursor(page, SRC.indexOf("func b") + 2);
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar).toHaveAttribute("role", "toolbar");
+
+  // 1. Language: searchable dropdown.
+  await toolbar.locator('[data-action="language"]').click();
+  const search = page.getByTestId("code-lang-search");
+  await expect(search).toBeFocused();
+  await search.fill("go");
+  await expect(
+    page.locator('.k-code-lang-option[data-lang="go"]'),
+  ).toBeVisible();
+  await search.press("Enter");
+  await expect.poll(() => getDoc(page)).toContain("```go\n");
+
+  // 2. File name.
+  await toolbar.locator('[data-action="filename"]').click();
+  const nameInput = page.getByTestId("code-filename-input");
+  await expect(nameInput).toBeFocused();
+  await nameInput.fill("main.go");
+  await nameInput.press("Enter");
+  await expect.poll(() => getDoc(page)).toContain('```go title="main.go"\n');
+
+  // 3. Highlight two lines (select them, press Highlight).
+  const doc1 = await getDoc(page);
+  await selectRange(
+    page,
+    doc1.indexOf("func a") + 1,
+    doc1.indexOf("func b") + 4,
+  );
+  const highlight = toolbar.locator('[data-action="highlight"]');
+  await expect(highlight).toHaveAttribute("aria-pressed", "false");
+  await highlight.click();
+  await expect
+    .poll(() => getDoc(page))
+    .toContain('```go title="main.go" {1-2}\n');
+  await expect(highlight).toHaveAttribute("aria-pressed", "true");
+
+  // 4. Mark one line as added.
+  const doc2 = await getDoc(page);
+  await setCursor(page, doc2.indexOf("func d") + 2);
+  await toolbar.locator('[data-action="diffAdd"]').click();
+  await expect.poll(() => getDoc(page)).toContain("func d() {} // [!code ++]");
+  await expect(toolbar.locator('[data-action="diffAdd"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // 5. Copy: no diff marker in the clipboard.
+  await toolbar.locator('[data-action="copy"]').click();
+  await expect
+    .poll(() => lastCopied(page))
+    .toBe("func a() {}\nfunc b() {}\nfunc c() {}\nfunc d() {}");
+  await expect(page.getByTestId("status")).toHaveText("已複製程式碼");
+
+  expect(await getDoc(page)).toBe(
+    [
+      "# Demo",
+      "",
+      '```go title="main.go" {1-2}',
+      "func a() {}",
+      "func b() {}",
+      "func c() {}",
+      "func d() {} // [!code ++]",
+      "```",
+      "",
+      "end",
+    ].join("\n"),
+  );
+
+  // One Cmd+Z undoes only the last toolbar action (the diff mark).
+  await page.getByTestId("editor").locator(".cm-content").focus();
+  await page.keyboard.press(`${MOD}+z`);
+  await expect
+    .poll(() => getDoc(page))
+    .toContain('```go title="main.go" {1-2}\nfunc a');
+  expect(await getDoc(page)).not.toContain("[!code");
+  await page.keyboard.press(`${MOD}+Shift+z`);
+  await expect.poll(() => getDoc(page)).toContain("[!code ++]");
+
+  // Rendered state (cursor outside): file name, highlight, diff, hidden marker.
+  await setCursor(page, (await getDoc(page)).length);
+  await expect(toolbar).toBeHidden();
+  const rendered = page.locator(".cm-content");
+  await expect(rendered.getByTestId("code-title")).toHaveText("main.go");
+  await expect(rendered.locator(".k-codeblock-hl")).toHaveCount(2);
+  await expect(rendered.locator(".k-codeblock-diff-add")).toHaveCount(1);
+  await expect(
+    rendered.locator(".k-codeblock-diff-add .k-code-diff-marker"),
+  ).toHaveCSS("font-size", "0px");
+
+  for (const theme of ["papyros", "melan", "nyx"] as const) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute("data-theme", t);
+    }, theme);
+    await nextFrames(page, 4);
+    await page.screenshot({ path: `${shotsDir}/code-rendered-${theme}.png` });
+    await setCursor(page, (await getDoc(page)).indexOf("func c") + 2);
+    await expect(toolbar).toBeVisible();
+    await page.screenshot({ path: `${shotsDir}/code-toolbar-${theme}.png` });
+    await setCursor(page, (await getDoc(page)).length);
+  }
+});
+
+test("#224: the copy button on a hovered block copies the code without markers", async ({
+  page,
+}) => {
+  const src = "```ts {1}\nlet a = 1; // [!code --]\nlet b = 2;\n```\n\nend";
+  await setDoc(page, src, src.length);
+  await page.locator(".cm-line", { hasText: "let b" }).hover();
+  const copy = page.getByTestId("code-copy");
+  await expect(copy).toBeVisible();
+  await copy.click();
+  await expect.poll(() => lastCopied(page)).toBe("let a = 1;\nlet b = 2;");
+  expect(await getDoc(page)).toBe(src);
+});
+
+test("#224: clicking line numbers highlights lines, Shift extends, a second click removes", async ({
+  page,
+}) => {
+  const src = "```py {1}\na\nb\nc\nd\n```\n\nend";
+  await setDoc(page, src, 0);
+  await setCursor(page, src.indexOf("b"));
+  const gutterClick = async (index: number, shift = false) => {
+    const box = await page
+      .locator(".cm-line.k-codeblock-content-line")
+      .nth(index)
+      .boundingBox();
+    if (!box) throw new Error("no line");
+    await page.mouse.click(box.x + 20, box.y + box.height / 2, {
+      modifiers: shift ? ["Shift"] : [],
+    });
+  };
+  await expect(page.locator(".k-codeblock-line-numbered")).toHaveCount(4);
+  await gutterClick(2);
+  await expect.poll(() => getDoc(page)).toContain("```py {1,3}\n");
+  await gutterClick(3, true);
+  await expect.poll(() => getDoc(page)).toContain("```py {1,3-4}\n");
+  await gutterClick(0);
+  await expect.poll(() => getDoc(page)).toContain("```py {3-4}\n");
+  // Text and cursor were not touched by the clicks.
+  expect((await getDoc(page)).split("\n").slice(1, 5)).toEqual([
+    "a",
+    "b",
+    "c",
+    "d",
+  ]);
+});
+
+test("#224: the toolbar works from the keyboard (Alt+F10, arrows, Enter, Escape)", async ({
+  page,
+}) => {
+  const src = "```go\nx := 1\ny := 2\n```\n";
+  await setDoc(page, src, 0);
+  await setCursor(page, src.indexOf("y :="));
+  const toolbar = page.getByTestId("code-toolbar");
+  await expect(toolbar).toBeVisible();
+  await page.keyboard.press("Alt+F10");
+  await expect(toolbar.locator('[data-action="language"]')).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(toolbar.locator('[data-action="filename"]')).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(toolbar.locator('[data-action="highlight"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => getDoc(page)).toContain("```go {2}\n");
+  await expect(toolbar.locator('[data-action="highlight"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect.poll(() => getDoc(page)).toContain("y := 2 // [!code ++]");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".cm-content")).toBeFocused();
+  // The language picker is keyboard driven too.
+  await page.keyboard.press("Alt+F10");
+  await page.keyboard.press("Enter");
+  const search = page.getByTestId("code-lang-search");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveAttribute("role", "combobox");
+  await search.fill("pyth");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  expect(await getDoc(page)).toContain("```go {2}\n");
+});
+
+test("#224: a space after the language lists title and highlight options", async ({
+  page,
+}) => {
+  await setDoc(page, "", 0);
+  await page.locator(".cm-content").click();
+  await page.keyboard.type("```go ");
+  const options = page.locator(".cm-tooltip-autocomplete [role=option]");
+  await expect(options).toHaveCount(2);
+  await expect(options.nth(0)).toContainText('title=""');
+  await expect(options.nth(1)).toContainText("{}");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("a.go");
+  expect(await getDoc(page)).toBe('```go title="a.go"');
+});

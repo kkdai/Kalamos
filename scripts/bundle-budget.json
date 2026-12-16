@@ -1,7 +1,7 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 481172,
+      "baselineBytes": 495219,
       "allowedGrowthBytes": 8192,
       "history": [
         {
@@ -15,11 +15,15 @@
         {
           "bytes": 481172,
           "reason": "#216: rename-links wiring in main.ts, the editor's applySessionChanges and 20 UI strings x 2 locales on top of #217 (the link rewriter and preview dialog are lazy chunks). Measured after merging main."
+        },
+        {
+          "bytes": 495219,
+          "reason": "#224: code block info-string parser, diff/highlight/title decorations, copy button, block edit operations, option completion and 17 UI strings x 2 locales on top of #216. The toolbar, language picker and their CSS are a lazy chunk (code-block-toolbar-lazy.ts). Measured on main aaae5f6 plus this change."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 930420,
+      "baselineBytes": 944467,
       "allowedGrowthBytes": 12288,
       "history": [
         {
@@ -33,6 +37,10 @@
         {
           "bytes": 930420,
           "reason": "#216: same growth as index (strings and wiring) on top of #217; the rewriter and dialog load on first rename."
+        },
+        {
+          "bytes": 944467,
+          "reason": "#224: same growth as index (parser, decorations, operations, strings); the toolbar loads after startup."
         }
       ]
     }

@@ -32,7 +32,7 @@ Real user-level inputs, one result per call:
 | `v open a.md [b.md]` | real `open_with` pipeline (same as Finder/Dock open) → new tab(s) |
 | `v open-folder dir` | opens the folder in the sidebar (Open Folder menu action with a path; the native dialog is stubbed) |
 | `v rename path newName` | right-click the sidebar row → Rename → type → Enter (file or folder) |
-| `v type [--end] "text"` | `insertText` at the caret (or end of doc) in the editor |
+| `v type [--end] "text"` | `insertText` at the caret (or end of doc) in the editor; into the focused `<input>`/`<textarea>` when one has focus (toolbar fields, dialogs) |
 | `v paste-html f.html [f.txt]` | dispatches a real `paste` ClipboardEvent with `text/html` (+ plain) |
 | `v menu file.save` | native-menu action id (`file.save`, `file.saveAs`, `file.exportPdf`, `file.versionHistory`, `file.closeTab`, `file.newTab`, `file.reopenClosedTab`…; full list: `src/main.ts` menu handler map) |
 | `v shortcut Cmd+Shift+T` | keydown on the focused element (JS-handled shortcuts: ⌘T, ⌘W, ⇧⌘T, ⌃Tab). Native-menu-only accelerators need `v menu` |

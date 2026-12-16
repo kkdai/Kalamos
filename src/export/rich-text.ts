@@ -59,6 +59,14 @@ const MONO_FONT =
 
 const INLINE_CODE_STYLE = `font-family:${MONO_FONT};background-color:#f3f4f6;padding:0.15em 0.35em;border-radius:3px;font-size:0.9em;`;
 const PRE_STYLE = `font-family:${MONO_FONT};font-size:13px;line-height:1.5;background-color:#f6f8fa;border:1px solid #e5e7eb;border-radius:4px;padding:12px 14px;white-space:pre-wrap;overflow-x:auto;`;
+const CODE_TITLE_STYLE = `font-family:${MONO_FONT};font-size:12px;line-height:1.4;background-color:#eceae3;border:1px solid #e5e7eb;border-bottom:0;border-radius:4px 4px 0 0;padding:6px 14px;margin:0.8em 0 0;color:#2b2622;`;
+const CODE_LINE_BASE =
+  "display:block;margin:0 -14px;padding:0 14px 0 11px;border-left:3px solid transparent;";
+const CODE_LINE_STYLES = {
+  highlight: "background-color:#f6ecce;border-left-color:#b8862b;",
+  add: "background-color:#e0f0e0;border-left-color:#3f7d4a;",
+  del: "background-color:#f8e1dc;border-left-color:#b0442f;",
+} as const;
 const BLOCKQUOTE_STYLE =
   "margin:0.8em 0;padding:0.2em 1em;border-left:3px solid #d1d5db;color:#4b5563;";
 const TABLE_STYLE = "border-collapse:collapse;margin:0.8em 0;";
@@ -609,8 +617,33 @@ export async function buildRichTextHtml(
       `<h${level}>${innerHtml}</h${level}>\n`,
     renderInlineCode: (innerHtml) =>
       `<code style="${INLINE_CODE_STYLE}">${innerHtml}</code>`,
-    renderCodeBlock: (codeHtml, _lang) =>
-      `<pre style="${PRE_STYLE}"><code style="font-family:inherit;white-space:pre-wrap;">${codeHtml}</code></pre>\n`,
+    renderCodeBlock: (codeHtml, _lang, meta) => {
+      if (!meta) {
+        return `<pre style="${PRE_STYLE}"><code style="font-family:inherit;white-space:pre-wrap;">${codeHtml}</code></pre>\n`;
+      }
+      // #224: one block per line so the highlight / diff background survives
+      // paste targets that drop `display:inline-block` and box-shadow.
+      const lines = meta.lines
+        .map((l) => {
+          const style =
+            CODE_LINE_BASE +
+            (l.diff
+              ? CODE_LINE_STYLES[l.diff]
+              : l.highlight
+                ? CODE_LINE_STYLES.highlight
+                : "");
+          return `<span style="${style}">${l.html === "" ? "&nbsp;" : l.html}</span>`;
+        })
+        .join("");
+      const titled = meta.title !== null;
+      const preStyle = titled
+        ? `${PRE_STYLE}border-top-left-radius:0;border-top-right-radius:0;margin-top:0;`
+        : PRE_STYLE;
+      const title = titled
+        ? `<div style="${CODE_TITLE_STYLE}">${escapeHtml(meta.title ?? "")}</div>\n`
+        : "";
+      return `${title}<pre style="${preStyle}"><code style="font-family:inherit;white-space:pre-wrap;">${lines}</code></pre>\n`;
+    },
     renderRawHtmlBlock: (escapedHtml) =>
       `<pre style="${PRE_STYLE}">${escapedHtml}</pre>\n`,
     renderBlockquote: (innerHtml) =>

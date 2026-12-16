@@ -1,0 +1,219 @@
+/* #224: code block toolbar and language picker (same look as the table toolbar). */
+
+.k-code-toolbar {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background-color: var(--k-surface, #ede4cf);
+  color: var(--k-text, #2b2622);
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-family: var(--k-font-ui, inherit);
+  font-size: 12px;
+  line-height: 1;
+  user-select: none;
+}
+
+.k-code-toolbar[hidden] {
+  display: none;
+}
+
+.k-code-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.k-code-toolbar-btn[hidden] {
+  display: none;
+}
+
+.k-code-toolbar-btn svg {
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.k-code-toolbar-btn:hover:not(:disabled) {
+  background-color: color-mix(
+    in srgb,
+    var(--k-accent, #5e7a4a) 14%,
+    transparent
+  );
+}
+
+.k-code-toolbar-btn:focus-visible {
+  outline: 2px solid var(--k-accent, #5e7a4a);
+  outline-offset: -1px;
+}
+
+.k-code-toolbar-btn[aria-pressed="true"] {
+  background-color: color-mix(
+    in srgb,
+    var(--k-accent, #5e7a4a) 24%,
+    transparent
+  );
+  color: var(--k-accent, #5e7a4a);
+}
+
+.k-code-toolbar-btn.is-add,
+.k-code-toolbar-btn.is-del {
+  font-family: var(--k-font-mono, monospace);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.k-code-toolbar-btn.is-add[aria-pressed="true"] {
+  color: var(--k-diff-add, #3f7d4a);
+  background-color: color-mix(
+    in srgb,
+    var(--k-diff-add, #3f7d4a) 22%,
+    transparent
+  );
+}
+
+.k-code-toolbar-btn.is-del[aria-pressed="true"] {
+  color: var(--k-diff-del, #b0442f);
+  background-color: color-mix(
+    in srgb,
+    var(--k-diff-del, #b0442f) 22%,
+    transparent
+  );
+}
+
+.k-code-toolbar-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.k-code-toolbar-text {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-code-toolbar-text.is-placeholder {
+  color: var(--k-text-muted, #6e6355);
+}
+
+.k-code-toolbar-caret {
+  font-size: 9px;
+  color: var(--k-text-muted, #6e6355);
+}
+
+.k-code-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background-color: var(--k-divider, #d9cdb3);
+}
+
+.k-code-toolbar-input {
+  width: 150px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--k-accent, #5e7a4a);
+  border-radius: 5px;
+  background-color: var(--k-bg, #f6efe0);
+  color: inherit;
+  font: inherit;
+  font-family: var(--k-font-mono, monospace);
+  outline: none;
+  /* WebKit cannot focus a field inside a user-select:none ancestor. */
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.k-code-lang-picker {
+  position: fixed;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 230px;
+  padding: 6px;
+  background-color: var(--k-surface, #ede4cf);
+  color: var(--k-text, #2b2622);
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+  font-family: var(--k-font-ui, inherit);
+  font-size: 13px;
+}
+
+.k-code-lang-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 5px;
+  background-color: var(--k-bg, #f6efe0);
+  color: inherit;
+  font: inherit;
+}
+
+.k-code-lang-input:focus {
+  border-color: var(--k-accent, #5e7a4a);
+  outline: none;
+}
+
+.k-code-lang-list {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.k-code-lang-option,
+.k-code-lang-empty {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.k-code-lang-empty {
+  color: var(--k-text-muted, #6e6355);
+  cursor: default;
+}
+
+.k-code-lang-option[aria-selected="true"],
+.k-code-lang-option:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--k-accent, #5e7a4a) 16%,
+    transparent
+  );
+}
+
+.k-code-lang-option[data-current="true"] {
+  font-weight: 600;
+}
+
+.k-code-lang-id {
+  color: var(--k-text-muted, #6e6355);
+  font-family: var(--k-font-mono, monospace);
+  font-size: 11px;
+}
