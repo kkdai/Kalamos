@@ -7,6 +7,7 @@ import {
 import type { EditorView } from "@codemirror/view";
 import { blocksExtension } from "./blocks";
 import { brokenLinksExtension } from "./broken-links";
+import { codeToolbarLazyExtension } from "./code-block-toolbar-lazy";
 import { codeBlocksExtension } from "./code-blocks";
 import { diagramsExtension } from "./diagrams";
 import { frontMatterPreviewExtension } from "./front-matter-preview";
@@ -20,6 +21,7 @@ const richPreviewExtensions: Extension = [
   livePreviewExtension,
   brokenLinksExtension,
   codeBlocksExtension,
+  codeToolbarLazyExtension,
   mathExtension,
   tablePreviewStateField,
   tableToolbarExtension,

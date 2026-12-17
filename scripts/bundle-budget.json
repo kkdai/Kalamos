@@ -1,7 +1,7 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 489729,
+      "baselineBytes": 504839,
       "allowedGrowthBytes": 8192,
       "history": [
         {
@@ -19,11 +19,15 @@
         {
           "bytes": 489729,
           "reason": "#226: / insert menu thin trigger shell, slashMenu preference/compartment/IPC wiring, menu-dispatch context, and 36 UI strings x 2 locales (registry, icons, CSS, bilingual fuzzy search, and insert helpers load lazily on first / trigger)."
+        },
+        {
+          "bytes": 504839,
+          "reason": "#224 code block enhancements merged on top of #226 / insert menu: info-string parser, diff/highlight/title decorations, copy button, block edit operations, option completion and 17 UI strings x 2 locales (toolbar, language picker and CSS stay lazy). Measured after merging main with #226."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 939203,
+      "baselineBytes": 954601,
       "allowedGrowthBytes": 12288,
       "history": [
         {
@@ -41,6 +45,10 @@
         {
           "bytes": 939203,
           "reason": "#226: same growth as index (thin trigger shell, settings/menu wiring, and 36 x 2 UI strings); the slash menu registry, CSS, icons, and insert helpers stay in a lazy chunk."
+        },
+        {
+          "bytes": 954601,
+          "reason": "#224 on top of #226: same growth as index; the code block toolbar loads after startup. Measured after merging main with #226."
         }
       ]
     }

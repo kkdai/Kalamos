@@ -122,7 +122,7 @@ test("#226 Enter pressed the moment the menu opens still applies the selected it
   await pressKeyAsCompletionOpens(page, {
     insert: "/code",
     optionSelector: ".k-slash-tooltip .k-slash-option",
-    key: "Enter",
+    keys: ["Enter"],
   });
 
   await expect.poll(() => getDoc(page)).toBe("```\n\n```");
@@ -157,6 +157,54 @@ test("#226 mid-line / does not trigger, Esc and space close while preserving tex
   await page.keyboard.type(" ");
   await expect(tooltip).toHaveCount(0);
   expect(await getDoc(page)).toBe("a/b https://example.com\n/tab\n/ ");
+});
+
+test("#226 ArrowDown / ArrowUp pressed the moment the menu opens still move the selection", async ({
+  page,
+}) => {
+  await boot(page);
+  await setDoc(page, "", 0);
+
+  // Same 75 ms window as Enter above: CodeMirror ignores ↑↓ right after the
+  // tooltip opens, so on a slow machine "/" then ↓ left the first item selected.
+  await page.evaluate(async () => {
+    const main = await import("/src/main.ts" as string);
+    const { view } = main.getActiveApp().editor;
+    view.dispatch({
+      changes: { from: 0, insert: "/" },
+      selection: { anchor: 1 },
+      userEvent: "input.type",
+    });
+    await new Promise<void>((resolve, reject) => {
+      const deadline = performance.now() + 4000;
+      const tick = () => {
+        if (document.querySelector(".k-slash-tooltip .k-slash-option")) {
+          for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) {
+            view.contentDOM.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key,
+                code: key,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          }
+          resolve();
+        } else if (performance.now() > deadline) {
+          reject(new Error("slash tooltip never opened"));
+        } else {
+          requestAnimationFrame(tick);
+        }
+      };
+      tick();
+    });
+  });
+
+  await expect(
+    page.locator(
+      '.k-slash-tooltip .k-slash-option[aria-selected] [data-slash-id="heading2"]',
+    ),
+  ).toHaveCount(1);
 });
 
 test("#226 keyboard navigation ↑↓ selects items and preference disables the menu", async ({

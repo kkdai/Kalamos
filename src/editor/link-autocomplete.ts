@@ -1062,7 +1062,6 @@ const linkAcceptKeymap = acceptCompletionOn<LinkCompletion>({
     if (!match || isExcludedLinkContext(state, match.openParen)) return null;
     return { from: match.from, to: match.to };
   },
-  keys: ["Enter", "Tab"],
 });
 
 const linkCompletionTheme = EditorView.theme({

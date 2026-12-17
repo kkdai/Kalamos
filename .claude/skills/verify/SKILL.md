@@ -32,7 +32,7 @@ Real user-level inputs, one result per call:
 | `v open a.md [b.md]` | real `open_with` pipeline (same as Finder/Dock open) → new tab(s) |
 | `v open-folder dir` | opens the folder in the sidebar (Open Folder menu action with a path; the native dialog is stubbed) |
 | `v rename path newName` | right-click the sidebar row → Rename → type → Enter (file or folder) |
-| `v type [--end] "text"` | `insertText` at the caret (or end of doc) in the editor |
+| `v type [--end] "text"` | `insertText` at the caret (or end of doc) in the editor; into the focused `<input>`/`<textarea>` when one has focus (toolbar fields, dialogs) |
 | `v paste-html f.html [f.txt]` | dispatches a real `paste` ClipboardEvent with `text/html` (+ plain) |
 | `v menu file.save` | native-menu action id (`file.save`, `file.saveAs`, `file.exportPdf`, `file.versionHistory`, `file.closeTab`, `file.newTab`, `file.reopenClosedTab`…; full list: `src/main.ts` menu handler map) |
 | `v shortcut Cmd+Shift+T` | keydown on the focused element (JS-handled shortcuts: ⌘T, ⌘W, ⇧⌘T, ⌃Tab). Native-menu-only accelerators need `v menu` |
@@ -67,3 +67,4 @@ Stable handles: `[data-testid=external-change-banner]` (`data-visible`, `data-ki
 - One instance only; the workspace is wiped on every `launch`. Don't point `write`/`open` at paths outside `/tmp/kalamos-test/verify/work` (the driver refuses).
 - The Welcome tab is always present at start; closing the last real tab can hide the tab bar (`state.tabs` empty).
 - Rebuild after every frontend change (`npm run build` is embedded into the binary), otherwise you verify stale code.
+- **Replies stop after an idle gap**: macOS App Nap suspends the WebView, so `v` commands time out ('waiting for in-app reply') once the app sat idle between your calls. Run `defaults write io.kalamos.app.smoke NSAppSleepDisabled -bool YES` before `v launch` (smoke bundle id only; `defaults delete` it after) and keep a recipe's steps in one shell command.

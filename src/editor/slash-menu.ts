@@ -137,7 +137,6 @@ export function slashCompletionSource(
 const slashAcceptKeymap = acceptCompletionOn({
   owns: isSlashCompletion,
   range: (state) => matchSlashTrigger(state, state.selection.main.head),
-  keys: ["Enter", "Tab"],
 });
 
 const slashLanguageData = EditorState.languageData.of(() => [

@@ -4,6 +4,7 @@ import {
   checkAutocompleteAccept,
   checkClipboardEol,
   checkHostPathInPlatformFunction,
+  checkImeKeydown,
   checkLangMarkdownUse,
   checkNoScreencapture,
   checkNoWallClockWait,
@@ -206,11 +207,31 @@ test("past mistake (#232): an autocomplete source without an immediate accept ke
     ["src/editor/emoji.ts", EMOJI_BEFORE_232],
   ]) {
     const v = checkAutocompleteAccept(file, text, TODAY);
-    assert.equal(v.length, 1, file);
+    assert.ok(v.length >= 1, file);
     assert.equal(v[0].rule, "autocomplete-accept");
     assert.match(v[0].message, /acceptCompletionOn/);
     assert.match(v[0].message, /autocomplete-accept\.ts/);
   }
+});
+
+// #227 as merged: code-info-autocomplete.ts and slash-menu.ts each carried a
+// private Enter (and ↑/↓) handler; CodeMirror's own keys still lost the 75 ms race.
+test("past mistake (#232): a private Enter handler beside a completion source, or CodeMirror's own move key", () => {
+  const codeInfo = `export const codeInfoAutocompleteExtension: Extension = [
+  EditorState.languageData.of(() => [
+    { autocomplete: codeInfoCompletionSource },
+  ]),
+  Prec.highest(keymap.of([{ key: "Enter", run: acceptCodeOption }])),
+];`;
+  const v = checkAutocompleteAccept(
+    "src/editor/code-info-autocomplete.ts",
+    codeInfo,
+    TODAY,
+  );
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /acceptCompletionOn/);
+  const move = `import { moveCompletionSelection } from "@codemirror/autocomplete";\nconst k = [{ key: "ArrowDown", run: moveCompletionSelection(true) }];`;
+  assert.ok(checkAutocompleteAccept("src/a.ts", move, TODAY).length >= 1);
 });
 
 test("autocomplete-accept: a source that registers acceptCompletionOn passes", () => {
@@ -229,6 +250,41 @@ test("autocomplete-accept needs a human-approved exception", () => {
 test("the repo itself: every autocompletion() source accepts immediately", () => {
   assert.deepEqual(
     checkRepo(".", TODAY).filter((v) => v.rule === "autocomplete-accept"),
+    [],
+  );
+});
+
+// --- ime-keydown: code-block-toolbar.ts as of #227 (Enter submitted mid-composition) ---
+test("past mistake (#224 class): keydown checks only e.isComposing, so WKWebView's keyCode 229 Enter submits", () => {
+  const toolbarAt224 = `    input.addEventListener("keydown", (e) => {\n      if (e.isComposing) return;\n      if (e.key === "Enter") {`;
+  const v = checkImeKeydown(
+    "src/editor/code-block-toolbar.ts",
+    toolbarAt224,
+    TODAY,
+  );
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /isImeKey|createImeGuard/);
+  assert.match(v[0].message, /src\/ime\.ts/);
+  const old = `    if (e.isComposing || e.keyCode === 229 || composing) return;`;
+  assert.equal(
+    checkImeKeydown("src/quick-open/quick-open.ts", old, TODAY).length,
+    1,
+  );
+});
+
+test("ime-keydown allows the helper, InputEvent.isComposing and src/ime.ts itself", () => {
+  const ok = [
+    `if (isImeKey(e, composing)) return;`,
+    `if (composing || (e as InputEvent).isComposing) return;`,
+    `if (this.isComposing || update.view.composing) {`,
+  ].join("\n");
+  assert.deepEqual(checkImeKeydown("src/a.ts", ok, TODAY), []);
+  assert.deepEqual(
+    checkImeKeydown(
+      "src/ime.ts",
+      `return composing || e.isComposing || e.keyCode === 229;`,
+      TODAY,
+    ),
     [],
   );
 });

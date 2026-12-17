@@ -190,13 +190,29 @@ for (const key of ["Enter", "Tab"] as const) {
       insert: "[空白檔](my",
       optionSelector:
         '.cm-tooltip-autocomplete [data-testid="link-file-option"]',
-      key,
+      keys: [key],
     });
     await expect
       .poll(() => getDoc(page))
       .toBe("# 開始指南\n\n[空白檔](../notes/my%20note%20%281%29.md");
   });
 }
+
+test("#232 ArrowDown pressed the moment the link list opens moves the highlight", async ({
+  page,
+}) => {
+  await boot(page);
+  await seedLinkVault(page);
+  await openFolderAndFile(page, VAULT, `${VAULT}/guides/start.md`);
+  await pressKeyAsCompletionOpens(page, {
+    insert: "[看](",
+    optionSelector: '.cm-tooltip-autocomplete [data-testid="link-file-option"]',
+    keys: ["ArrowDown"],
+  });
+  await expect(
+    page.locator(".cm-tooltip-autocomplete [role=option]").nth(1),
+  ).toHaveAttribute("aria-selected", "true");
+});
 
 test("#232 Enter pressed the moment the heading list opens still inserts the anchor", async ({
   page,
@@ -208,7 +224,7 @@ test("#232 Enter pressed the moment the heading list opens still inserts the anc
     insert: "[跳](#",
     optionSelector:
       '.cm-tooltip-autocomplete [data-testid="link-heading-option"]',
-    key: "Enter",
+    keys: ["Enter"],
   });
   await expect.poll(() => getDoc(page)).toMatch(/^\[跳\]\(#[^\s)]+$/m);
 });

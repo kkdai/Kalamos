@@ -190,7 +190,7 @@ export async function withIpc<T>(
 }
 
 /**
- * Types `insert` at the cursor, then sends `key` in the very frame the
+ * Types `insert` at the cursor, then sends `keys` in the very frame the
  * autocomplete option `optionSelector` first appears. CodeMirror's
  * `acceptCompletion` refuses for 75 ms (`interactionDelay`) after a tooltip
  * opens, which is where a slow machine or a fast typist lands (#229, #232).
@@ -198,9 +198,14 @@ export async function withIpc<T>(
  */
 export async function pressKeyAsCompletionOpens(
   page: Page,
-  opts: { insert: string; optionSelector: string; key: "Enter" | "Tab" },
+  opts: {
+    insert: string;
+    optionSelector: string;
+    /** Sent back to back in that frame. */
+    keys: readonly ("Enter" | "Tab" | "ArrowDown" | "ArrowUp")[];
+  },
 ): Promise<void> {
-  await page.evaluate(async ({ insert, optionSelector, key }) => {
+  await page.evaluate(async ({ insert, optionSelector, keys }) => {
     const main = await import("/src/main.ts" as string);
     const { view } = main.getActiveApp().editor;
     const head = view.state.selection.main.head;
@@ -213,15 +218,17 @@ export async function pressKeyAsCompletionOpens(
       const deadline = performance.now() + 4000;
       const tick = () => {
         if (document.querySelector(optionSelector)) {
-          view.contentDOM.dispatchEvent(
-            new KeyboardEvent("keydown", {
-              key,
-              code: key,
-              keyCode: key === "Enter" ? 13 : 9,
-              bubbles: true,
-              cancelable: true,
-            }),
-          );
+          for (const key of keys) {
+            view.contentDOM.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key,
+                code: key,
+                keyCode: { Enter: 13, Tab: 9, ArrowDown: 40, ArrowUp: 38 }[key],
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          }
           resolve();
         } else if (performance.now() > deadline) {
           reject(new Error(`${optionSelector} never appeared`));

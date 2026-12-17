@@ -232,7 +232,6 @@ const emojiAcceptKeymap = acceptCompletionOn<EmojiCompletion>({
   owns: (option): option is EmojiCompletion =>
     typeof (option as Partial<EmojiCompletion> | undefined)?.emoji === "string",
   range: emojiReplaceRange,
-  keys: ["Enter", "Tab"],
 });
 
 // ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@
 import "./quick-open.css";
 
 import { getUiLocale, t } from "../i18n";
+import { isImeKey } from "../ime";
 import { MAX_QUICK_OPEN_PATHS } from "../ipc";
 import { PLATFORM, shortcutLabel, toNativePath } from "../platform";
 import type { OpenMode } from "../tabs/tab-model";
@@ -417,7 +418,7 @@ export function createQuickOpen(
     });
 
     input.addEventListener("keydown", (e) => {
-      if (e.isComposing || e.keyCode === 229 || composing) return;
+      if (isImeKey(e, composing)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -480,7 +481,7 @@ export function createQuickOpen(
 
   const onDocumentKeydown = (e: KeyboardEvent) => {
     if (!backdrop) return;
-    if (e.isComposing || e.keyCode === 229 || composing) return;
+    if (isImeKey(e, composing)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();

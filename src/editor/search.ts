@@ -45,6 +45,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { type MessageKey, t } from "../i18n";
+import { isImeKey } from "../ime";
 import { shortcutLabel } from "../platform";
 import { unshifted } from "./keymaps";
 import {
@@ -891,7 +892,7 @@ class KalamosSearchPanel implements Panel {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
-    if (e.isComposing || e.keyCode === 229 || this.composing) return;
+    if (isImeKey(e, this.composing)) return;
     const mod = e.metaKey || e.ctrlKey;
     const { view } = this;
     let handled = true;
