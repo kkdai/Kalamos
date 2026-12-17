@@ -124,6 +124,10 @@ fn default_smart_paste() -> bool {
     true
 }
 
+fn default_slash_menu() -> bool {
+    true
+}
+
 /// #169: one named tab remembered across launches.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -230,6 +234,9 @@ pub struct Settings {
     /// #174: convert pasted HTML (web pages, Google Docs, Word) to Markdown (default on).
     #[serde(default = "default_smart_paste")]
     pub smart_paste: bool,
+    /// #226: show the `/` insert menu when typing `/` at the start of an empty line (default on).
+    #[serde(default = "default_slash_menu")]
+    pub slash_menu: bool,
     /// #74 preferences: startup behaviour.
     pub startup_behavior: StartupBehavior,
     /// #74 preferences: autosave named documents after typing stops.
@@ -289,6 +296,7 @@ impl Default for Settings {
             auto_pair_brackets: true,
             auto_pair_markdown: true,
             smart_paste: true,
+            slash_menu: true,
             startup_behavior: StartupBehavior::RestoreFolder,
             auto_save: true,
             auto_check_updates: true,
@@ -472,6 +480,7 @@ mod tests {
         assert_eq!(v["autoPairBrackets"], true);
         assert_eq!(v["autoPairMarkdown"], true);
         assert_eq!(v["smartPaste"], true);
+        assert_eq!(v["slashMenu"], true);
         assert_eq!(v["startupBehavior"], "restoreFolder");
         assert_eq!(v["autoSave"], true);
         assert_eq!(v["autoCheckUpdates"], true);
@@ -511,6 +520,7 @@ mod tests {
             auto_pair_brackets: false,
             auto_pair_markdown: false,
             smart_paste: false,
+            slash_menu: false,
             startup_behavior: StartupBehavior::Blank,
             auto_save: false,
             auto_check_updates: false,
@@ -772,6 +782,7 @@ mod tests {
         // Existing settings.json without welcomeShown must not trigger first-launch welcome.
         assert!(loaded.welcome_shown);
         assert!(loaded.smart_paste);
+        assert!(loaded.slash_menu);
         assert!(loaded.open_tabs.is_empty());
         assert_eq!(loaded.active_tab, None);
         assert_eq!(loaded.templates_dir, None);
@@ -1155,12 +1166,32 @@ mod tests {
 
         let mut loaded = get_settings_in(dir.path()).expect("load legacy settings");
         assert!(loaded.smart_paste);
+        assert!(loaded.slash_menu);
 
         loaded.smart_paste = false;
         set_settings_in(dir.path(), &loaded).expect("save settings");
         let raw: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
         assert_eq!(raw["smartPaste"], false);
+        assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
+    }
+
+    #[test]
+    fn reads_settings_without_slash_menu_and_roundtrips_it() {
+        let dir = tempdir().expect("tempdir");
+        let settings_path = dir.path().join("settings.json");
+        // Legacy settings file written before #226 has no slashMenu key.
+        fs::write(&settings_path, r#"{ "theme": "papyros", "smartPaste": true }"#)
+            .expect("write legacy settings without slashMenu");
+
+        let mut loaded = get_settings_in(dir.path()).expect("load legacy settings");
+        assert!(loaded.slash_menu);
+
+        loaded.slash_menu = false;
+        set_settings_in(dir.path(), &loaded).expect("save settings");
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(raw["slashMenu"], false);
         assert_eq!(get_settings_in(dir.path()).unwrap(), loaded);
     }
 

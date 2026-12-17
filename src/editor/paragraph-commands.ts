@@ -7,6 +7,11 @@ import type { EditorView } from "@codemirror/view";
  * quote marker would break the table).
  */
 
+export interface ReplaceRange {
+  from: number;
+  to: number;
+}
+
 const HEADING_RE = /^(\s{0,3})(#{1,6})(?:[ \t]+|$)/;
 const QUOTE_RE = /^(\s{0,3})>[ \t]?/;
 
@@ -68,6 +73,9 @@ export function toggleBlockquote(view: EditorView): boolean {
       const m = QUOTE_RE.exec(line.text)!;
       return { from: line.from, to: line.from + m[0].length, insert: m[1] };
     }
+    if (line.text.trim() === "") {
+      return { from: line.from, to: line.to, insert: "> " };
+    }
     return { from: line.from, insert: "> " };
   });
   const changeSet = view.state.changes(changes);
@@ -82,10 +90,11 @@ export function toggleBlockquote(view: EditorView): boolean {
   return true;
 }
 
-function insertFencedBlock(
+export function insertFencedBlock(
   view: EditorView,
   open: string,
   close: string,
+  options?: { cursorAtOpenEnd?: boolean },
 ): boolean {
   const { state } = view;
   const { from, to } = state.selection.main;
@@ -98,11 +107,12 @@ function insertFencedBlock(
   if (body !== null) {
     // Wrap the selected lines (or fill the empty line) with the fence.
     const insert = `${open}\n${body}\n${close}`;
+    const cursor = options?.cursorAtOpenEnd
+      ? startLine.from + open.length
+      : startLine.from + open.length + 1 + body.length;
     view.dispatch({
       changes: { from: startLine.from, to: endLine.to, insert },
-      selection: EditorSelection.cursor(
-        startLine.from + open.length + 1 + body.length,
-      ),
+      selection: EditorSelection.cursor(cursor),
       scrollIntoView: true,
       userEvent: "input",
     });
@@ -110,17 +120,25 @@ function insertFencedBlock(
   }
   // Cursor on a non-empty line: open a new block below it.
   const insert = `\n${open}\n\n${close}`;
+  const cursor = options?.cursorAtOpenEnd
+    ? endLine.to + 1 + open.length
+    : endLine.to + 1 + open.length + 1;
   view.dispatch({
     changes: { from: endLine.to, insert },
-    selection: EditorSelection.cursor(endLine.to + 1 + open.length + 1),
+    selection: EditorSelection.cursor(cursor),
     scrollIntoView: true,
     userEvent: "input",
   });
   return true;
 }
 
-export function insertCodeBlock(view: EditorView): boolean {
-  return insertFencedBlock(view, "```", "```");
+export function insertCodeBlock(
+  view: EditorView,
+  options?: { cursorAtLang?: boolean },
+): boolean {
+  return insertFencedBlock(view, "```", "```", {
+    cursorAtOpenEnd: options?.cursorAtLang,
+  });
 }
 
 export function insertMathBlock(view: EditorView): boolean {
