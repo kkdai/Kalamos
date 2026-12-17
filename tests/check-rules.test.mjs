@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  checkAutocompleteAccept,
   checkClipboardEol,
   checkE2eShiftLowercase,
   checkHostPathInPlatformFunction,
@@ -175,6 +176,81 @@ test("no-screen-capture needs a human-approved exception", () => {
 test("the repo itself has no screencapture in scripts/ or .claude/skills/", () => {
   assert.deepEqual(
     checkRepo(".", TODAY).filter((v) => v.rule === "no-screen-capture"),
+    [],
+  );
+});
+
+// Before #232 the link and emoji sources relied on CodeMirror's own accept key
+// (link-autocomplete.ts bound Tab to acceptCompletion; emoji.ts bound nothing),
+// so Enter/Tab pressed within 75 ms of the menu opening was lost.
+const LINK_BEFORE_232 = `const linkAcceptTabKeymap = Prec.highest(
+  keymap.of([{ key: "Tab", run: acceptCompletion }]),
+);
+export const linkAutocompleteExtension: Extension = [
+  linkLanguageData,
+  linkAcceptTabKeymap,
+  autocompletion({
+    icons: false,
+  }),
+];`;
+const EMOJI_BEFORE_232 = `export const emojiExtension: Extension = [
+  emojiLanguageData,
+  Prec.high(shortcodeInputHandler),
+  autocompletion({
+    icons: false,
+    maxRenderedOptions: MAX_EMOJI_OPTIONS,
+  }),
+];`;
+
+test("past mistake (#232): an autocomplete source without an immediate accept key", () => {
+  for (const [file, text] of [
+    ["src/editor/link-autocomplete.ts", LINK_BEFORE_232],
+    ["src/editor/emoji.ts", EMOJI_BEFORE_232],
+  ]) {
+    const v = checkAutocompleteAccept(file, text, TODAY);
+    assert.ok(v.length >= 1, file);
+    assert.equal(v[0].rule, "autocomplete-accept");
+    assert.match(v[0].message, /acceptCompletionOn/);
+    assert.match(v[0].message, /autocomplete-accept\.ts/);
+  }
+});
+
+// #227 as merged: code-info-autocomplete.ts and slash-menu.ts each carried a
+// private Enter (and ↑/↓) handler; CodeMirror's own keys still lost the 75 ms race.
+test("past mistake (#232): a private Enter handler beside a completion source, or CodeMirror's own move key", () => {
+  const codeInfo = `export const codeInfoAutocompleteExtension: Extension = [
+  EditorState.languageData.of(() => [
+    { autocomplete: codeInfoCompletionSource },
+  ]),
+  Prec.highest(keymap.of([{ key: "Enter", run: acceptCodeOption }])),
+];`;
+  const v = checkAutocompleteAccept(
+    "src/editor/code-info-autocomplete.ts",
+    codeInfo,
+    TODAY,
+  );
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /acceptCompletionOn/);
+  const move = `import { moveCompletionSelection } from "@codemirror/autocomplete";\nconst k = [{ key: "ArrowDown", run: moveCompletionSelection(true) }];`;
+  assert.ok(checkAutocompleteAccept("src/a.ts", move, TODAY).length >= 1);
+});
+
+test("autocomplete-accept: a source that registers acceptCompletionOn passes", () => {
+  const fixed = `${EMOJI_BEFORE_232}\nconst k = acceptCompletionOn<EmojiCompletion>({ owns, range });`;
+  assert.deepEqual(
+    checkAutocompleteAccept("src/editor/emoji.ts", fixed, TODAY),
+    [],
+  );
+});
+
+test("autocomplete-accept needs a human-approved exception", () => {
+  const pending = `// rule-exception(autocomplete-accept): reason="x" expires=2027-01-01 approved-by=""\nautocompletion({});`;
+  assert.equal(checkAutocompleteAccept("src/a.ts", pending, TODAY).length, 1);
+});
+
+test("the repo itself: every autocompletion() source accepts immediately", () => {
+  assert.deepEqual(
+    checkRepo(".", TODAY).filter((v) => v.rule === "autocomplete-accept"),
     [],
   );
 });

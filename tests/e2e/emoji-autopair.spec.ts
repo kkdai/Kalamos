@@ -5,6 +5,7 @@ import {
   getSelection,
   MOD,
   nextFrames,
+  pressKeyAsCompletionOpens,
   setDoc,
   withIpc,
 } from "./helpers";
@@ -69,6 +70,32 @@ test("#17 AC: typing :smile shows the candidate list; Enter inserts 😄", async
   await page.keyboard.press("Enter");
   await expect(popup).toHaveCount(0);
   expect(await getDoc(page)).toBe("今天 😄");
+});
+
+test("#232 Enter pressed the moment the emoji list opens still inserts the emoji", async ({
+  page,
+}) => {
+  await setDoc(page, "今天 ", "今天 ".length);
+  await pressKeyAsCompletionOpens(page, {
+    insert: ":smile",
+    optionSelector: '.cm-tooltip-autocomplete [data-testid="emoji-option"]',
+    keys: ["Enter"],
+  });
+  await expect.poll(() => getDoc(page)).toBe("今天 😄");
+});
+
+test("#232 ArrowDown pressed the moment the emoji list opens moves the highlight", async ({
+  page,
+}) => {
+  await setDoc(page, "今天 ", "今天 ".length);
+  await pressKeyAsCompletionOpens(page, {
+    insert: ":smile",
+    optionSelector: '.cm-tooltip-autocomplete [data-testid="emoji-option"]',
+    keys: ["ArrowDown"],
+  });
+  await expect(
+    page.locator(".cm-tooltip-autocomplete [role=option]").nth(1),
+  ).toHaveAttribute("aria-selected", "true");
 });
 
 test("#17 spec: typing <di shows no HTML tag completion", async ({ page }) => {

@@ -5,17 +5,14 @@
  * composing.
  */
 
-import {
-  type Completion,
-  type CompletionContext,
-  type CompletionResult,
-  completionStatus,
-  currentCompletions,
-  selectedCompletionIndex,
+import type {
+  Completion,
+  CompletionContext,
+  CompletionResult,
 } from "@codemirror/autocomplete";
-import { EditorState, type Extension, Prec } from "@codemirror/state";
-import { type EditorView, keymap } from "@codemirror/view";
+import { EditorState, type Extension } from "@codemirror/state";
 import { t } from "../i18n";
+import { acceptCompletionOn } from "./autocomplete-accept";
 import { findCodeBlock } from "./code-block-ops";
 
 const FENCE_PREFIX_RE = /^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?(`{3,}|~{3,})/;
@@ -102,30 +99,20 @@ export function codeInfoCompletionSource(
   };
 }
 
-/**
- * Enter picks the highlighted option. CodeMirror's own `acceptCompletion`
- * refuses for `interactionDelay` (75 ms) after the list opens, and Enter then
- * inserts a newline; a slow machine gets the keys that close together.
- */
-export function acceptCodeOption(view: EditorView): boolean {
-  const { state } = view;
-  if (state.readOnly || view.composing || view.compositionStarted) return false;
-  if (completionStatus(state) === null) return false;
-  const index = selectedCompletionIndex(state);
-  const option = index === null ? undefined : currentCompletions(state)[index];
-  if (option?.type !== "code-option" || typeof option.apply !== "function") {
-    return false;
-  }
+/** What accepting an option replaces: the word before the cursor. */
+function codeOptionRange(state: EditorState): { from: number; to: number } {
   const head = state.selection.main.head;
   const line = state.doc.lineAt(head);
   const partial = /\S*$/.exec(line.text.slice(0, head - line.from))?.[0] ?? "";
-  option.apply(view, option, head - partial.length, head);
-  return true;
+  return { from: head - partial.length, to: head };
 }
 
 export const codeInfoAutocompleteExtension: Extension = [
   EditorState.languageData.of(() => [
     { autocomplete: codeInfoCompletionSource },
   ]),
-  Prec.highest(keymap.of([{ key: "Enter", run: acceptCodeOption }])),
+  acceptCompletionOn({
+    owns: (option): option is Completion => option?.type === "code-option",
+    range: codeOptionRange,
+  }),
 ];

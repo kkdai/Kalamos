@@ -5,6 +5,7 @@ import {
   getDoc,
   MOD,
   nextFrames,
+  pressKeyAsCompletionOpens,
   selectRange,
   setCursor,
   setDoc,
@@ -249,6 +250,20 @@ test("#224: a space after the language lists title and highlight options", async
   await page.keyboard.press("Enter");
   await page.keyboard.type("a.go");
   expect(await getDoc(page)).toBe('```go title="a.go"');
+});
+
+test("#232 ArrowDown pressed the moment the option list opens moves the highlight", async ({
+  page,
+}) => {
+  await setDoc(page, "", 0);
+  await pressKeyAsCompletionOpens(page, {
+    insert: "```go ",
+    optionSelector: ".cm-tooltip-autocomplete [role=option]",
+    keys: ["ArrowDown"],
+  });
+  await expect(
+    page.locator(".cm-tooltip-autocomplete [role=option]").nth(1),
+  ).toHaveAttribute("aria-selected", "true");
 });
 
 test("#224: Enter pressed the moment the option list opens still inserts the option", async ({

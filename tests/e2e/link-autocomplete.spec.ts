@@ -5,6 +5,7 @@ import {
   MOD,
   newPlatformContext,
   nextFrames,
+  pressKeyAsCompletionOpens,
   setDoc,
   withIpc,
 } from "./helpers";
@@ -176,6 +177,56 @@ test("#180 AC: spaces/special chars encoded compatibly, Tab accepts, and clickin
   await expect
     .poll(() => getCurrentPath(page))
     .toBe(`${VAULT}/notes/my note (1).md`);
+});
+
+for (const key of ["Enter", "Tab"] as const) {
+  test(`#232 ${key} pressed the moment the link list opens still inserts the path`, async ({
+    page,
+  }) => {
+    await boot(page);
+    await seedLinkVault(page);
+    await openFolderAndFile(page, VAULT, `${VAULT}/guides/start.md`);
+    await pressKeyAsCompletionOpens(page, {
+      insert: "[空白檔](my",
+      optionSelector:
+        '.cm-tooltip-autocomplete [data-testid="link-file-option"]',
+      keys: [key],
+    });
+    await expect
+      .poll(() => getDoc(page))
+      .toBe("# 開始指南\n\n[空白檔](../notes/my%20note%20%281%29.md");
+  });
+}
+
+test("#232 ArrowDown pressed the moment the link list opens moves the highlight", async ({
+  page,
+}) => {
+  await boot(page);
+  await seedLinkVault(page);
+  await openFolderAndFile(page, VAULT, `${VAULT}/guides/start.md`);
+  await pressKeyAsCompletionOpens(page, {
+    insert: "[看](",
+    optionSelector: '.cm-tooltip-autocomplete [data-testid="link-file-option"]',
+    keys: ["ArrowDown"],
+  });
+  await expect(
+    page.locator(".cm-tooltip-autocomplete [role=option]").nth(1),
+  ).toHaveAttribute("aria-selected", "true");
+});
+
+test("#232 Enter pressed the moment the heading list opens still inserts the anchor", async ({
+  page,
+}) => {
+  await boot(page);
+  const doc = "# 第一章\n\n## 第二章 設計\n\n";
+  await setDoc(page, doc, doc.length);
+  await pressKeyAsCompletionOpens(page, {
+    insert: "[跳](#",
+    optionSelector:
+      '.cm-tooltip-autocomplete [data-testid="link-heading-option"]',
+    keys: ["Enter"],
+  });
+  await expect.poll(() => getDoc(page)).toMatch(/^\[跳\]\(#[^\s)]+$/m);
 });
 
 test("#180 AC: heading anchor autocomplete (](#), arrow/Esc navigation, and click jumps to heading", async ({

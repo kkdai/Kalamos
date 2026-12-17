@@ -1,7 +1,15 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { boot, getDoc, getSelection, MOD, nextFrames, setDoc } from "./helpers";
+import {
+  boot,
+  getDoc,
+  getSelection,
+  MOD,
+  nextFrames,
+  pressKeyAsCompletionOpens,
+  setDoc,
+} from "./helpers";
 
 const SHOTS_DIR = path.resolve(process.cwd(), ".herdr/local/shots-226");
 
@@ -111,39 +119,10 @@ test("#226 Enter pressed the moment the menu opens still applies the selected it
   await boot(page);
   await setDoc(page, "", 0);
 
-  // CodeMirror refuses to accept a completion for 75 ms after its tooltip opens.
-  // Press Enter in the very frame the tooltip appears (what a slow machine does
-  // when the keys arrive back to back) instead of waiting for it to settle.
-  await page.evaluate(async () => {
-    const main = await import("/src/main.ts" as string);
-    const { view } = main.getActiveApp().editor;
-    view.dispatch({
-      changes: { from: 0, insert: "/code" },
-      selection: { anchor: 5 },
-      userEvent: "input.type",
-    });
-    await new Promise<void>((resolve, reject) => {
-      const deadline = performance.now() + 4000;
-      const tick = () => {
-        if (document.querySelector(".k-slash-tooltip .k-slash-option")) {
-          view.contentDOM.dispatchEvent(
-            new KeyboardEvent("keydown", {
-              key: "Enter",
-              code: "Enter",
-              keyCode: 13,
-              bubbles: true,
-              cancelable: true,
-            }),
-          );
-          resolve();
-        } else if (performance.now() > deadline) {
-          reject(new Error("slash tooltip never opened"));
-        } else {
-          requestAnimationFrame(tick);
-        }
-      };
-      tick();
-    });
+  await pressKeyAsCompletionOpens(page, {
+    insert: "/code",
+    optionSelector: ".k-slash-tooltip .k-slash-option",
+    keys: ["Enter"],
   });
 
   await expect.poll(() => getDoc(page)).toBe("```\n\n```");

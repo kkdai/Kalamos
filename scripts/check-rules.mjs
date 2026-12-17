@@ -302,6 +302,52 @@ export function checkNoScreencapture(file, text, today = new Date()) {
   return out;
 }
 
+const AUTOCOMPLETE_FIX =
+  "Register the source's accept keys with acceptCompletionOn() from src/editor/autocomplete-accept.ts (CodeMirror's own accept and ↑/↓ ignore keys for 75 ms after the menu opens)";
+
+/**
+ * Every autocomplete source must answer Enter, Tab, ↑ and ↓ at once (#229
+ * slash menu, #232 links, emoji, code info): the file that calls
+ * autocompletion() or adds an `autocomplete:` source has to call
+ * acceptCompletionOn() too.
+ * @returns {Violation[]}
+ */
+export function checkAutocompleteAccept(file, text, today = new Date()) {
+  if (file.endsWith("/autocomplete-accept.ts")) return [];
+  const registered = /\bacceptCompletionOn\s*[<(]/.test(text);
+  const out = [];
+  for (const m of text.matchAll(
+    /(?<![\w.])(acceptCompletion|moveCompletionSelection|completionKeymap)\b(?!\s*:)/g,
+  )) {
+    const v = withException(
+      "autocomplete-accept",
+      file,
+      text,
+      m.index,
+      `${m[1]} ignores its key for 75 ms after the menu opens. ${AUTOCOMPLETE_FIX}`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  // A file that adds a completion source (languageData `autocomplete:`) or its
+  // own autocompletion() must register its keys with acceptCompletionOn().
+  if (registered) return out;
+  for (const m of text.matchAll(
+    /(?<![\w.])autocompletion\s*\(|\{\s*autocomplete\s*:/g,
+  )) {
+    const v = withException(
+      "autocomplete-accept",
+      file,
+      text,
+      m.index,
+      `autocomplete source without immediate Enter/Tab/↑/↓ handling. ${AUTOCOMPLETE_FIX}`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  return out;
+}
+
 export function checkRepo(root = ".", today = new Date()) {
   /** @type {Violation[]} */
   const out = [];
@@ -323,6 +369,7 @@ export function checkRepo(root = ".", today = new Date()) {
     const text = readFileSync(p, "utf8");
     out.push(
       ...checkLangMarkdownUse(file, text, today),
+      ...checkAutocompleteAccept(file, text, today),
       ...checkImeKeydown(file, text, today),
     );
   }

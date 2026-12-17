@@ -16,15 +16,14 @@
  */
 
 import {
-  acceptCompletion,
   autocompletion,
   type Completion,
   type CompletionContext,
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import { EditorState, type Extension, Facet, Prec } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
+import { EditorState, type Extension, Facet } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { IS_WINDOWS, pathRoot, windowsToSlash } from "../platform";
 import {
@@ -33,6 +32,7 @@ import {
   prepareCandidates,
   searchQuickOpen,
 } from "../quick-open/fuzzy";
+import { acceptCompletionOn } from "./autocomplete-accept";
 import { frontMatterExtension } from "./front-matter";
 import { imageDocPathField } from "./images";
 import {
@@ -1053,9 +1053,16 @@ const linkLanguageData = EditorState.languageData.of(() => [
   { autocomplete: linkCompletionSource },
 ]);
 
-const linkAcceptTabKeymap = Prec.highest(
-  keymap.of([{ key: "Tab", run: acceptCompletion }]),
-);
+const linkAcceptKeymap = acceptCompletionOn<LinkCompletion>({
+  owns: (option): option is LinkCompletion =>
+    typeof (option as Partial<LinkCompletion> | undefined)?.linkKind ===
+    "string",
+  range: (state) => {
+    const match = matchLinkContext(state, state.selection.main.head);
+    if (!match || isExcludedLinkContext(state, match.openParen)) return null;
+    return { from: match.from, to: match.to };
+  },
+});
 
 const linkCompletionTheme = EditorView.theme({
   ".k-link-option-icon": {
@@ -1086,7 +1093,7 @@ const linkCompletionTheme = EditorView.theme({
 
 export const linkAutocompleteExtension: Extension = [
   linkLanguageData,
-  linkAcceptTabKeymap,
+  linkAcceptKeymap,
   autocompletion({
     icons: false,
     addToOptions: [

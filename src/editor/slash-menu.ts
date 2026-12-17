@@ -11,13 +11,11 @@ import {
   type Completion,
   type CompletionContext,
   type CompletionResult,
-  completionStatus,
   currentCompletions,
-  selectedCompletionIndex,
-  setSelectedCompletion,
 } from "@codemirror/autocomplete";
-import { EditorState, type Extension, Facet, Prec } from "@codemirror/state";
-import { type EditorView, keymap } from "@codemirror/view";
+import { EditorState, type Extension, Facet } from "@codemirror/state";
+import type { EditorView } from "@codemirror/view";
+import { acceptCompletionOn } from "./autocomplete-accept";
 import type { ReplaceRange } from "./paragraph-commands";
 import type { SlashCompletion } from "./slash-menu-registry";
 
@@ -135,57 +133,11 @@ export function slashCompletionSource(
   });
 }
 
-/**
- * Enter picks the highlighted slash item. CodeMirror's own `acceptCompletion`
- * refuses for `interactionDelay` (75 ms) after the tooltip opens, and Enter then
- * falls through and inserts a newline. On a slow machine, typing `/code` and
- * Enter straight away lands in that window, so the menu closed with nothing
- * inserted. Once the menu is on screen, Enter always applies the selection.
- */
-export function acceptSlashCompletion(view: EditorView): boolean {
-  const { state } = view;
-  if (state.readOnly || view.composing || view.compositionStarted) return false;
-  if (completionStatus(state) === null) return false;
-  const index = selectedCompletionIndex(state);
-  const option = index === null ? undefined : currentCompletions(state)[index];
-  if (!isSlashCompletion(option) || typeof option.apply !== "function") {
-    return false;
-  }
-  const match = matchSlashTrigger(state, state.selection.main.head);
-  if (!match) return false;
-  option.apply(view, option, match.from, match.to);
-  return true;
-}
-
-/** ↑ / ↓ have the same 75 ms refusal as Enter; here they always move the highlight. */
-function moveSlashSelection(forward: boolean) {
-  return (view: EditorView): boolean => {
-    const { state } = view;
-    if (state.readOnly || view.composing || view.compositionStarted) {
-      return false;
-    }
-    if (completionStatus(state) === null) return false;
-    const options = currentCompletions(state);
-    if (!isSlashCompletion(options[0])) return false;
-    const index = selectedCompletionIndex(state);
-    const next =
-      index === null
-        ? forward
-          ? 0
-          : options.length - 1
-        : (index + (forward ? 1 : -1) + options.length) % options.length;
-    view.dispatch({ effects: setSelectedCompletion(next) });
-    return true;
-  };
-}
-
-const slashAcceptKeymap = Prec.highest(
-  keymap.of([
-    { key: "Enter", run: acceptSlashCompletion },
-    { key: "ArrowDown", run: moveSlashSelection(true) },
-    { key: "ArrowUp", run: moveSlashSelection(false) },
-  ]),
-);
+/** Enter picks the highlighted slash item at once (see `autocomplete-accept.ts`). */
+const slashAcceptKeymap = acceptCompletionOn({
+  owns: isSlashCompletion,
+  range: (state) => matchSlashTrigger(state, state.selection.main.head),
+});
 
 const slashLanguageData = EditorState.languageData.of(() => [
   { autocomplete: slashCompletionSource },
