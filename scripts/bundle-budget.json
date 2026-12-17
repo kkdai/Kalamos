@@ -1,7 +1,7 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 504839,
+      "baselineBytes": 517303,
       "allowedGrowthBytes": 8192,
       "history": [
         {
@@ -23,11 +23,15 @@
         {
           "bytes": 504839,
           "reason": "#224 code block enhancements merged on top of #226 / insert menu: info-string parser, diff/highlight/title decorations, copy button, block edit operations, option completion and 17 UI strings x 2 locales (toolbar, language picker and CSS stay lazy). Measured after merging main with #226."
+        },
+        {
+          "bytes": 517303,
+          "reason": "#225: snippet source cache and status check, the file/lines info parser, the hint in the file name bar, the source file read IPC (and its browser mock), a / menu entry and 31 UI strings x 2 locales on top of #224 and #226. The insert dialog, the edit builders and the toolbar buttons are lazy chunks. Measured on main a66f810 plus this change."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 954601,
+      "baselineBytes": 967100,
       "allowedGrowthBytes": 12288,
       "history": [
         {
@@ -49,6 +53,10 @@
         {
           "bytes": 954601,
           "reason": "#224 on top of #226: same growth as index; the code block toolbar loads after startup. Measured after merging main with #226."
+        },
+        {
+          "bytes": 967100,
+          "reason": "#225: same growth as index (cache, status check, strings, IPC, / menu entry); the dialog loads on first use."
         }
       ]
     }

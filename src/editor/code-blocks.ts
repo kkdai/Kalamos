@@ -38,6 +38,12 @@ import {
   parseInfo,
   rangesContain,
 } from "./code-info";
+import type { SnippetStatus } from "./code-snippet";
+import {
+  snippetRefreshEffect,
+  snippetStateOf,
+  snippetStatusText,
+} from "./code-snippet-status";
 import { isSelectionTouchingRange } from "./live-preview";
 
 export const codeLineNumbersFacet = Facet.define<boolean, boolean>({
@@ -228,6 +234,30 @@ export class CodeTitleWidget extends WidgetType {
   }
 }
 
+/** #225: "原始檔已變更" and friends, shown in the file name bar when a snippet's source moved on. */
+export class CodeSnippetHintWidget extends WidgetType {
+  constructor(
+    readonly status: SnippetStatus,
+    readonly text: string,
+  ) {
+    super();
+  }
+
+  eq(other: CodeSnippetHintWidget): boolean {
+    return this.status === other.status && this.text === other.text;
+  }
+
+  toDOM(): HTMLElement {
+    const el = document.createElement("span");
+    el.className = "k-code-snippet-hint";
+    el.dataset.testid = "snippet-hint";
+    el.dataset.snippetStatus = this.status;
+    el.setAttribute("role", "status");
+    el.textContent = this.text;
+    return el;
+  }
+}
+
 const COPY_ICON_PATHS = [
   "M5 5V3.5A1.5 1.5 0 0 1 6.5 2H12.5A1.5 1.5 0 0 1 14 3.5V9.5A1.5 1.5 0 0 1 12.5 11H11",
   "M3.5 5H9.5A1.5 1.5 0 0 1 11 6.5V12.5A1.5 1.5 0 0 1 9.5 14H3.5A1.5 1.5 0 0 1 2 12.5V6.5A1.5 1.5 0 0 1 3.5 5Z",
@@ -384,6 +414,22 @@ export async function ensureCodeBlockLanguagesLoaded(
   return loaded;
 }
 
+/** #225: the hint for a snippet whose source no longer matches (nothing when it matches or is not known yet). */
+function snippetHint(
+  state: EditorState,
+  block: FencedCodeBlockInfo,
+): CodeSnippetHintWidget | null {
+  if (!/\bfile\s*=/.test(block.infoString)) return null;
+  const full = findCodeBlock(state, block.from);
+  if (!full) return null;
+  const snippet = snippetStateOf(state, full);
+  if (!snippet || snippet.status === "ok") return null;
+  return new CodeSnippetHintWidget(
+    snippet.status,
+    snippetStatusText(snippet.status),
+  );
+}
+
 export function buildCodeBlockDecorations(
   view: EditorView,
   hovered = -1,
@@ -402,6 +448,7 @@ export function buildCodeBlockDecorations(
     const closeLine = state.doc.line(block.endLineNumber);
     const info = parseInfo(block.infoString);
     const diffLang = isDiffLanguage(info.lang);
+    const hint = block.active ? null : snippetHint(state, block);
     // The block being edited always shows its numbers, so lines can be
     // highlighted (or un-highlighted) by clicking them.
     const showLineNumbers = preferLineNumbers || block.active;
@@ -413,7 +460,7 @@ export function buildCodeBlockDecorations(
       "k-codeblock-fence-open",
       block.active ? "k-codeblock-fence-active" : "k-codeblock-fence-hidden",
     ];
-    if (!block.active && info.title !== null) {
+    if (!block.active && (info.title !== null || hint !== null)) {
       openLineClasses.push("k-codeblock-has-title");
     }
     if (!block.active && hovered === block.from) {
@@ -464,6 +511,11 @@ export function buildCodeBlockDecorations(
             widget: new CodeTitleWidget(info.title),
             side: 1,
           }).range(openLine.to),
+        );
+      }
+      if (hint) {
+        decorations.push(
+          Decoration.widget({ widget: hint, side: 1 }).range(openLine.to),
         );
       }
       decorations.push(
@@ -605,7 +657,11 @@ export const codeBlocksPlugin = ViewPlugin.fromClass(
         update.viewportChanged ||
         syntaxTree(update.startState) !== syntaxTree(update.state) ||
         update.transactions.some(
-          (tr) => tr.reconfigured || tr.effects.some((e) => e.is(hoverEffect)),
+          (tr) =>
+            tr.reconfigured ||
+            tr.effects.some(
+              (e) => e.is(hoverEffect) || e.is(snippetRefreshEffect),
+            ),
         )
       ) {
         this.decorations = buildCodeBlockDecorations(

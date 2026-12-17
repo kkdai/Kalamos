@@ -1,5 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { boot, getDoc, newPlatformContext } from "./helpers";
+import {
+  boot,
+  getDoc,
+  newPlatformContext,
+  pressLowercaseShiftChord,
+} from "./helpers";
 
 /** #88 (S4): drag-and-drop dispatch for Markdown files, Pandoc-importable files, and mixed images + Markdown. */
 
@@ -146,7 +151,7 @@ test("#88 Windows shortcuts: Control+Shift+o opens folder even with lowercase ke
       "ipc.setMockDialogHandlers({ openFolder: () => '/demo', open: () => '/demo/welcome.md', save: () => '/demo/copy.md' });",
     );
     await winPage.getByTestId("editor").click();
-    await winPage.keyboard.press("Control+Shift+o");
+    await pressLowercaseShiftChord(winPage, "Control", "o");
     await expect(winPage.getByTestId("sidebar-folder-title")).toContainText(
       "demo",
     );
@@ -163,7 +168,7 @@ test("#88 Windows shortcuts: Control+Shift+o opens folder even with lowercase ke
         runWithApp<string | null>(winPage, "return app.getCurrentPath();"),
       )
       .toBe("/demo/welcome.md");
-    await winPage.keyboard.press("Control+Shift+s");
+    await pressLowercaseShiftChord(winPage, "Control", "s");
     await expect
       .poll(() =>
         runWithApp<string | null>(winPage, "return app.getCurrentPath();"),

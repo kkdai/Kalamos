@@ -60,6 +60,31 @@ export function checkNoWallClockWait(file, text, today = new Date()) {
   return out;
 }
 
+/**
+ * Playwright's press("Mod+Shift+z") sends key="z", but a real keyboard sends
+ * "Z" while Shift is held. Bindings that match on `key` (CodeMirror's
+ * Mod-Shift-z) then see Mod-z and undo twice on Windows (#227, #231). Write the
+ * capital letter; pressLowercaseShiftChord() in tests/e2e/helpers.ts is for
+ * the rare test that wants a lowercase key on purpose.
+ * @returns {Violation[]}
+ */
+export function checkE2eShiftLowercase(file, text, today = new Date()) {
+  if (file === "tests/e2e/helpers.ts") return [];
+  const out = [];
+  for (const m of text.matchAll(/["'`][^"'`\n]*\bShift\+([a-z])["'`]/g)) {
+    const v = withException(
+      "e2e-shift-lowercase",
+      file,
+      text,
+      m.index,
+      `"Shift+${m[1]}" makes Playwright send key="${m[1]}", which a real keyboard never does with Shift held (it sends "${m[1].toUpperCase()}"), so key-based bindings behave differently than for users (#227: Mod-Shift-z undid twice on Windows). Write "Shift+${m[1].toUpperCase()}"; for a test that needs the lowercase key on purpose use pressLowercaseShiftChord() from tests/e2e/helpers.ts`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  return out;
+}
+
 const NODE_PATH_FUNCS = [
   "resolve",
   "join",
@@ -333,6 +358,7 @@ export function checkRepo(root = ".", today = new Date()) {
     out.push(
       ...checkNoWallClockWait(file, text, today),
       ...checkClipboardEol(file, text, today),
+      ...checkE2eShiftLowercase(file, text, today),
     );
   }
   for (const p of walk(

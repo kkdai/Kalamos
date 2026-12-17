@@ -297,3 +297,31 @@
 .k-tok-property {
   color: var(--k-syntax-property);
 }
+
+/* #225: a snippet whose source file no longer matches (same warning color as broken links). */
+.k-code-snippet-hint {
+  position: absolute;
+  top: 5px;
+  right: 84px;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--k-font-ui);
+  font-size: 11px;
+  line-height: 20px;
+  color: var(--k-broken-link, var(--k-danger, #b5382e));
+  user-select: none;
+  pointer-events: none;
+}
+
+.k-code-snippet-hint::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background-color: currentColor;
+}

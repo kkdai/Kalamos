@@ -17,6 +17,7 @@ import {
   AUTO_PAIR_MARKDOWN_MESSAGE,
 } from "./editor/auto-pair";
 import { createBrokenLinksProvider } from "./editor/broken-links";
+import { createSnippetSourceProvider } from "./editor/code-snippet-status";
 import type { UploadTarget } from "./editor/image-upload";
 import {
   imageExtFromMime,
@@ -136,6 +137,7 @@ import {
   type RecoveryEntry,
   readClipboardText,
   readHistoryVersion,
+  readSourceFile,
   readTemplate,
   restartApp,
   revealExportedFile,
@@ -886,6 +888,26 @@ export function createKalamosApp(
     }
   }
 
+  /** #225: 插入程式碼片段… (menu, the `/` menu and a dropped source file) and 重新選取範圍. */
+  async function openSnippetDialog(options: {
+    view?: EditorView;
+    initialPath?: string;
+    reselectFrom?: number;
+  }): Promise<void> {
+    const view = options.view ?? editor.view;
+    if (destroyed || view.state.readOnly) return;
+    const { openCodeSnippetDialog } = await import(
+      "./editor/code-snippet-dialog"
+    );
+    await openCodeSnippetDialog({
+      view,
+      folder: sidebar.getCurrentFolder(),
+      provider: snippetSources,
+      initialPath: options.initialPath,
+      reselectFrom: options.reselectFrom,
+    });
+  }
+
   const handlers = {
     onOpenFile: async () => {
       await openDocument();
@@ -926,6 +948,13 @@ export function createKalamosApp(
     },
     readFileContent: (targetPath) => openFile(targetPath).catch(() => null),
   });
+
+  // #225: code snippets read their source files through a cache that goes stale
+  // together with the broken link cache (window focus, saves, folder changes).
+  const snippetSources = createSnippetSourceProvider({
+    readSource: readSourceFile,
+  });
+  brokenLinks.subscribe(() => snippetSources.invalidate());
 
   const editor = createEditor({
     parent: editorContainer,
@@ -993,6 +1022,13 @@ export function createKalamosApp(
     },
     onImageRootTooBroad: (root) => {
       setStatus(t("app.imageRootTooBroad", { path: toNativePath(root) }), true);
+    },
+    codeSnippetHost: {
+      provider: snippetSources,
+      reselect: (view, blockFrom) => {
+        // Resolved lazily: the dialog is only loaded when it is used.
+        return openSnippetDialog({ view, reselectFrom: blockFrom });
+      },
     },
     onCopyCode: async (text) => {
       try {
@@ -2756,6 +2792,9 @@ export function createKalamosApp(
     "para.codeBlock": onEditor((v, ctx) =>
       insertCodeBlock(v, { cursorAtLang: Boolean(ctx?.fromSlashMenu) }),
     ),
+    "para.codeSnippet": () => {
+      void openSnippetDialog({});
+    },
     "para.mathBlock": onEditor(insertMathBlock),
     "para.mermaid": onLazySlashCommand((m) => m.insertMermaidBlock),
     "para.horizontalRule": onLazySlashCommand((m) => m.insertHorizontalRule),
@@ -4049,6 +4088,9 @@ export function createKalamosApp(
         const importable = paths.find((p) => isImportablePath(p));
         if (importable) {
           await importDocument(importable);
+        } else {
+          // #225: any other file (not an image, Markdown or importable document) can be quoted as a snippet.
+          void openSnippetDialog({ initialPath: paths[0] });
         }
       }
     }).catch(() => null);
