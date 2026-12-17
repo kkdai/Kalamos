@@ -570,6 +570,7 @@ export function resetMockState(): void {
   mockUpdateCheckCount = 0;
   mockImageDataUris.clear();
   mockLastClipboardHtml = null;
+  mockLastClipboardWrittenText = null;
   mockClipboardHtmlHandler = null;
   mockClipboardText = null;
   mockClipboardTextHandler = null;
@@ -3033,6 +3034,7 @@ type MockClipboardTextHandler = () => string | Promise<string>;
 
 const mockImageDataUris = new Map<string, { dataUri: string; size: number }>();
 let mockLastClipboardHtml: ClipboardHtmlPayload | null = null;
+let mockLastClipboardWrittenText: string | null = null;
 let mockClipboardHtmlHandler: MockClipboardHtmlHandler | null = null;
 let mockClipboardText: string | null = null;
 let mockClipboardTextHandler: MockClipboardTextHandler | null = null;
@@ -3113,6 +3115,31 @@ export async function writeClipboardHtml(
       // Browser environments without clipboard-write permission still keep mockLastClipboardHtml.
     }
   }
+}
+
+/**
+ * #224: write plain text to the system clipboard (the code block copy button).
+ * Tauri uses the clipboard plugin; the browser mock records the text and
+ * writes `navigator.clipboard` when it is allowed.
+ */
+export async function writeClipboardText(text: string): Promise<void> {
+  if (isTauri()) {
+    const { writeText } = await loadTauriClipboard();
+    await writeText(text);
+    return;
+  }
+  mockLastClipboardWrittenText = text;
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Without clipboard-write permission the mock record is still kept.
+    }
+  }
+}
+
+export function getMockClipboardWrittenText(): string | null {
+  return mockLastClipboardWrittenText;
 }
 
 export function getMockClipboardHtml(): ClipboardHtmlPayload | null {

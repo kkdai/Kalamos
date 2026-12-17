@@ -132,6 +132,45 @@ pre {
 
 pre.k-raw-html { color: var(--k-text-muted); }
 
+/* #224: file name bar, highlighted and diff lines. */
+figure.k-codefig {
+  margin: 0.8em 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+figure.k-codefig > pre {
+  margin: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.k-code-title {
+  font-family: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", Consolas, Menlo, "SF Mono", monospace;
+  font-size: 8.5pt;
+  padding: 0.35em 0.9em;
+  border: 1px solid var(--k-divider);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: #ece6d6;
+  color: var(--k-text);
+}
+
+.k-line {
+  display: inline-block;
+  width: calc(100% + 1.8em);
+  box-sizing: border-box;
+  margin: 0 -0.9em;
+  padding: 0 0.9em 0 calc(0.9em - 3px);
+  border-left: 3px solid transparent;
+  min-height: 1.5em;
+  vertical-align: top;
+}
+
+.k-line.k-hl { background: #f6ecce; border-left-color: #b8862b; }
+.k-line.k-diff-add { background: #e0f0e0; border-left-color: #3f7d4a; }
+.k-line.k-diff-del { background: #f8e1dc; border-left-color: #b0442f; }
+
 .k-tok-keyword { color: var(--k-syntax-keyword); font-weight: 600; }
 .k-tok-string { color: var(--k-syntax-string); }
 .k-tok-comment { color: var(--k-syntax-comment); font-style: italic; }

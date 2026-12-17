@@ -9,6 +9,7 @@ import { isolateHistory } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import type { ReplaceRange } from "../editor/paragraph-commands";
 import { t } from "../i18n";
+import { isImeKey } from "../ime";
 import {
   appErrorDetail,
   type TemplateInfo,
@@ -576,7 +577,7 @@ export function createTemplatePicker(
   }
 
   function handleNavKeydown(e: KeyboardEvent): void {
-    if (e.isComposing || e.keyCode === 229 || composing) return;
+    if (isImeKey(e, composing)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
@@ -787,7 +788,7 @@ export function createTemplatePicker(
     conflictInput.spellcheck = false;
     conflictInput.autocomplete = "off";
     conflictInput.addEventListener("keydown", (e) => {
-      if (e.isComposing || e.keyCode === 229 || composing) return;
+      if (isImeKey(e, composing)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -905,7 +906,7 @@ export function createTemplatePicker(
 
   const onDocumentKeydown = (e: KeyboardEvent) => {
     if (!backdrop) return;
-    if (e.isComposing || e.keyCode === 229 || composing) return;
+    if (isImeKey(e, composing)) return;
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();

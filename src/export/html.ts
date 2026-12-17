@@ -18,6 +18,7 @@ import {
   papyrosHighlightStyle,
   resolveCodeLanguage,
 } from "../editor/code-blocks";
+import { analyzeCode, type DiffKind, infoLanguage } from "../editor/code-info";
 import {
   type DiagramRenderResult,
   diagramErrorTitle,
@@ -154,6 +155,37 @@ function children(node: SyntaxNode): SyntaxNode[] {
 
 type CodeHighlighter = (code: string, info: string) => string;
 
+/** #224: what a fenced block adds to plain code. */
+export interface CodeBlockMeta {
+  title: string | null;
+  lines: Array<{ html: string; highlight: boolean; diff: DiffKind | null }>;
+}
+
+function defaultCodeBlock(
+  codeHtml: string,
+  lang: string,
+  meta: CodeBlockMeta | undefined,
+): string {
+  const attr = lang ? ` data-lang="${escapeHtml(lang)}"` : "";
+  if (!meta)
+    return `<pre class="k-code"${attr}><code>${codeHtml}</code></pre>\n`;
+  const lines = meta.lines
+    .map((l) => {
+      const classes = [
+        "k-line",
+        l.highlight ? "k-hl" : "",
+        l.diff ? `k-diff-${l.diff}` : "",
+      ].filter(Boolean);
+      return classes.length > 1
+        ? `<span class="${classes.join(" ")}">${l.html}</span>`
+        : l.html;
+    })
+    .join("\n");
+  const pre = `<pre class="k-code"${attr}><code>${lines}</code></pre>`;
+  if (meta.title === null) return `${pre}\n`;
+  return `<figure class="k-codefig"><figcaption class="k-code-title">${escapeHtml(meta.title)}</figcaption>${pre}</figure>\n`;
+}
+
 export type CodeTokenFormatter = (text: string, classes: string) => string;
 
 const DEFAULT_TOKEN_FORMATTER: CodeTokenFormatter = (text, classes) =>
@@ -239,8 +271,15 @@ export interface RenderFormatHooks {
   ) => string;
   /** Render inline code. */
   renderInlineCode?: (innerHtml: string) => string;
-  /** Render a code block (fenced or indented). */
-  renderCodeBlock?: (codeHtml: string, lang: string) => string;
+  /**
+   * Render a code block (fenced or indented). `meta` is set when the block has
+   * a file name, highlighted lines or diff lines (#224).
+   */
+  renderCodeBlock?: (
+    codeHtml: string,
+    lang: string,
+    meta?: CodeBlockMeta,
+  ) => string;
   /** Render raw HTML blocks (escaped text). */
   renderRawHtmlBlock?: (escapedHtml: string) => string;
   /** Render a blockquote. */
@@ -710,11 +749,29 @@ class Renderer {
 
   private fencedCode(node: SyntaxNode): string {
     const { infoString, code } = this.fenceParts(node);
-    const lang = infoString.split(/\s+/)[0] ?? "";
-    const highlighted = this.highlight(code, infoString);
+    const lang = infoLanguage(infoString);
+    const analysis = analyzeCode(code, infoString);
+    let meta: CodeBlockMeta | undefined;
+    let highlighted: string;
+    if (analysis.decorated) {
+      highlighted = this.highlight(analysis.text, infoString);
+      const htmlLines = highlighted.split("\n");
+      if (htmlLines.length === analysis.lines.length) {
+        meta = {
+          title: analysis.title,
+          lines: analysis.lines.map((l, i) => ({
+            html: htmlLines[i],
+            highlight: l.highlight,
+            diff: l.diff,
+          })),
+        };
+      }
+    } else {
+      highlighted = this.highlight(code, infoString);
+    }
     const pre = this.hooks.renderCodeBlock
-      ? this.hooks.renderCodeBlock(highlighted, lang)
-      : `<pre class="k-code"${lang ? ` data-lang="${escapeHtml(lang)}"` : ""}><code>${highlighted}</code></pre>\n`;
+      ? this.hooks.renderCodeBlock(highlighted, lang, meta)
+      : defaultCodeBlock(highlighted, lang, meta);
     const diagram = this.diagrams.get(node.from);
     if (!diagram) return pre;
     const index = this.diagramIndex++;

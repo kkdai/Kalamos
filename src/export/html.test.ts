@@ -16,6 +16,55 @@ function bodyOf(html: string): string {
   return html.slice(html.indexOf("<body>"), html.indexOf("</body>"));
 }
 
+describe("#224 code block file name, highlight and diff in the export", () => {
+  it("keeps plain blocks exactly as before", async () => {
+    const { html } = await render("```go\nfmt.Println()\n```\n");
+    expect(bodyOf(html)).toContain('<pre class="k-code" data-lang="go"><code>');
+    expect(bodyOf(html)).not.toContain("k-line");
+    expect(bodyOf(html)).not.toContain("figure");
+  });
+
+  it("renders the file name, highlighted lines and diff lines", async () => {
+    const md = [
+      '```go title="main.go" {2}',
+      "a := 1",
+      "b := 2",
+      "c := 3 // [!code ++]",
+      "d := 4 // [!code --]",
+      "```",
+      "",
+    ].join("\n");
+    const body = bodyOf((await render(md)).html);
+    expect(body).toContain(
+      '<figcaption class="k-code-title">main.go</figcaption>',
+    );
+    expect(body).toContain('data-lang="go"');
+    expect(body).toMatch(/<span class="k-line k-hl">b <span[^>]*>:=<\/span>/);
+    expect(body).toContain('class="k-line k-diff-add"');
+    expect(body).toContain('class="k-line k-diff-del"');
+    // The marker text is never shown.
+    expect(body).not.toContain("[!code");
+  });
+
+  it("colours diff blocks by their first character", async () => {
+    const body = bodyOf(
+      (await render("```diff\n-old\n+new\n ctx\n```\n")).html,
+    );
+    expect(body).toContain('<span class="k-line k-diff-del">-old</span>');
+    expect(body).toContain('<span class="k-line k-diff-add">+new</span>');
+    expect(body).toContain("\n ctx");
+  });
+
+  it("escapes the file name and ignores options on a language-less block", async () => {
+    const body = bodyOf(
+      (await render('```title="<b>.txt" {1}\nx\n```\n')).html,
+    );
+    expect(body).toContain("&lt;b&gt;.txt");
+    expect(body).toContain('<span class="k-line k-hl">x</span>');
+    expect(body).not.toContain("data-lang");
+  });
+});
+
 describe("EX-01 export HTML", () => {
   it("gives headings GitHub-style slug ids (same as #5), with duplicates suffixed", async () => {
     const md =

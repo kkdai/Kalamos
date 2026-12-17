@@ -14,6 +14,7 @@ import {
   completionStatus,
   currentCompletions,
   selectedCompletionIndex,
+  setSelectedCompletion,
 } from "@codemirror/autocomplete";
 import { EditorState, type Extension, Facet, Prec } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
@@ -156,8 +157,34 @@ export function acceptSlashCompletion(view: EditorView): boolean {
   return true;
 }
 
+/** ↑ / ↓ have the same 75 ms refusal as Enter; here they always move the highlight. */
+function moveSlashSelection(forward: boolean) {
+  return (view: EditorView): boolean => {
+    const { state } = view;
+    if (state.readOnly || view.composing || view.compositionStarted) {
+      return false;
+    }
+    if (completionStatus(state) === null) return false;
+    const options = currentCompletions(state);
+    if (!isSlashCompletion(options[0])) return false;
+    const index = selectedCompletionIndex(state);
+    const next =
+      index === null
+        ? forward
+          ? 0
+          : options.length - 1
+        : (index + (forward ? 1 : -1) + options.length) % options.length;
+    view.dispatch({ effects: setSelectedCompletion(next) });
+    return true;
+  };
+}
+
 const slashAcceptKeymap = Prec.highest(
-  keymap.of([{ key: "Enter", run: acceptSlashCompletion }]),
+  keymap.of([
+    { key: "Enter", run: acceptSlashCompletion },
+    { key: "ArrowDown", run: moveSlashSelection(true) },
+    { key: "ArrowUp", run: moveSlashSelection(false) },
+  ]),
 );
 
 const slashLanguageData = EditorState.languageData.of(() => [

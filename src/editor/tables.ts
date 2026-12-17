@@ -20,6 +20,7 @@ import {
 import type { SyntaxNode } from "@lezer/common";
 import type { MarkdownParser } from "@lezer/markdown";
 import { t } from "../i18n";
+import { isImeKey } from "../ime";
 import { cjkEmphasisExtension } from "./cjk-emphasis";
 import { isSelectionTouchingRange, navigateMarkdownLink } from "./live-preview";
 import { clampPos, mapPosClamped } from "./positions";
@@ -1778,8 +1779,7 @@ function setupCellContent(
     }
   });
   el.addEventListener("keydown", (e) => {
-    if (e.isComposing || e.keyCode === 229 || el.dataset.composing === "1")
-      return;
+    if (isImeKey(e, el.dataset.composing === "1")) return;
     if (handleCellKey(view, el, e)) {
       e.preventDefault();
       e.stopPropagation();

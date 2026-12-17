@@ -5,6 +5,6 @@
     "src-tauri/src/watch.rs": "3f2c9fd6e6c365e3d86d2bf6635a083694afda42",
     "src-tauri/src/history.rs": "a56328a6a084685e9aaa7858c9b45874fd833c7e",
     "src/external-changes/external-change-state.ts": "0bc13ce10eda1776f80c419d220121fc65577d29",
-    "src/main.ts": "80c6423dfcc9fc417e2dc17522dc343192a44dd2"
+    "src/main.ts": "1c1f667a0873e45e1eb567d69b09a3a5a1eb7309"
   }
 }

@@ -7,6 +7,7 @@ import {
   history,
   historyKeymap,
   isolateHistory,
+  redo,
 } from "@codemirror/commands";
 import { languages } from "@codemirror/language-data";
 import {
@@ -29,7 +30,9 @@ import {
   brokenLinksProviderFacet,
 } from "./broken-links";
 import { cjkEmphasisExtension } from "./cjk-emphasis";
+import { codeBlockCopyFacet } from "./code-block-ops";
 import { codeLineNumbersFacet } from "./code-blocks";
+import { codeInfoAutocompleteExtension } from "./code-info-autocomplete";
 import { emojiExtension } from "./emoji";
 import { footnoteExtension } from "./footnotes";
 import { frontMatterExtension } from "./front-matter";
@@ -121,6 +124,8 @@ export interface CreateEditorOptions {
   /** #186: broken-link file existence & cross-file heading provider. */
   brokenLinks?: BrokenLinksProvider;
   onPasteImages?: PasteImagesHandler;
+  /** #224: the code block copy button / toolbar (receives the code without diff markers). */
+  onCopyCode?: (text: string) => void | Promise<void>;
   /** IM-04: the image root (setting or front matter) was refused as too broad. */
   onImageRootTooBroad?: ImageRootTooBroadHandler;
 }
@@ -359,6 +364,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     }),
     emojiExtension,
     linkAutocompleteExtension,
+    codeInfoAutocompleteExtension,
     slashMenuExtension,
     ...(options.onSlashMenuAction
       ? [slashMenuActionRunnerFacet.of(options.onSlashMenuAction)]
@@ -369,6 +375,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     ...(options.brokenLinks
       ? [brokenLinksProviderFacet.of(options.brokenLinks)]
       : []),
+    ...(options.onCopyCode ? [codeBlockCopyFacet.of(options.onCopyCode)] : []),
     ...(options.onOpenRelativeLink
       ? [relativeLinkHandlerFacet.of(options.onOpenRelativeLink)]
       : []),
@@ -399,6 +406,9 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
       ...kalamosSearchKeymap,
       ...createFileKeymap(combinedHandlers),
       ...defaultKeymap,
+      // On Windows the Edit menu says Ctrl+Y, and historyKeymap has no
+      // Ctrl+Shift+Z: CodeMirror then drops Shift and runs undo again.
+      { key: "Mod-Shift-z", run: redo, preventDefault: true },
       ...historyKeymap,
     ]),
     EditorView.updateListener.of((update) => {
