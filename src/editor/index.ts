@@ -7,6 +7,7 @@ import {
   history,
   historyKeymap,
   isolateHistory,
+  redo,
 } from "@codemirror/commands";
 import { languages } from "@codemirror/language-data";
 import {
@@ -405,6 +406,9 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
       ...kalamosSearchKeymap,
       ...createFileKeymap(combinedHandlers),
       ...defaultKeymap,
+      // On Windows the Edit menu says Ctrl+Y, and historyKeymap has no
+      // Ctrl+Shift+Z: CodeMirror then drops Shift and runs undo again.
+      { key: "Mod-Shift-z", run: redo, preventDefault: true },
       ...historyKeymap,
     ]),
     EditorView.updateListener.of((update) => {

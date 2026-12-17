@@ -126,7 +126,7 @@ test("#224: language, file name, highlight, diff and copy through the toolbar on
     .poll(() => getDoc(page))
     .toContain('```go title="main.go" {1-2}\nfunc a');
   expect(await getDoc(page)).not.toContain("[!code");
-  await page.keyboard.press(`${MOD}+Shift+z`);
+  await page.keyboard.press(`${MOD}+Shift+Z`);
   await expect.poll(() => getDoc(page)).toContain("[!code ++]");
 
   // Rendered state (cursor outside): file name, highlight, diff, hidden marker.
@@ -249,6 +249,47 @@ test("#224: a space after the language lists title and highlight options", async
   await page.keyboard.press("Enter");
   await page.keyboard.type("a.go");
   expect(await getDoc(page)).toBe('```go title="a.go"');
+});
+
+test("#224: Enter pressed the moment the option list opens still inserts the option", async ({
+  page,
+}) => {
+  await setDoc(page, "", 0);
+  // CodeMirror refuses to accept a completion for 75 ms after its tooltip
+  // opens. Press Enter in the very frame the list appears (a slow machine
+  // gets the keys back to back) instead of waiting for it to settle.
+  await page.evaluate(async () => {
+    const main = await import("/src/main.ts" as string);
+    const { view } = main.getActiveApp().editor;
+    view.dispatch({
+      changes: { from: 0, insert: "```go " },
+      selection: { anchor: 6 },
+      userEvent: "input.type",
+    });
+    await new Promise<void>((resolve, reject) => {
+      const deadline = performance.now() + 4000;
+      const tick = () => {
+        if (document.querySelector(".cm-tooltip-autocomplete [role=option]")) {
+          view.contentDOM.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              keyCode: 13,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          resolve();
+        } else if (performance.now() > deadline) {
+          reject(new Error("option list never opened"));
+        } else {
+          requestAnimationFrame(tick);
+        }
+      };
+      tick();
+    });
+  });
+  await expect.poll(() => getDoc(page)).toBe('```go title=""');
 });
 
 /** An Enter keydown as WKWebView sends it when an IME confirms a composition. */

@@ -5,12 +5,16 @@
  * composing.
  */
 
-import type {
-  Completion,
-  CompletionContext,
-  CompletionResult,
+import {
+  type Completion,
+  type CompletionContext,
+  type CompletionResult,
+  completionStatus,
+  currentCompletions,
+  selectedCompletionIndex,
 } from "@codemirror/autocomplete";
-import { EditorState, type Extension } from "@codemirror/state";
+import { EditorState, type Extension, Prec } from "@codemirror/state";
+import { type EditorView, keymap } from "@codemirror/view";
 import { t } from "../i18n";
 import { findCodeBlock } from "./code-block-ops";
 
@@ -98,7 +102,30 @@ export function codeInfoCompletionSource(
   };
 }
 
-export const codeInfoAutocompleteExtension: Extension =
+/**
+ * Enter picks the highlighted option. CodeMirror's own `acceptCompletion`
+ * refuses for `interactionDelay` (75 ms) after the list opens, and Enter then
+ * inserts a newline; a slow machine gets the keys that close together.
+ */
+export function acceptCodeOption(view: EditorView): boolean {
+  const { state } = view;
+  if (state.readOnly || view.composing || view.compositionStarted) return false;
+  if (completionStatus(state) === null) return false;
+  const index = selectedCompletionIndex(state);
+  const option = index === null ? undefined : currentCompletions(state)[index];
+  if (option?.type !== "code-option" || typeof option.apply !== "function") {
+    return false;
+  }
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  const partial = /\S*$/.exec(line.text.slice(0, head - line.from))?.[0] ?? "";
+  option.apply(view, option, head - partial.length, head);
+  return true;
+}
+
+export const codeInfoAutocompleteExtension: Extension = [
   EditorState.languageData.of(() => [
     { autocomplete: codeInfoCompletionSource },
-  ]);
+  ]),
+  Prec.highest(keymap.of([{ key: "Enter", run: acceptCodeOption }])),
+];
