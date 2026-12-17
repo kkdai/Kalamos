@@ -129,7 +129,7 @@ test("#225: insert, source changes, hint, update, undo, reselect, missing and ou
   // One undo takes the whole snippet back.
   await page.keyboard.press(`${MOD}+z`);
   await expect.poll(() => getDoc(page)).toBe(NOTE);
-  await page.keyboard.press(`${MOD}+Shift+z`);
+  await page.keyboard.press(`${MOD}+Shift+Z`);
   await expect.poll(() => getDoc(page)).toBe(afterInsert);
 
   // --- In sync: nothing is shown. Typing reads no file. ---
@@ -191,7 +191,7 @@ test("#225: insert, source changes, hint, update, undo, reselect, missing and ou
   await expect(toolbar.locator('[data-action="snippetUpdate"]')).toBeHidden();
   await page.keyboard.press(`${MOD}+z`);
   await expect.poll(() => getDoc(page)).toBe(synced);
-  await page.keyboard.press(`${MOD}+Shift+z`);
+  await page.keyboard.press(`${MOD}+Shift+Z`);
   await expect.poll(() => getDoc(page)).toContain(body2);
 
   // --- 重新選取範圍: the dialog opens on the same file with the range. ---

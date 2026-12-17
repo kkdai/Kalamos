@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   checkClipboardEol,
+  checkE2eShiftLowercase,
   checkHostPathInPlatformFunction,
   checkImeKeydown,
   checkLangMarkdownUse,
@@ -207,6 +208,50 @@ test("ime-keydown allows the helper, InputEvent.isComposing and src/ime.ts itsel
     checkImeKeydown(
       "src/ime.ts",
       `return composing || e.isComposing || e.keyCode === 229;`,
+      TODAY,
+    ),
+    [],
+  );
+});
+
+// --- e2e-shift-lowercase: #231 code-snippets.spec.ts as of bff27f2 ---
+test("past mistake (#227/#231): press(`${MOD}+Shift+z`) sends a key a real keyboard never sends", () => {
+  const old =
+    "  await page.keyboard.press(`${MOD}+Shift+z`);\n  await expect.poll(() => getDoc(page)).toContain(body2);";
+  const v = checkE2eShiftLowercase(
+    "tests/e2e/code-snippets.spec.ts",
+    old,
+    TODAY,
+  );
+  assert.equal(v.length, 1);
+  assert.match(v[0].message, /Shift\+Z/);
+  assert.match(v[0].message, /real keyboard/);
+  const win =
+    'platform === "macos" ? "Control+Meta+t" : "Control+Alt+Shift+t";';
+  assert.equal(
+    checkE2eShiftLowercase("tests/e2e/x.spec.ts", win, TODAY).length,
+    1,
+  );
+});
+
+test("capital letters, a test title and the helper are fine", () => {
+  const f = "tests/e2e/x.spec.ts";
+  assert.deepEqual(
+    checkE2eShiftLowercase(f, "press(`${MOD}+Shift+Z`)", TODAY),
+    [],
+  );
+  assert.deepEqual(
+    checkE2eShiftLowercase(
+      f,
+      'test("#88 Control+Shift+o opens folder", async () => {})',
+      TODAY,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    checkE2eShiftLowercase(
+      "tests/e2e/helpers.ts",
+      "press(`${m}+Shift+z`)",
       TODAY,
     ),
     [],

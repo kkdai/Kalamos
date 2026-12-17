@@ -169,7 +169,7 @@ test("#59 Cmd+Z / Cmd+Shift+Z inside a cell", async ({ page }) => {
   await page.keyboard.press(`${MOD}+z`);
   expect(await getDoc(page)).toBe(src); // one grouped step, not one char, not the whole table
   await expect(cell(page, 1, 1)).toHaveText("2");
-  await page.keyboard.press(`${MOD}+Shift+z`);
+  await page.keyboard.press(`${MOD}+Shift+Z`);
   expect((await getDoc(page)).split("\n")[2]).toBe("| 1 | 2345 |");
   await expect(cell(page, 1, 1)).toHaveText("2345");
   expect(await activeCell(page)).toEqual({ row: 1, col: 1 });

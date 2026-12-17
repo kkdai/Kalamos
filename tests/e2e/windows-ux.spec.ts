@@ -228,7 +228,7 @@ test("#89 Windows shortcuts: headings, quote, code/math blocks, strike, outline,
 
     // Strikethrough via Ctrl+Shift+D.
     await selectRange(page, 0, 5);
-    await page.keyboard.press("Control+Shift+d");
+    await page.keyboard.press("Control+Shift+D");
     expect(await getDoc(page)).toBe("~~Hello~~");
 
     // Outline toggle via Ctrl+Shift+1 (must not trigger Heading 1!).
