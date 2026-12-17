@@ -242,6 +242,33 @@ export function checkNoScreencapture(file, text, today = new Date()) {
   return out;
 }
 
+const AUTOCOMPLETE_FIX =
+  "Register the source's accept keys with acceptCompletionOn() from src/editor/autocomplete-accept.ts (CodeMirror's own accept ignores Enter/Tab for 75 ms after the menu opens)";
+
+/**
+ * Every autocompletion() source must accept Enter at once (#229 slash menu,
+ * #232 links, emoji): the file that calls autocompletion() has to call
+ * acceptCompletionOn() too.
+ * @returns {Violation[]}
+ */
+export function checkAutocompleteAccept(file, text, today = new Date()) {
+  if (file.endsWith("/autocomplete-accept.ts")) return [];
+  if (/\bacceptCompletionOn\s*[<(]/.test(text)) return [];
+  const out = [];
+  for (const m of text.matchAll(/(?<![\w.])autocompletion\s*\(/g)) {
+    const v = withException(
+      "autocomplete-accept",
+      file,
+      text,
+      m.index,
+      `autocompletion() without an immediate accept key. ${AUTOCOMPLETE_FIX}`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  return out;
+}
+
 export function checkRepo(root = ".", today = new Date()) {
   /** @type {Violation[]} */
   const out = [];
@@ -258,7 +285,12 @@ export function checkRepo(root = ".", today = new Date()) {
     join(root, "src"),
     (f) => /\.(ts|mts|js|mjs)$/.test(f) && !/\.test\./.test(f),
   )) {
-    out.push(...checkLangMarkdownUse(rel(p), readFileSync(p, "utf8"), today));
+    const file = rel(p);
+    const text = readFileSync(p, "utf8");
+    out.push(
+      ...checkLangMarkdownUse(file, text, today),
+      ...checkAutocompleteAccept(file, text, today),
+    );
   }
   const nodeFiles = [
     ...walk(join(root, "scripts"), (f) => f.endsWith(".mjs")),

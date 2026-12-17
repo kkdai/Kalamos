@@ -27,6 +27,7 @@ import {
 } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { acceptCompletionOn } from "./autocomplete-accept";
 import { mapPosClamped } from "./positions";
 
 export interface EmojiEntry {
@@ -213,6 +214,26 @@ export async function emojiCompletionSource(
   if (options.length === 0) return null;
   return { from: match.from, to: context.pos, options, filter: false };
 }
+
+/** What accepting the open emoji list replaces: the `:name` before the cursor. */
+function emojiReplaceRange(
+  state: EditorState,
+): { from: number; to: number } | null {
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  const m = TRIGGER.exec(state.sliceDoc(line.from, head));
+  if (!m) return null;
+  const from = head - m[0].length;
+  if (isExcludedEmojiContext(state, from)) return null;
+  return { from, to: head };
+}
+
+const emojiAcceptKeymap = acceptCompletionOn<EmojiCompletion>({
+  owns: (option): option is EmojiCompletion =>
+    typeof (option as Partial<EmojiCompletion> | undefined)?.emoji === "string",
+  range: emojiReplaceRange,
+  keys: ["Enter", "Tab"],
+});
 
 // ---------------------------------------------------------------------------
 // `:name:` → emoji when the closing colon is typed
@@ -411,6 +432,7 @@ export const emojiExtension: Extension = [
   pendingShortcodes,
   pendingShortcodePlugin,
   Prec.high(shortcodeInputHandler),
+  emojiAcceptKeymap,
   autocompletion({
     icons: false,
     maxRenderedOptions: MAX_EMOJI_OPTIONS,

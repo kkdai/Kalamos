@@ -188,3 +188,48 @@ export async function withIpc<T>(
     { fn, arg },
   ) as Promise<T>;
 }
+
+/**
+ * Types `insert` at the cursor, then sends `key` in the very frame the
+ * autocomplete option `optionSelector` first appears. CodeMirror's
+ * `acceptCompletion` refuses for 75 ms (`interactionDelay`) after a tooltip
+ * opens, which is where a slow machine or a fast typist lands (#229, #232).
+ * Deterministic: it polls per frame instead of waiting.
+ */
+export async function pressKeyAsCompletionOpens(
+  page: Page,
+  opts: { insert: string; optionSelector: string; key: "Enter" | "Tab" },
+): Promise<void> {
+  await page.evaluate(async ({ insert, optionSelector, key }) => {
+    const main = await import("/src/main.ts" as string);
+    const { view } = main.getActiveApp().editor;
+    const head = view.state.selection.main.head;
+    view.dispatch({
+      changes: { from: head, insert },
+      selection: { anchor: head + insert.length },
+      userEvent: "input.type",
+    });
+    await new Promise<void>((resolve, reject) => {
+      const deadline = performance.now() + 4000;
+      const tick = () => {
+        if (document.querySelector(optionSelector)) {
+          view.contentDOM.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key,
+              code: key,
+              keyCode: key === "Enter" ? 13 : 9,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          resolve();
+        } else if (performance.now() > deadline) {
+          reject(new Error(`${optionSelector} never appeared`));
+        } else {
+          requestAnimationFrame(tick);
+        }
+      };
+      tick();
+    });
+  }, opts);
+}
