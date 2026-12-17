@@ -61,6 +61,7 @@ export interface PreferencesValues {
   autoPairBrackets: boolean;
   autoPairMarkdown: boolean;
   smartPaste: boolean;
+  slashMenu: boolean;
   codeLineNumbers: boolean;
   mathAutoNumber: boolean;
   theme: string;
@@ -87,6 +88,7 @@ export type PreferencesPatch = Partial<
     | "autoPairBrackets"
     | "autoPairMarkdown"
     | "smartPaste"
+    | "slashMenu"
     | "codeLineNumbers"
     | "mathAutoNumber"
     | "theme"
@@ -196,6 +198,7 @@ export function createPreferences(
       | "autoPairBrackets"
       | "autoPairMarkdown"
       | "smartPaste"
+      | "slashMenu"
       | "codeLineNumbers"
       | "mathAutoNumber"
       | "uploadOnInsert",
@@ -665,6 +668,15 @@ export function createPreferences(
         t("prefs.smartPasteHint", {
           shortcut: actionShortcut("edit.pastePlainText"),
         }),
+      ),
+      row(
+        t("prefs.slashMenu"),
+        checkbox(
+          "slashMenu",
+          t("prefs.slashMenuDescription"),
+          "pref-slash-menu",
+        ),
+        t("prefs.slashMenuHint"),
       ),
     );
     return panel;

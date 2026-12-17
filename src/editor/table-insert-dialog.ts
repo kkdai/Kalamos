@@ -2,6 +2,7 @@ import "./table-toolbar.css";
 
 import type { EditorView } from "@codemirror/view";
 import { t } from "../i18n";
+import type { ReplaceRange } from "./paragraph-commands";
 import {
   clampInt,
   insertTable,
@@ -197,13 +198,23 @@ export function pickTableSize(
   });
 }
 
-/** Open the dialog and insert the chosen table at the cursor. */
+/** Open the dialog and insert the chosen table at the cursor (or replacing `replaceRange`). */
 export async function openInsertTableDialog(
   view: EditorView,
+  options?: { replaceRange?: ReplaceRange },
 ): Promise<boolean> {
   if (view.state.readOnly) return false;
+  const startDoc = view.state.doc;
   const size = await pickTableSize(view.dom.ownerDocument);
   view.focus();
   if (!size) return false;
+  if (options?.replaceRange && view.state.doc === startDoc) {
+    const { runEditorCommandReplacingRange } = await import(
+      "./slash-menu-registry"
+    );
+    return runEditorCommandReplacingRange(view, options.replaceRange, (v) =>
+      insertTable(v, size.rows, size.cols),
+    );
+  }
   return insertTable(view, size.rows, size.cols);
 }

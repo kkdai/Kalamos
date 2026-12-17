@@ -227,6 +227,8 @@ export interface Settings {
   autoPairMarkdown?: boolean;
   /** #174: convert pasted HTML (web pages, Google Docs, Word) to Markdown (default on). */
   smartPaste?: boolean;
+  /** #226: show the `/` insert menu at the start of an empty line (default on). */
+  slashMenu?: boolean;
   /** #74: reopen the last folder on launch, or start blank. */
   startupBehavior?: StartupBehavior;
   /** #74: autosave named documents (default on). */
@@ -277,6 +279,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoPairBrackets: true,
   autoPairMarkdown: true,
   smartPaste: true,
+  slashMenu: true,
   startupBehavior: "restoreFolder",
   autoSave: true,
   autoCheckUpdates: true,
@@ -349,6 +352,7 @@ type OpenFilesChangedListener = (
 ) => void | Promise<void>;
 
 let mockOpenDialogHandler: DialogOpenHandler | null = null;
+let mockOpenImageDialogHandler: DialogOpenHandler | null = null;
 let mockOpenFolderDialogHandler: DialogOpenHandler | null = null;
 let mockSaveDialogHandler: DialogSaveHandler | null = null;
 let mockAskDialogHandler: DialogAskHandler | null = null;
@@ -530,6 +534,7 @@ export function resetMockState(): void {
   mockCheckFilesReadableCalls = 0;
   lastMockTimestampMs = 0;
   mockOpenDialogHandler = null;
+  mockOpenImageDialogHandler = null;
   mockOpenFolderDialogHandler = null;
   mockSaveDialogHandler = null;
   mockAskDialogHandler = null;
@@ -580,6 +585,7 @@ export function resetMockState(): void {
 
 export function setMockDialogHandlers(handlers: {
   open?: DialogOpenHandler | null;
+  openImage?: DialogOpenHandler | null;
   openFolder?: DialogOpenHandler | null;
   save?: DialogSaveHandler | null;
   ask?: DialogAskHandler | null;
@@ -591,6 +597,9 @@ export function setMockDialogHandlers(handlers: {
   }
   if (handlers.open !== undefined) {
     mockOpenDialogHandler = handlers.open;
+  }
+  if (handlers.openImage !== undefined) {
+    mockOpenImageDialogHandler = handlers.openImage;
   }
   if (handlers.openFolder !== undefined) {
     mockOpenFolderDialogHandler = handlers.openFolder;
@@ -1719,6 +1728,7 @@ export async function setSettings(settings: Settings): Promise<null> {
     autoPairMarkdown:
       settings.autoPairMarkdown ?? DEFAULT_SETTINGS.autoPairMarkdown,
     smartPaste: settings.smartPaste ?? DEFAULT_SETTINGS.smartPaste,
+    slashMenu: settings.slashMenu ?? DEFAULT_SETTINGS.slashMenu,
     startupBehavior:
       settings.startupBehavior ?? DEFAULT_SETTINGS.startupBehavior,
     autoSave: settings.autoSave ?? DEFAULT_SETTINGS.autoSave,
@@ -1862,6 +1872,25 @@ export async function pickOpenFilePath(): Promise<string | null> {
   }
   if (mockOpenDialogHandler) {
     return await mockOpenDialogHandler();
+  }
+  return null;
+}
+
+const IMAGE_PICKER_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
+
+/** #226: native image file picker for inserting an image from the `/` menu. */
+export async function pickOpenImagePath(): Promise<string | null> {
+  if (isTauri()) {
+    const { open } = await loadTauriDialog();
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Images", extensions: IMAGE_PICKER_EXTENSIONS }],
+    });
+    return typeof selected === "string" ? toSlashPath(selected) : null;
+  }
+  if (mockOpenImageDialogHandler) {
+    return await mockOpenImageDialogHandler();
   }
   return null;
 }

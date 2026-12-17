@@ -111,6 +111,7 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
       autoPairBrackets: true,
       autoPairMarkdown: true,
       smartPaste: true,
+      slashMenu: true,
       startupBehavior: "restoreFolder",
       autoSave: true,
       autoCheckUpdates: true,

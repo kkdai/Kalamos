@@ -47,6 +47,7 @@ import {
 import {
   insertCodeBlock,
   insertMathBlock,
+  type ReplaceRange,
   setHeadingLevel,
   toggleBlockquote,
 } from "./editor/paragraph-commands";
@@ -57,6 +58,10 @@ import {
   openFind,
   revealRange,
 } from "./editor/search";
+import {
+  getLoadedSlashMenuRegistry,
+  loadSlashMenuRegistry,
+} from "./editor/slash-menu";
 import { insertPastedText } from "./editor/smart-paste";
 import { pastePlainTextIntoTableCell } from "./editor/tables";
 import { createWordCounter, type WordCounter } from "./editor/word-count-view";
@@ -124,6 +129,7 @@ import {
   pickImportPath,
   pickOpenFilePath,
   pickOpenFolderPath,
+  pickOpenImagePath,
   pickSaveExportPath,
   pickSaveFilePath,
   pickSavePdfPath,
@@ -154,6 +160,7 @@ import {
 } from "./ipc";
 import {
   createMenuDispatcher,
+  type MenuActionContext,
   type MenuCommand,
   type MenuDispatcher,
 } from "./menu/menu-dispatch";
@@ -814,6 +821,7 @@ export function createKalamosApp(
       autoPairBrackets: editor.isAutoPairBrackets(),
       autoPairMarkdown: editor.isAutoPairMarkdown(),
       smartPaste: editor.isSmartPaste(),
+      slashMenu: editor.isSlashMenu(),
       recentFiles: [...recentFiles],
       ...patch,
     };
@@ -990,6 +998,11 @@ export function createKalamosApp(
     onSmartPasteChange: (smartPaste) => {
       void persistEditorSettingPatch({ smartPaste });
     },
+    onSlashMenuChange: (slashMenu) => {
+      void persistEditorSettingPatch({ slashMenu });
+    },
+    onSlashMenuAction: (actionId, replaceRange) =>
+      menu.dispatch(actionId, null, { replaceRange, fromSlashMenu: true }),
     onOpenRelativeLink: async (relativePath, slug, view) => {
       if (active.path === null) {
         setStatus(t("app.saveBeforeRelativeLink"), true);
@@ -2159,6 +2172,47 @@ export function createKalamosApp(
     await ctrl.open();
   }
 
+  async function openInsertFromTemplate(
+    replaceRange?: ReplaceRange,
+  ): Promise<void> {
+    if (destroyed) return;
+    quickOpen.close(false);
+    shortcuts.close(false);
+    preferences.close();
+    historyModal.close();
+    const targetTab = active;
+    const startDoc = editor.view.state.doc;
+    const [ctrl, pickerMod] = await Promise.all([
+      ensureTemplatePicker(),
+      import("./templates/template-picker"),
+    ]);
+    if (destroyed || active !== targetTab) {
+      if (destroyed) ctrl.destroy();
+      return;
+    }
+    await ctrl.open({
+      mode: "insert",
+      onInsert: ({ rendered }) => {
+        if (active !== targetTab) return { status: "cancelled" };
+        const useReplace =
+          replaceRange && editor.view.state.doc === startDoc
+            ? replaceRange
+            : null;
+        if (
+          !pickerMod.insertRenderedTemplateIntoEditor(
+            editor.view,
+            rendered,
+            useReplace,
+          )
+        ) {
+          return { status: "cancelled" };
+        }
+        setStatus("", false);
+        return { status: "created" };
+      },
+    });
+  }
+
   const unbindShortcuts = bindWindowShortcuts(window, windowHandlers, () =>
     preferences.isOpen() ||
     quickOpen.isOpen() ||
@@ -2428,6 +2482,7 @@ export function createKalamosApp(
       autoPairBrackets: editor.isAutoPairBrackets(),
       autoPairMarkdown: editor.isAutoPairMarkdown(),
       smartPaste: editor.isSmartPaste(),
+      slashMenu: editor.isSlashMenu(),
       codeLineNumbers: editor.isCodeLineNumbers(),
       mathAutoNumber: editor.isMathAutoNumber(),
       theme: themeMenu.getCurrentTheme(),
@@ -2529,6 +2584,8 @@ export function createKalamosApp(
       editor.setAutoPairMarkdown(patch.autoPairMarkdown, true);
     if (patch.smartPaste !== undefined)
       editor.setSmartPaste(patch.smartPaste, true);
+    if (patch.slashMenu !== undefined)
+      editor.setSlashMenu(patch.slashMenu, true);
     if (patch.codeLineNumbers !== undefined)
       editor.setCodeLineNumbers(patch.codeLineNumbers, true);
     if (patch.mathAutoNumber !== undefined)
@@ -2613,12 +2670,47 @@ export function createKalamosApp(
 
   /** Editing command: runs on the editor and gives it focus unless focus is already inside (e.g. a table cell). */
   const onEditor =
-    (run: (view: EditorView) => unknown): MenuCommand =>
-    () => {
+    (
+      run: (view: EditorView, context?: MenuActionContext) => unknown,
+    ): MenuCommand =>
+    (_arg, context) => {
       const { view } = editor;
-      const result = run(view);
-      if (!view.dom.contains(document.activeElement)) view.focus();
-      return result;
+      const finish = (result: unknown) => {
+        if (!view.dom.contains(document.activeElement)) view.focus();
+        return result;
+      };
+      if (context?.replaceRange) {
+        const range = context.replaceRange;
+        const loaded = getLoadedSlashMenuRegistry();
+        if (loaded) {
+          return finish(
+            loaded.runEditorCommandReplacingRange(view, range, (v) =>
+              run(v, context),
+            ),
+          );
+        }
+        return loadSlashMenuRegistry().then((mod) =>
+          finish(
+            mod.runEditorCommandReplacingRange(view, range, (v) =>
+              run(v, context),
+            ),
+          ),
+        );
+      }
+      return finish(run(view, context));
+    };
+
+  const onLazySlashCommand =
+    (
+      pick: (
+        mod: typeof import("./editor/slash-menu-registry"),
+      ) => (view: EditorView) => unknown,
+    ): MenuCommand =>
+    (_arg, context) => {
+      const run = (mod: typeof import("./editor/slash-menu-registry")) =>
+        onEditor(pick(mod))(null, context);
+      const loaded = getLoadedSlashMenuRegistry();
+      return loaded ? run(loaded) : loadSlashMenuRegistry().then(run);
     };
 
   async function toggleOutline(): Promise<void> {
@@ -2691,15 +2783,25 @@ export function createKalamosApp(
     "para.orderedList": onEditor(toggleOrderedList),
     "para.bulletList": onEditor(toggleBulletList),
     "para.taskList": onEditor(toggleTaskList),
-    "para.table": () =>
+    "para.table": (_arg, ctx) =>
       import("./editor/table-insert-dialog").then((m) =>
-        m.openInsertTableDialog(editor.view),
+        m.openInsertTableDialog(editor.view, {
+          replaceRange: ctx?.replaceRange,
+        }),
       ),
-    "para.codeBlock": onEditor(insertCodeBlock),
+    "para.codeBlock": onEditor((v, ctx) =>
+      insertCodeBlock(v, { cursorAtLang: Boolean(ctx?.fromSlashMenu) }),
+    ),
     "para.codeSnippet": () => {
       void openSnippetDialog({});
     },
     "para.mathBlock": onEditor(insertMathBlock),
+    "para.mermaid": onLazySlashCommand((m) => m.insertMermaidBlock),
+    "para.horizontalRule": onLazySlashCommand((m) => m.insertHorizontalRule),
+    "para.footnote": onLazySlashCommand((m) => m.insertFootnote),
+    "para.image": (_arg, ctx) => pickAndInsertImage(ctx?.replaceRange),
+    "para.insertTemplate": (_arg, ctx) =>
+      openInsertFromTemplate(ctx?.replaceRange),
     "para.quote": onEditor(toggleBlockquote),
     "fmt.bold": onEditor(toggleStrong),
     "fmt.italic": onEditor(toggleEmphasis),
@@ -3196,6 +3298,7 @@ export function createKalamosApp(
   async function insertImportedImages(
     pos: number,
     importers: Array<(docPath: string) => Promise<string>>,
+    replaceRange?: ReplaceRange,
   ): Promise<boolean> {
     const targetTab = active;
     const docPath = targetTab.path;
@@ -3225,7 +3328,15 @@ export function createKalamosApp(
     const { view } = editor;
     const anchor = Math.min(pos, view.state.doc.length);
     const lengthBefore = view.state.doc.length;
-    insertImageMarkdown(view, anchor, relativePaths);
+    if (replaceRange) {
+      const reg = await loadSlashMenuRegistry();
+      if (active !== targetTab || active.path !== docPath) return false;
+      reg.replaceRangeWithImages(view, replaceRange, (v, pos) =>
+        insertImageMarkdown(v, pos, relativePaths),
+      );
+    } else {
+      insertImageMarkdown(view, anchor, relativePaths);
+    }
     if (lastError !== null) {
       setStatus(
         formatErrorMessage(t("app.insertSomeImagesFailed"), lastError),
@@ -3241,15 +3352,59 @@ export function createKalamosApp(
       active === targetTab &&
       active.path === docPath
     ) {
-      const insertedTo = anchor + (view.state.doc.length - lengthBefore);
+      const insertedFrom = replaceRange
+        ? Math.min(
+            view.state.doc.lineAt(
+              Math.min(replaceRange.from, view.state.doc.length),
+            ).from,
+            view.state.selection.main.head,
+          )
+        : anchor;
+      const insertedTo = replaceRange
+        ? view.state.selection.main.head
+        : anchor + (view.state.doc.length - lengthBefore);
       const { collectUploadTargetsInRange } = await import(
         "./editor/image-upload"
       );
       await runImageUpload(
-        collectUploadTargetsInRange(view.state, anchor, insertedTo),
+        collectUploadTargetsInRange(view.state, insertedFrom, insertedTo),
       );
     }
     return true;
+  }
+
+  async function pickAndInsertImage(
+    replaceRange?: ReplaceRange,
+  ): Promise<boolean> {
+    const targetTab = active;
+    if (targetTab.path === null) {
+      setStatus(t("app.saveBeforeImage"), true);
+      return false;
+    }
+    const startDoc = editor.view.state.doc;
+    let picked: string | null;
+    try {
+      picked = await pickOpenImagePath();
+    } catch (err) {
+      setStatus(formatErrorMessage(t("app.insertImageFailed"), err), true);
+      return false;
+    }
+    if (!picked || destroyed || active !== targetTab) return false;
+    const activeReplaceRange =
+      replaceRange && editor.view.state.doc === startDoc
+        ? replaceRange
+        : undefined;
+    const pos = activeReplaceRange
+      ? activeReplaceRange.from
+      : editor.view.state.selection.main.head;
+    return insertImportedImages(
+      pos,
+      [
+        async (docPath: string) =>
+          (await importImage(docPath, picked)).relativePath,
+      ],
+      activeReplaceRange,
+    );
   }
 
   /** Upload settings are read from disk each time (settings.json may have been edited). */
@@ -3966,6 +4121,7 @@ export function createKalamosApp(
       editor.setAutoPairBrackets(settings.autoPairBrackets ?? true, false);
       editor.setAutoPairMarkdown(effectiveAutoPairMarkdown, false);
       editor.setSmartPaste(settings.smartPaste ?? true, false);
+      editor.setSlashMenu(settings.slashMenu ?? true, false);
       recentFiles = sanitizeRecentFiles(settings.recentFiles);
       quickOpen.setRecentFiles(recentFiles);
     } else {
