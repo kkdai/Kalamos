@@ -22,6 +22,8 @@ describe("parseInfo", () => {
       lang: "go",
       title: null,
       highlight: [],
+      file: null,
+      lines: null,
       extra: [],
     });
   });
@@ -57,15 +59,33 @@ describe("parseInfo", () => {
   });
 
   it("keeps unknown tokens", () => {
-    const info = parseInfo('go file="../a b.go" lines="1-3" {bad} {0} x=1');
+    const info = parseInfo('go source="../a b.go" lines="x" {bad} {0} x=1');
     expect(info.lang).toBe("go");
     expect(info.extra).toEqual([
-      'file="../a b.go"',
-      'lines="1-3"',
+      'source="../a b.go"',
+      'lines="x"',
       "{bad}",
       "{0}",
       "x=1",
     ]);
+  });
+
+  it("reads file and lines (#225)", () => {
+    const info = parseInfo('go file="../a b.go" lines="40-62" {2}');
+    expect(info.file).toBe("../a b.go");
+    expect(info.lines).toEqual([40, 62]);
+    expect(info.highlight).toEqual([[2, 2]]);
+    expect(info.extra).toEqual([]);
+    expect(parseInfo('go file="a.go" lines="7"').lines).toEqual([7, 7]);
+  });
+
+  it("keeps a bad lines value or an empty file as unknown", () => {
+    for (const bad of ['lines="0-2"', 'lines="5-2"', 'lines="a"', 'lines=""']) {
+      const info = parseInfo(`go file="a.go" ${bad}`);
+      expect(info.lines).toBeNull();
+      expect(info.extra).toEqual([bad]);
+    }
+    expect(parseInfo('go file=""').file).toBeNull();
   });
 
   it("drops empty options", () => {
@@ -73,6 +93,8 @@ describe("parseInfo", () => {
       lang: "go",
       title: null,
       highlight: [],
+      file: null,
+      lines: null,
       extra: [],
     });
     expect(parseInfo('title="" {} go').lang).toBe("go");
@@ -103,9 +125,13 @@ describe("serializeInfo", () => {
           [3, 5],
           [7, 7],
         ],
-        extra: ['file="x"'],
+        file: "x y.go",
+        lines: [40, 62],
+        extra: ["x=1"],
       }),
-    ).toBe(String.raw`go title="a \"b\" \\c" {3-5,7} file="x"`);
+    ).toBe(
+      String.raw`go title="a \"b\" \\c" {3-5,7} file="x y.go" lines="40-62" x=1`,
+    );
   });
 
   it("round-trips fixed examples", () => {
@@ -152,6 +178,8 @@ describe("serializeInfo", () => {
         lang: "go",
         title,
         highlight: [[2, 3]],
+        file: title,
+        lines: [i + 1, i + 3],
         extra: [],
       };
       expect(parseInfo(serializeInfo(info))).toEqual(info);

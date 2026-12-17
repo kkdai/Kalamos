@@ -425,12 +425,12 @@ test("AC10 sidebar hidden by default; Cmd+Shift+L toggles; three tabs", async ({
   const sidebar = page.locator("#sidebar");
   await expect(sidebar).toHaveAttribute("data-visible", "false");
   await page.getByTestId("editor").click();
-  await page.keyboard.press(`${MOD}+Shift+l`);
+  await page.keyboard.press(`${MOD}+Shift+L`);
   await expect(sidebar).toHaveAttribute("data-visible", "true");
   await expect(page.getByTestId("sidebar-tab-tree")).toBeVisible();
   await expect(page.getByTestId("sidebar-tab-list")).toBeVisible();
   await expect(page.getByTestId("sidebar-tab-outline")).toBeVisible();
-  await page.keyboard.press(`${MOD}+Shift+l`);
+  await page.keyboard.press(`${MOD}+Shift+L`);
   await expect(sidebar).toHaveAttribute("data-visible", "false");
 });
 
@@ -452,7 +452,7 @@ test("AC10 Cmd+Shift+O with hidden sidebar reveals the opened folder [BUG-2]", a
     "false",
   );
   await page.getByTestId("editor").click();
-  await page.keyboard.press(`${MOD}+Shift+o`);
+  await page.keyboard.press(`${MOD}+Shift+O`);
   await expect(page.getByTestId("sidebar-folder-title")).toContainText("demo");
   await expect(page.locator("#sidebar")).toHaveAttribute(
     "data-visible",
@@ -480,7 +480,7 @@ test("AC10 cancelling the Cmd+Shift+O dialog leaves a hidden sidebar hidden", as
 }) => {
   await withIpc(page, "ipc.setMockDialogHandlers({ openFolder: () => null });");
   await page.getByTestId("editor").click();
-  await page.keyboard.press(`${MOD}+Shift+o`);
+  await page.keyboard.press(`${MOD}+Shift+O`);
   await quietPeriod(page, 200);
   await expect(page.locator("#sidebar")).toHaveAttribute(
     "data-visible",
@@ -496,7 +496,7 @@ test("AC10 Cmd+Shift+O opens a folder; clicking a file opens it", async ({
     "ipc.setMockDialogHandlers({ openFolder: () => '/demo' });",
   );
   await page.getByTestId("editor").click();
-  await page.keyboard.press(`${MOD}+Shift+o`);
+  await page.keyboard.press(`${MOD}+Shift+O`);
   await expect(page.getByTestId("sidebar-folder-title")).toContainText("demo");
   await expect(page.locator("#sidebar")).toHaveAttribute(
     "data-visible",

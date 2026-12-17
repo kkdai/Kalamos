@@ -227,3 +227,26 @@
 .k-code-toolbar-input[aria-invalid="true"] {
   outline: 1px solid var(--k-danger, #c0392b);
 }
+
+/* #225: snippet hint beside the buttons (same warning color as broken links). */
+.k-code-toolbar-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--k-broken-link, var(--k-danger, #b5382e));
+}
+
+.k-code-toolbar-hint::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.k-code-toolbar [hidden] {
+  display: none;
+}

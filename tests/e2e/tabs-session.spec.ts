@@ -388,7 +388,7 @@ for (const platform of ["macos", "windows"] as const) {
       await boot(page);
 
       const themeCombo =
-        platform === "macos" ? "Control+Meta+t" : "Control+Alt+Shift+t";
+        platform === "macos" ? "Control+Meta+t" : "Control+Alt+Shift+T";
       await page.keyboard.press(themeCombo);
       await expect(page.locator("html")).toHaveAttribute(
         "data-theme",

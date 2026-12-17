@@ -1,0 +1,237 @@
+/* #225: 插入程式碼片段 dialog (Papyros / Melan / Nyx through the --k-* tokens). */
+.k-snippet-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 10vh;
+  background-color: rgba(0, 0, 0, 0.22);
+}
+
+.k-snippet-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(640px, 94vw);
+  max-height: 80vh;
+  padding: 14px;
+  box-sizing: border-box;
+  background-color: var(--k-bg, #f5efe0);
+  color: var(--k-text, #2b2622);
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 12px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.22);
+  font-family: var(--k-font-ui, inherit);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.k-snippet-title {
+  font-weight: 600;
+  color: var(--k-text-muted, #6e6355);
+}
+
+.k-snippet-step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.k-snippet-step[hidden] {
+  display: none;
+}
+
+.k-snippet-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 6px;
+  background-color: var(--k-surface, #ede4cf);
+  color: inherit;
+  font: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.k-snippet-input:focus-visible,
+.k-snippet-preview:focus-visible {
+  outline: 2px solid var(--k-accent, #5e7a4a);
+  outline-offset: 1px;
+}
+
+.k-snippet-files {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 6px;
+}
+
+.k-snippet-file {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.k-snippet-file[aria-selected="true"],
+.k-snippet-file:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--k-accent, #5e7a4a) 16%,
+    transparent
+  );
+}
+
+.k-snippet-file .k-qo-dir {
+  color: var(--k-text-muted, #6e6355);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-snippet-empty,
+.k-snippet-note {
+  padding: 6px 2px;
+  color: var(--k-text-muted, #6e6355);
+}
+
+.k-snippet-note.is-error {
+  color: var(--k-broken-link, var(--k-danger, #b5382e));
+}
+
+.k-snippet-filerow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.k-snippet-filename {
+  font-family: var(--k-font-mono, monospace);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-snippet-link {
+  flex: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--k-accent, #5e7a4a);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.k-snippet-preview {
+  position: relative;
+  height: 300px;
+  overflow: auto;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 6px;
+  background-color: var(--k-surface, #ede4cf);
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.k-snippet-preview-inner {
+  position: relative;
+  min-width: max-content;
+}
+
+.k-snippet-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 20px;
+  line-height: 20px;
+  font-family: var(--k-font-mono, monospace);
+  font-size: 12.5px;
+  white-space: pre;
+}
+
+.k-snippet-line.is-selected {
+  background-color: color-mix(
+    in srgb,
+    var(--k-accent, #5e7a4a) 24%,
+    transparent
+  );
+}
+
+.k-snippet-ln {
+  flex: none;
+  width: 52px;
+  padding-right: 10px;
+  box-sizing: border-box;
+  text-align: right;
+  color: var(--k-text-muted, #6e6355);
+}
+
+.k-snippet-text {
+  padding-right: 16px;
+}
+
+.k-snippet-rangerow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.k-snippet-rangerow label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.k-snippet-range {
+  width: 120px;
+}
+
+.k-snippet-summary {
+  color: var(--k-text-muted, #6e6355);
+}
+
+.k-snippet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.k-snippet-btn {
+  padding: 5px 14px;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.k-snippet-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.k-snippet-btn.is-primary {
+  border-color: var(--k-accent, #5e7a4a);
+  background-color: var(--k-accent, #5e7a4a);
+  color: var(--k-bg, #f6efe0);
+}

@@ -20,6 +20,10 @@ export interface CodeInfo {
   title: string | null;
   /** Highlighted lines, sorted and merged (`{3,4,5}` is `[[3, 5]]`). */
   highlight: LineRange[];
+  /** #225: `file="src/main.go"`, the source file this block quotes; null when absent. */
+  file: string | null;
+  /** #225: `lines="40-62"`, the quoted lines of `file`; null when absent or not a range. */
+  lines: LineRange | null;
   /** Unknown tokens, in source order. */
   extra: string[];
 }
@@ -31,6 +35,8 @@ export const EMPTY_INFO: CodeInfo = Object.freeze({
   lang: "",
   title: null,
   highlight: [],
+  file: null,
+  lines: null,
   extra: [],
 }) as CodeInfo;
 
@@ -227,14 +233,34 @@ export function parseInfo(info: string): CodeInfo {
     tokens = tokens.slice(1);
   }
   let title: string | null = null;
+  let file: string | null = null;
+  let lines: LineRange | null = null;
   const highlight: LineRange[] = [];
   const extra: string[] = [];
   for (const t of tokens) {
     if (t.kind === "attr" && t.key === "title") title = t.value;
-    else if (t.kind === "braces" && t.ranges) highlight.push(...t.ranges);
+    else if (t.kind === "attr" && t.key === "file" && t.value !== "") {
+      file = t.value;
+    } else if (t.kind === "attr" && t.key === "lines" && parseLines(t.value)) {
+      lines = parseLines(t.value);
+    } else if (t.kind === "braces" && t.ranges) highlight.push(...t.ranges);
     else extra.push(t.raw);
   }
-  return { lang, title, highlight: mergeRanges(highlight), extra };
+  return { lang, title, highlight: mergeRanges(highlight), file, lines, extra };
+}
+
+/** `40-62` or `7`: one range of source lines (not a list). */
+export function parseLines(text: string): LineRange | null {
+  const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(text);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = m[2] === undefined ? a : Number(m[2]);
+  if (a < 1 || b < a || b > MAX_HIGHLIGHT_LINE) return null;
+  return [a, b];
+}
+
+export function formatLines(range: LineRange): string {
+  return range[0] === range[1] ? String(range[0]) : `${range[0]}-${range[1]}`;
 }
 
 function quote(value: string): string {
@@ -247,6 +273,8 @@ export function serializeInfo(info: CodeInfo): string {
   if (info.title) parts.push(`title=${quote(info.title)}`);
   const ranges = formatRanges(info.highlight);
   if (ranges) parts.push(`{${ranges}}`);
+  if (info.file) parts.push(`file=${quote(info.file)}`);
+  if (info.lines) parts.push(`lines="${formatLines(info.lines)}"`);
   parts.push(...info.extra);
   return parts.join(" ");
 }

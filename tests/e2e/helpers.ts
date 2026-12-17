@@ -188,3 +188,18 @@ export async function withIpc<T>(
     { fn, arg },
   ) as Promise<T>;
 }
+
+/**
+ * Presses `<modifier>+Shift+<lowercase letter>`. Playwright then sends
+ * key="o" even though a real keyboard sends "O" while Shift is held, so use it
+ * only to test that a shortcut survives a lowercase key (Caps Lock, synthetic
+ * events, #88). Everywhere else write `Shift+O`: the lowercase form hides
+ * bindings that match on `key` (#231: Mod-Shift-z undid twice on Windows).
+ */
+export async function pressLowercaseShiftChord(
+  page: Page,
+  modifier: string,
+  letter: string,
+): Promise<void> {
+  await page.keyboard.press(`${modifier}+Shift+${letter}`);
+}

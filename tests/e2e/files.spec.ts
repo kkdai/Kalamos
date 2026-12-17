@@ -57,7 +57,7 @@ test("AC2 Cmd+Shift+S saves as a new path; Cmd+N starts an empty document", asyn
   );
   await page.getByTestId("editor").click();
   await page.keyboard.type("另存新檔");
-  await page.keyboard.press(`${MOD}+Shift+s`);
+  await page.keyboard.press(`${MOD}+Shift+S`);
   await expect
     .poll(() =>
       withIpc<string>(page, "return ipc.readMockFile('/demo/new-name.md');"),
