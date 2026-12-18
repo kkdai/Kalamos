@@ -237,6 +237,8 @@ export const SLASH_MENU_ITEMS: readonly SlashMenuItemDef[] = [
     keywords: [
       "程式碼片段",
       "引用程式碼",
+      "代碼",
+      "代碼片段",
       "原始檔",
       "片段",
       "snippet",
