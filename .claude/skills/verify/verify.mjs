@@ -326,7 +326,7 @@ function buildHelp(cfg) {
   crash                             SIGKILL our app (a real crash: no flush, scratch and recovery kept)
   write-recovery <docId> <file> <draft> [--baseline-from-disk]
                                     write the recovery entry a crash leaves behind for a named file
-  doctor                            read-only: is this instance ours, alive, usable?
+  doctor [--idle [sec]]             read-only: is this instance ours, alive, usable? (--idle waits sec [default 120] first)
   write <file> [text|--from F]      create/overwrite a fixture under this run's work dir
   open <file>...                    open files in tabs via the real open-with pipeline
   open-folder <dir> [--real]        open a folder in the sidebar (native dialog is stubbed); --real = canonical path
@@ -387,18 +387,165 @@ function hasMarker(binary) {
   return readFileSync(binary).includes(Buffer.from(MARKER));
 }
 
+function readProcessSummary(pid) {
+  try {
+    const r = spawnSync(
+      "ps",
+      ["-o", "pid=,stat=,pcpu=,etime=", "-p", String(pid)],
+      {
+        encoding: "utf8",
+        timeout: 1000,
+      },
+    );
+    const line = r.stdout?.trim();
+    return line || null;
+  } catch {
+    return null;
+  }
+}
+
+export function diagnoseTimeout({
+  op,
+  id,
+  runId = null,
+  timeoutMs,
+  pid,
+  pidAlive,
+  cmdPath,
+  replyPath,
+  evidenceDir,
+  processInfo = pidAlive ? readProcessSummary(pid) : null,
+}) {
+  const cmdPending = existsSync(cmdPath);
+  let cmdIdOnDisk = null;
+  if (cmdPending) {
+    try {
+      cmdIdOnDisk = JSON.parse(readFileSync(cmdPath, "utf8"))?.id ?? null;
+    } catch {
+      cmdIdOnDisk = null;
+    }
+    // Remove our own unconsumed command so a late wakeup will not execute it.
+    if (cmdIdOnDisk === id) {
+      rmSync(cmdPath, { force: true });
+    }
+  }
+
+  const replyPresent = existsSync(replyPath);
+  let replyIdOnDisk = null;
+  let replyMalformed = false;
+  if (replyPresent) {
+    try {
+      replyIdOnDisk = JSON.parse(readFileSync(replyPath, "utf8"))?.id ?? null;
+    } catch {
+      replyMalformed = true;
+    }
+  }
+
+  let stuckAt;
+  let message;
+  if (!pidAlive) {
+    stuckAt = "app-exited";
+    message = `app exited (pid ${pid}) while waiting for '${op}'`;
+  } else if (cmdPending && (cmdIdOnDisk === id || cmdIdOnDisk === null)) {
+    stuckAt = "command-not-consumed";
+    message = `timed out after ${timeoutMs}ms waiting for '${op}': cmd.json was never consumed by the in-app driver (WebView/driver unresponsive or suspended)`;
+  } else if (replyPresent && replyMalformed) {
+    stuckAt = "reply-malformed";
+    message = `timed out after ${timeoutMs}ms waiting for '${op}': reply.json exists but is not valid JSON`;
+  } else if (replyPresent && replyIdOnDisk !== id) {
+    stuckAt = "reply-mismatch";
+    message = `timed out after ${timeoutMs}ms waiting for '${op}': reply.json has stale id '${replyIdOnDisk}' (expected '${id}')`;
+  } else {
+    stuckAt = "awaiting-handler-reply";
+    message = `timed out after ${timeoutMs}ms waiting for '${op}': app consumed cmd.json but never wrote reply.json (handler hung or IPC did not resolve)`;
+  }
+
+  const details = {
+    op,
+    cmdId: id,
+    ...(runId ? { runId } : {}),
+    timeoutMs,
+    stuckAt,
+    pid,
+    pidAlive,
+    processInfo,
+    ctlDir: dirname(cmdPath),
+    cmdPending,
+    replyPresent,
+    ...(replyPresent ? { replyIdOnDisk, replyMalformed } : {}),
+    ...(evidenceDir
+      ? {
+          appLog: join(evidenceDir, "app.log"),
+          appEventsLog: join(evidenceDir, "app-events.log"),
+        }
+      : {}),
+    hint: "Inspect appLog/appEventsLog or run 'v cleanup' and 'v launch' again.",
+  };
+  return { message, details };
+}
+
+export function parseIdleSeconds(args, defaultSeconds = 120) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--idle") {
+      const next = args[i + 1];
+      if (next !== undefined && !next.startsWith("-")) {
+        const parsed = Number(next);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+          throw new Error(
+            `--idle expects a positive number of seconds, got: ${next}`,
+          );
+        }
+        args.splice(i, 2);
+        return parsed;
+      }
+      args.splice(i, 1);
+      return defaultSeconds;
+    }
+    if (arg.startsWith("--idle=")) {
+      const raw = arg.slice("--idle=".length);
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        throw new Error(
+          `--idle expects a positive number of seconds, got: ${raw}`,
+        );
+      }
+      args.splice(i, 1);
+      return parsed;
+    }
+  }
+  return null;
+}
+
+class VerifyCommandError extends Error {
+  constructor(message, details = {}, code = "COMMAND_ERROR") {
+    super(message);
+    this.details = details;
+    this.code = code;
+  }
+}
+
 async function sendCommand(session, op, args = {}, timeoutMs = 30000) {
   if (!alive(session.pid)) {
-    const err = new Error("app process is not running; run launch again");
-    err.code = "NOT_RUNNING";
-    throw err;
+    throw new VerifyCommandError(
+      "app process is not running; run launch again",
+      {
+        op,
+        runId: session.runId,
+        stuckAt: "app-not-running",
+        pid: session.pid,
+        pidAlive: false,
+      },
+      "NOT_RUNNING",
+    );
   }
   const id = `${Date.now()}-${randomBytes(4).toString("hex")}`;
+  const cmdPath = join(session.ctlDir, "cmd.json");
   const replyPath = join(session.ctlDir, "reply.json");
   rmSync(replyPath, { force: true });
   const tmp = join(session.ctlDir, "cmd.json.tmp");
   writeFileSync(tmp, JSON.stringify({ id, runId: session.runId, op, args }));
-  renameSync(tmp, join(session.ctlDir, "cmd.json"));
+  renameSync(tmp, cmdPath);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (existsSync(replyPath)) {
@@ -424,24 +571,49 @@ async function sendCommand(session, op, args = {}, timeoutMs = 30000) {
       }
     }
     if (!alive(session.pid)) {
-      const err = new Error("app exited while running command");
-      err.code = "APP_EXITED";
-      throw err;
+      const diag = diagnoseTimeout({
+        op,
+        id,
+        runId: session.runId,
+        timeoutMs,
+        pid: session.pid,
+        pidAlive: false,
+        cmdPath,
+        replyPath,
+        evidenceDir: session.evidenceDir,
+      });
+      throw new VerifyCommandError(diag.message, diag.details, "APP_EXITED");
     }
     await new Promise((r) => setTimeout(r, 60));
   }
-  const err = new Error(
-    `timed out after ${timeoutMs}ms waiting for in-app reply to '${op}'`,
-  );
-  err.code = "TIMEOUT";
-  throw err;
+  const diag = diagnoseTimeout({
+    op,
+    id,
+    runId: session.runId,
+    timeoutMs,
+    pid: session.pid,
+    pidAlive: alive(session.pid),
+    cmdPath,
+    replyPath,
+    evidenceDir: session.evidenceDir,
+  });
+  throw new VerifyCommandError(diag.message, diag.details, "TIMEOUT");
 }
 
 async function send(session, op, args = {}, timeoutMs = 30000) {
   try {
     return await sendCommand(session, op, args, timeoutMs);
   } catch (err) {
-    die(err instanceof Error ? err.message : String(err), err?.details ?? {});
+    const msg = err instanceof Error ? err.message : String(err);
+    const details = err?.details ?? {};
+    logEvidence(session, {
+      cmd: op,
+      args,
+      ok: false,
+      error: msg,
+      ...details,
+    });
+    die(msg, details);
   }
 }
 
@@ -726,6 +898,7 @@ async function main() {
       // Ready = frontend ready AND editor mounted (not merely "process exists").
       const deadline = Date.now() + 60000;
       let doctor = null;
+      let lastError = null;
       while (Date.now() < deadline) {
         if (!alive(child.pid)) {
           await abortLaunch("app exited during launch", { appLog, runId });
@@ -744,7 +917,11 @@ async function main() {
           if (err?.code === "NOT_RUNNING" || err?.code === "APP_EXITED") {
             await abortLaunch("app exited during launch", { appLog, runId });
           }
-          // TIMEOUT while WebView is still booting: retry until deadline.
+          // TIMEOUT while WebView is still booting: record diagnostic and retry until deadline.
+          lastError = {
+            error: err instanceof Error ? err.message : String(err),
+            ...(err?.details ?? {}),
+          };
         }
         if (
           reply?.ok &&
@@ -766,6 +943,7 @@ async function main() {
         await abortLaunch("app did not become usable within 60s", {
           appLog,
           runId,
+          lastError,
         });
       }
       logEvidence(session, { cmd: "launch", binary, doctor });
@@ -870,13 +1048,43 @@ async function main() {
 
   switch (cmd) {
     case "doctor": {
+      let idleSeconds = null;
+      try {
+        idleSeconds = parseIdleSeconds(args, 120);
+      } catch (err) {
+        die(err instanceof Error ? err.message : String(err));
+      }
+      let idleCheck = null;
+      if (idleSeconds !== null) {
+        const idleStart = Date.now();
+        const idleDeadline = idleStart + idleSeconds * 1000;
+        while (Date.now() < idleDeadline) {
+          if (!alive(session.pid)) {
+            die(
+              `app exited after ${Math.round((Date.now() - idleStart) / 1000)}s of ${idleSeconds}s idle check`,
+              {
+                pid: session.pid,
+                runId: session.runId,
+                stuckAt: "app-exited-during-idle",
+              },
+            );
+          }
+          const remaining = idleDeadline - Date.now();
+          await new Promise((r) => setTimeout(r, Math.min(500, remaining)));
+        }
+        idleCheck = { idleSeconds, waitedMs: Date.now() - idleStart };
+      }
+
       const problems = [];
       if (!alive(session.pid)) problems.push("process not running");
       if (!hasMarker(session.binary))
         problems.push("binary lacks smoke harness");
       let result = null;
+      let replyLatencyMs = null;
       if (problems.length === 0) {
+        const probeStart = Date.now();
         const reply = await send(session, "doctor", {}, 8000);
+        replyLatencyMs = Date.now() - probeStart;
         result = reply.result;
         if (result?.runId && result.runId !== session.runId) {
           problems.push(
@@ -888,6 +1096,7 @@ async function main() {
         if (result?.state?.jsErrors?.length)
           problems.push("JS errors captured");
       }
+      if (idleCheck) idleCheck.replyLatencyMs = replyLatencyMs;
       const body = {
         pid: session.pid,
         binary: session.binary,
@@ -895,9 +1104,14 @@ async function main() {
         worktree: session.worktree,
         runDir: session.runDir,
         problems,
+        ...(idleCheck ? { idleCheck } : {}),
         doctor: result,
       };
-      logEvidence(session, { cmd: "doctor", problems });
+      logEvidence(session, {
+        cmd: "doctor",
+        problems,
+        ...(idleCheck ? { idleCheck } : {}),
+      });
       return problems.length ? die("instance is not healthy", body) : out(body);
     }
     case "write": {

@@ -93,6 +93,8 @@ pub fn run() {
     #[cfg(feature = "smoke-test")]
     let builder = builder
         .manage(smoke::SmokeDialogState::new())
+        .manage(smoke::SmokeActivityState::new())
+        .manage(smoke::SmokeCtlState::new())
         .plugin(smoke::init());
 
     // Windows / Linux: a second instance launched by Explorer ("Open with")
@@ -160,6 +162,7 @@ pub fn run() {
         smoke::smoke_read_file_text,
         smoke::smoke_write_report,
         smoke::smoke_ctl_poll,
+        smoke::smoke_ctl_sleep,
         smoke::smoke_ctl_reply,
         smoke_snapshot::smoke_capture_webview,
     ]);
