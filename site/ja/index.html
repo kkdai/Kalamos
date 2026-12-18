@@ -199,6 +199,21 @@
               <p><strong>File &gt; New from Template…</strong> で <code>.md</code> のテンプレートから文書を作成。<code>{{title}}</code> や <code>{{date}}</code> を埋め、<code>2026-12-06-hello-world.md</code> のようなファイル名も付けます。同名のファイルは上書きしません。</p>
             </div>
           </div>
+          <div class="pillars-grid pillars-grid--three">
+            <div class="pillar">
+              <h3><code>/</code> 挿入メニュー</h3>
+              <p>空の行の先頭で <code>/</code> を入力して検索（<code>/table</code>、<code>/code</code>、<code>/math</code> など）すると、見出し・リスト・表・コードブロック・数式・Mermaid 図・テンプレート・コードスニペットを挿入できます。<kbd>Cmd+Z</kbd> 1 回で取り消せ、Preferences でオフにもできます。</p>
+              <img src="../assets/screenshots/slash-menu.png" alt="空の行で / を入力すると、見出し・リスト・引用などを一覧表示する Kalamos の挿入メニュー" width="1200" height="950" loading="lazy" style="width:100%;height:auto;margin-top:12px;border-radius:10px" />
+            </div>
+            <div class="pillar">
+              <h3>リネームでリンクも更新</h3>
+              <p>サイドバーでノート・画像・フォルダの名前を変えると、ほかのノートでそれを指すリンクを「旧 → 新」で一覧表示。確認してから更新します。</p>
+            </div>
+            <div class="pillar">
+              <h3>リポジトリのコードを引用</h3>
+              <p>ローカルのソースファイルの指定行をコードブロックに引用。元のファイルが変わると通知され、更新するのはあなたです。Kalamos がドキュメントを自動で書き換えることはありません。</p>
+            </div>
+          </div>
           <p class="pillars-note">起動も速くなりました。数式・ダイアグラム・エクスポートのモジュールを必要になったときに読み込むようにし、起動時に読み込むメインバンドルを約 970&nbsp;kB から約 390&nbsp;kB に削減しました。</p>
         </div>
       </section>
@@ -209,7 +224,7 @@
           <div class="showcase-header">
             <span class="eyebrow">テーブル編集</span>
             <h2 class="section-title">パイプ記号を数えずに、表を整える</h2>
-            <p class="section-desc"><kbd>Cmd+Opt+T</kbd> のグリッド選択ダイアログか、<code>|a|b|</code>＋Enter ですぐに表を作成。セル内での直接編集、列幅ドラッグ、本文を隠さないフローティングツールバーで快適に構造を調整できます。</p>
+            <p class="section-desc"><kbd>Cmd+Opt+T</kbd> のグリッド選択ダイアログか、<code>|a|b|</code>＋Enter ですぐに表を作成。セル内での直接編集、列幅ドラッグ、本文を隠さないフローティングツールバーで快適に構造を調整できます。列は昇順・降順で並べ替えられ、数値・日付・文字列に対応。空白セルは常に最後で、<kbd>Cmd+Z</kbd> 1 回で元に戻せます。</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
@@ -293,7 +308,7 @@
           <div class="showcase-header">
             <span class="eyebrow">コードブロック</span>
             <h2 class="section-title">100 言語以上を穏やかな配色でハイライト</h2>
-            <p class="section-desc">紙面のトーンに溶け込む低彩度シンタックスハイライトと、リガチャ対応の JetBrains Mono を同梱。<kbd>Cmd+Opt+L</kbd> で行番号の表示も自在に切り替えられます。</p>
+            <p class="section-desc">紙面のトーンに溶け込む低彩度シンタックスハイライトと、リガチャ対応の JetBrains Mono を同梱。<kbd>Cmd+Opt+L</kbd> で行番号の表示も自在に切り替えられます。カーソルがブロックに入るとツールバーが現れるので、記法を覚える必要はありません。</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
@@ -305,11 +320,25 @@
               </div>
               <img
                 src="../assets/screenshots/code-blocks.png"
-                alt="行番号とシンタックスハイライトを有効にした Rust と TypeScript のコードブロック"
+                alt="Kalamos のコードブロックツールバー。言語、ファイル名、ハイライト、追加・削除ボタンと、ハイライト行、緑と赤の diff 行を表示"
                 width="1920"
                 height="1400"
                 loading="lazy"
               />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>ツールバーで操作、記法は不要</strong>
+              <span>言語の切り替え、ファイル名の設定、行のハイライト（行番号のクリックでも可）、追加・削除マークを付けられます。コピーはマークを含まないコードになります。操作は Cmd+Z 1 回で取り消せ、PDF エクスポートでもファイル名とハイライトは保持されます。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>ローカルのソースを引用</strong>
+              <span>「Paragraph &gt; Insert Code Snippet…」（または /snippet）でフォルダ内のファイルを検索し、プレビュー上で行をドラッグして選択。Kalamos がファイルと行範囲を記録します。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>更新するかどうかはあなた次第</strong>
+              <span>元のファイルが変わると「Source file changed」と表示され、「Update from source」を押したときだけ更新されます（取り消し可）。ドキュメントが自動で書き換わることはありません。</span>
             </div>
           </div>
         </div>
@@ -431,7 +460,7 @@
 
             <article class="feature-card">
               <h3>サイドバー・アウトライン・文字数統計</h3>
-              <p><kbd>Cmd+Shift+O</kbd> でローカルフォルダを開き、ファイルツリー・ファイル一覧・アウトラインを切り替え。iCloud Drive や Dropbox 内の外部変更も自動反映し、ステータスバーに選択範囲対応の単語数・読了時間を表示します。</p>
+              <p><kbd>Cmd+Shift+O</kbd> でローカルフォルダを開き、ファイルツリー・ファイル一覧・アウトラインを切り替え。iCloud Drive や Dropbox 内の外部変更も自動反映し、ステータスバーに選択範囲対応の単語数・読了時間を表示します。サイドバーで名前を変更すると、ほかのノートの該当リンクも更新するか確認します。</p>
               <ul class="feature-tags">
                 <li>ツリー＆一覧</li>
                 <li>アウトライン＆[TOC]</li>
