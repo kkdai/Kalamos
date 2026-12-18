@@ -199,6 +199,21 @@
               <p><strong>檔案 &gt; 從範本新增…</strong> 依 <code>.md</code> 範本建立文件，自動代入 <code>{{title}}</code>、<code>{{date}}</code>，並產生像 <code>2026-12-06-hello-world.md</code> 的檔名；同名檔案絕不覆蓋。</p>
             </div>
           </div>
+          <div class="pillars-grid pillars-grid--three">
+            <div class="pillar">
+              <h3><code>/</code> 插入選單</h3>
+              <p>在空白行開頭輸入 <code>/</code> 再搜尋，例如 <code>/表格</code>、<code>/code</code>、<code>/數學</code>，就能插入標題、清單、表格、程式碼區塊、數學、Mermaid 圖表、範本與程式碼片段。按一次 <kbd>Cmd+Z</kbd> 就能還原，也可以在偏好設定關閉。</p>
+              <img src="../assets/screenshots/slash-menu.png" alt="Kalamos 的 / 插入選單：在空白行輸入 / 後列出標題、清單與引言等選項" width="1200" height="950" loading="lazy" style="width:100%;height:auto;margin-top:12px;border-radius:10px" />
+            </div>
+            <div class="pillar">
+              <h3>改名時連結跟著更新</h3>
+              <p>在側欄為筆記、圖片或資料夾改名，Kalamos 會列出其他筆記中指向它的連結（舊 → 新），由你確認後才更新。</p>
+            </div>
+            <div class="pillar">
+              <h3>引用 repo 裡的程式碼</h3>
+              <p>在程式碼區塊引用本機原始檔的指定行數；原始檔改了會提示，由你按更新，Kalamos 不會自動改寫你的文件。</p>
+            </div>
+          </div>
           <p class="pillars-note">啟動也更快了：數學公式、圖表與匯出模組改為需要時才載入，啟動時載入的主程式從約 970&nbsp;kB 減為約 390&nbsp;kB。</p>
         </div>
       </section>
@@ -209,7 +224,7 @@
           <div class="showcase-header">
             <span class="eyebrow">視覺化表格</span>
             <h2 class="section-title">編輯表格，不再手算管線符號</h2>
-            <p class="section-desc">按 <kbd>Cmd+Opt+T</kbd> 以格線選取器插入表格，或在行尾輸入 <code>|a|b|</code> 按 Enter 直接轉換。格內即時編輯、拖曳欄界調寬，表格上方專屬留白區的浮動工具列絕不遮擋內文。</p>
+            <p class="section-desc">按 <kbd>Cmd+Opt+T</kbd> 以格線選取器插入表格，或在行尾輸入 <code>|a|b|</code> 按 Enter 直接轉換。格內即時編輯、拖曳欄界調寬，表格上方專屬留白區的浮動工具列絕不遮擋內文。想排個順序，在工具列選「依此欄遞增／遞減」即可：支援數字、日期與中文，空白格固定排在最後，按一次 <kbd>Cmd+Z</kbd> 就能還原。</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
@@ -293,7 +308,7 @@
           <div class="showcase-header">
             <span class="eyebrow">程式碼區塊</span>
             <h2 class="section-title">百種語言語法高亮，克制耐讀</h2>
-            <p class="section-desc">涵蓋 100 種以上程式語言，採用呼應紙墨色調的低飽和度高亮配色，搭配內建 JetBrains Mono 連字等寬字體，並可用 <kbd>Cmd+Opt+L</kbd> 隨時開關行號。</p>
+            <p class="section-desc">涵蓋 100 種以上程式語言，採用呼應紙墨色調的低飽和度高亮配色，搭配內建 JetBrains Mono 連字等寬字體，並可用 <kbd>Cmd+Opt+L</kbd> 隨時開關行號。游標進入區塊時會出現工具列，不必記任何語法。</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
@@ -305,11 +320,25 @@
               </div>
               <img
                 src="../assets/screenshots/code-blocks.png"
-                alt="Kalamos 顯示 Rust 與 TypeScript 程式碼區塊語法高亮與行號"
+                alt="Kalamos 程式碼區塊工具列，顯示語言、檔名、高亮、新增與刪除按鈕，以及高亮行與綠色、紅色的 diff 行"
                 width="1920"
                 height="1400"
                 loading="lazy"
               />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>工具列操作，不用記語法</strong>
+              <span>切換語言、設定檔名、高亮選取的行（也可點行號）、把某些行標成新增或刪除；複製出來的是乾淨的程式碼，不含標記。每個操作都能用一次 Cmd+Z 還原，匯出 PDF 時會保留檔名與高亮。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>引用本機原始碼片段</strong>
+              <span>用「段落 &gt; 插入程式碼片段…」（或輸入 /片段）搜尋資料夾裡的程式檔，在預覽中拖選行數，Kalamos 會記住檔案與行數。</span>
+            </div>
+            <div class="showcase-note">
+              <strong>要不要更新，由你決定</strong>
+              <span>原始檔改了，區塊會提示「原始檔已變更」，按「從原始檔更新」才會更新（可還原）；文件不會被自動改寫。</span>
             </div>
           </div>
         </div>
@@ -431,7 +460,7 @@
 
             <article class="feature-card">
               <h3>側欄、大綱與字數統計</h3>
-              <p>按 <kbd>Cmd+Shift+O</kbd> 開啟本機資料夾，在檔案樹、檔案列表與大綱面板間自由切換，並即時監聽外部變更（完美相容 iCloud Drive 與 Dropbox）。狀態列同步統計中英字數、閱讀時間與框選範圍字數。</p>
+              <p>按 <kbd>Cmd+Shift+O</kbd> 開啟本機資料夾，在檔案樹、檔案列表與大綱面板間自由切換，並即時監聽外部變更（完美相容 iCloud Drive 與 Dropbox）。在側欄改名時，會提示更新其他筆記中指向它的連結。狀態列同步統計中英字數、閱讀時間與框選範圍字數。</p>
               <ul class="feature-tags">
                 <li>檔案樹與列表</li>
                 <li>大綱與 [TOC]</li>

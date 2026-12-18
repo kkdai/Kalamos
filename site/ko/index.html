@@ -199,6 +199,21 @@
               <p><strong>File &gt; New from Template…</strong> 으로 <code>.md</code> 템플릿에서 문서를 만듭니다. <code>{{title}}</code>, <code>{{date}}</code>를 채우고 <code>2026-12-06-hello-world.md</code> 같은 파일 이름도 정해 줍니다. 같은 이름의 파일은 덮어쓰지 않습니다.</p>
             </div>
           </div>
+          <div class="pillars-grid pillars-grid--three">
+            <div class="pillar">
+              <h3><code>/</code> 삽입 메뉴</h3>
+              <p>빈 줄 맨 앞에서 <code>/</code>를 입력하고 검색(<code>/table</code>, <code>/code</code>, <code>/math</code> 등)하면 제목, 목록, 표, 코드 블록, 수식, Mermaid 다이어그램, 템플릿, 코드 스니펫을 삽입할 수 있습니다. <kbd>Cmd+Z</kbd> 한 번으로 되돌리고 Preferences에서 끌 수도 있습니다.</p>
+              <img src="../assets/screenshots/slash-menu.png" alt="빈 줄에서 /를 입력하면 제목, 목록, 인용 등을 보여 주는 Kalamos 삽입 메뉴" width="1200" height="950" loading="lazy" style="width:100%;height:auto;margin-top:12px;border-radius:10px" />
+            </div>
+            <div class="pillar">
+              <h3>이름을 바꾸면 링크도 갱신</h3>
+              <p>사이드바에서 노트, 이미지, 폴더 이름을 바꾸면 다른 노트에서 그것을 가리키는 링크를 "이전 → 이후"로 보여 주고, 확인한 뒤에 갱신합니다.</p>
+            </div>
+            <div class="pillar">
+              <h3>저장소의 코드를 인용</h3>
+              <p>로컬 소스 파일의 지정한 줄을 코드 블록에 인용합니다. 원본이 바뀌면 알려 주고, 갱신은 직접 누릅니다. Kalamos가 문서를 자동으로 고치지 않습니다.</p>
+            </div>
+          </div>
           <p class="pillars-note">시작도 더 빨라졌습니다. 수식, 다이어그램, 내보내기 모듈을 필요할 때 불러오도록 바꿔 시작 시 불러오는 메인 번들을 약 970&nbsp;kB에서 약 390&nbsp;kB로 줄였습니다.</p>
         </div>
       </section>
@@ -209,7 +224,7 @@
           <div class="showcase-header">
             <span class="eyebrow">시각적 표 편집</span>
             <h2 class="section-title">파이프 기호 걱정 없이 표를 다루세요</h2>
-            <p class="section-desc"><kbd>Cmd+Opt+T</kbd>로 그리드 선택 대화상자를 열거나 <code>|a|b|</code> 입력 후 Enter로 즉시 표를 만드세요. 셀 안에서 바로 편집하고, 경계선 드래그로 너비를 조절하며, 본문을 가리지 않는 플로팅 툴바로 구조를 다듬을 수 있습니다.</p>
+            <p class="section-desc"><kbd>Cmd+Opt+T</kbd>로 그리드 선택 대화상자를 열거나 <code>|a|b|</code> 입력 후 Enter로 즉시 표를 만드세요. 셀 안에서 바로 편집하고, 경계선 드래그로 너비를 조절하며, 본문을 가리지 않는 플로팅 툴바로 구조를 다듬을 수 있습니다. 열은 오름차순·내림차순으로 정렬할 수 있고 숫자, 날짜, 텍스트를 지원하며, 빈 셀은 항상 맨 뒤에 두고 <kbd>Cmd+Z</kbd> 한 번으로 되돌립니다.</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
@@ -293,7 +308,7 @@
           <div class="showcase-header">
             <span class="eyebrow">코드 블록</span>
             <h2 class="section-title">100여 개 언어를 차분한 배색으로 강조</h2>
-            <p class="section-desc">종이 테마와 어우러지는 저채도 구문 강조와 합자(ligature) 지원 JetBrains Mono를 내장했습니다. <kbd>Cmd+Opt+L</kbd>로 줄 번호 표시를 언제든 켜고 끌 수 있습니다.</p>
+            <p class="section-desc">종이 테마와 어우러지는 저채도 구문 강조와 합자(ligature) 지원 JetBrains Mono를 내장했습니다. <kbd>Cmd+Opt+L</kbd>로 줄 번호 표시를 언제든 켜고 끌 수 있습니다. 커서가 블록에 들어가면 툴바가 나타나므로 문법을 외울 필요가 없습니다.</p>
           </div>
           <div class="showcase-media">
             <div class="window-frame">
@@ -305,11 +320,25 @@
               </div>
               <img
                 src="../assets/screenshots/code-blocks.png"
-                alt="줄 번호와 구문 강조가 적용된 Rust 및 TypeScript 코드 블록 화면"
+                alt="Kalamos 코드 블록 툴바. 언어, 파일 이름, 강조, 추가·삭제 버튼과 강조된 줄, 초록·빨강 diff 줄을 보여 줍니다"
                 width="1920"
                 height="1400"
                 loading="lazy"
               />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>툴바로 조작, 문법은 몰라도 됩니다</strong>
+              <span>언어 전환, 파일 이름 설정, 줄 강조(줄 번호 클릭도 가능), 줄 추가/삭제 표시를 할 수 있습니다. 복사하면 표시가 없는 깔끔한 코드가 복사됩니다. 모든 동작은 Cmd+Z 한 번으로 되돌릴 수 있고, PDF로 내보낼 때도 파일 이름과 강조가 유지됩니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>로컬 소스 파일 인용</strong>
+              <span>"Paragraph &gt; Insert Code Snippet…"(또는 /snippet)으로 폴더의 파일을 검색하고 미리보기에서 줄을 드래그해 고르면 Kalamos가 파일과 줄 범위를 기억합니다.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>갱신 여부는 직접 정하세요</strong>
+              <span>원본 파일이 바뀌면 "Source file changed"가 표시되고, "Update from source"를 눌러야만 갱신됩니다(되돌리기 가능). 문서는 자동으로 고쳐지지 않습니다.</span>
             </div>
           </div>
         </div>
@@ -431,7 +460,7 @@
 
             <article class="feature-card">
               <h3>사이드바, 개요, 실시간 통계</h3>
-              <p><kbd>Cmd+Shift+O</kbd>로 로컬 폴더를 열어 파일 트리·파일 목록·개요 패널을 오가며 탐색하세요. iCloud Drive와 Dropbox 폴더의 외부 변경을 실시간 반영하며, 상태 표시줄에서 선택 영역 포함 단어 수와 읽기 시간을 확인합니다.</p>
+              <p><kbd>Cmd+Shift+O</kbd>로 로컬 폴더를 열어 파일 트리·파일 목록·개요 패널을 오가며 탐색하세요. iCloud Drive와 Dropbox 폴더의 외부 변경을 실시간 반영하며, 상태 표시줄에서 선택 영역 포함 단어 수와 읽기 시간을 확인합니다. 사이드바에서 이름을 바꾸면 다른 노트의 해당 링크도 갱신할지 물어봅니다.</p>
               <ul class="feature-tags">
                 <li>파일 트리 &amp; 목록</li>
                 <li>개요 &amp; [TOC]</li>
