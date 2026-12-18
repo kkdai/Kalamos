@@ -1,6 +1,6 @@
 import "./code-block-toolbar.css";
 
-import type { LanguageDescription } from "@codemirror/language";
+import { type LanguageDescription, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import {
   type EditorState,
@@ -96,7 +96,12 @@ function activeBlockSpacer(state: EditorState): ActiveCodeBlock | null {
 export const codeToolbarSpaceField = StateField.define<ActiveCodeBlock | null>({
   create: activeBlockSpacer,
   update(value, tr) {
-    if (!tr.docChanged && !tr.selection) return value;
+    if (
+      !tr.docChanged &&
+      !tr.selection &&
+      syntaxTree(tr.startState) === syntaxTree(tr.state)
+    )
+      return value;
     const next = activeBlockSpacer(tr.state);
     if (next && value && !tr.docChanged && next.lineFrom === value.lineFrom)
       return value;
@@ -379,6 +384,7 @@ class CodeToolbarView implements PluginValue {
   private readonly snippetHint: HTMLElement;
   /** Element whose screen position must not change across a spacer toggle. */
   private anchorTop: number | null = null;
+  private destroyed = false;
 
   constructor(private readonly view: EditorView) {
     const doc = view.dom.ownerDocument;
@@ -473,6 +479,10 @@ class CodeToolbarView implements PluginValue {
     });
     this.dom.addEventListener("keydown", (e) => this.onToolbarKey(e));
     view.scrollDOM.append(this.dom);
+    this.syncButtons();
+    if (activeCodeBlock(view.state)) {
+      queueMicrotask(() => this.placeIfHidden());
+    }
     this.schedule();
   }
 
@@ -680,6 +690,14 @@ class CodeToolbarView implements PluginValue {
     if (
       update.docChanged ||
       update.selectionSet ||
+      syntaxTree(update.startState) !== syntaxTree(update.state) ||
+      update.transactions.length > 0
+    ) {
+      this.syncButtons();
+    }
+    if (
+      update.docChanged ||
+      update.selectionSet ||
       update.geometryChanged ||
       update.viewportChanged ||
       update.focusChanged ||
@@ -700,8 +718,34 @@ class CodeToolbarView implements PluginValue {
     }
   }
 
+  /**
+   * Keep button enabled / pressed states and labels in sync with editor state
+   * right away, so a click arriving before the next animation frame never hits
+   * a stale `disabled` button (#239).
+   */
+  private syncButtons(): void {
+    const block = activeCodeBlock(this.view.state);
+    if (!block) {
+      this.dom.hidden = true;
+      closeLanguagePicker();
+      return;
+    }
+    this.refresh(block);
+  }
+
+  /**
+   * Called right after the DOM update:
+   * 1. Scroll by however far the cursor line moved across a spacer toggle.
+   * 2. When entering a block (or installing the toolbar while already in one),
+   *    position and reveal the toolbar immediately instead of waiting for rAF (#239).
+   */
+  afterUpdate(): void {
+    this.compensateScroll();
+    this.placeIfHidden();
+  }
+
   /** Called right after the DOM update: scroll by however far the cursor line moved. */
-  compensateScroll(): void {
+  private compensateScroll(): void {
     const top = this.anchorTop;
     this.anchorTop = null;
     if (top === null) return;
@@ -711,42 +755,57 @@ class CodeToolbarView implements PluginValue {
     if (delta) this.view.scrollDOM.scrollTop += delta;
   }
 
+  private measurePlacement(view: EditorView): {
+    block: CodeBlock;
+    top: number;
+    left: number;
+  } | null {
+    const spacer = view.contentDOM.querySelector<HTMLElement>(
+      ".k-code-toolbar-spacer",
+    );
+    const block = spacer ? activeCodeBlock(view.state) : null;
+    if (!spacer || !block) return null;
+    const scroller = view.scrollDOM;
+    const scrollRect = scroller.getBoundingClientRect();
+    const rect = spacer.getBoundingClientRect();
+    const height = this.dom.offsetHeight || 32;
+    return {
+      block,
+      top:
+        rect.top -
+        scrollRect.top +
+        scroller.scrollTop +
+        Math.max(0, (rect.height - height) / 2),
+      left: rect.left - scrollRect.left + scroller.scrollLeft,
+    };
+  }
+
+  private applyPlacement(
+    place: { block: CodeBlock; top: number; left: number } | null,
+  ): void {
+    if (!place) {
+      this.dom.hidden = true;
+      closeLanguagePicker();
+      return;
+    }
+    this.refresh(place.block);
+    this.dom.style.top = `${Math.round(place.top)}px`;
+    this.dom.style.left = `${Math.round(place.left)}px`;
+    this.dom.hidden = false;
+  }
+
+  private placeIfHidden(): void {
+    if (this.destroyed || !this.dom.hidden) return;
+    const place = this.measurePlacement(this.view);
+    if (!place) return;
+    this.applyPlacement(place);
+  }
+
   private schedule(): void {
     this.view.requestMeasure({
       key: this,
-      read: (view) => {
-        const spacer = view.contentDOM.querySelector<HTMLElement>(
-          ".k-code-toolbar-spacer",
-        );
-        const block = spacer ? activeCodeBlock(view.state) : null;
-        if (!spacer || !block) return { place: null };
-        const scroller = view.scrollDOM;
-        const scrollRect = scroller.getBoundingClientRect();
-        const rect = spacer.getBoundingClientRect();
-        const height = this.dom.offsetHeight || 32;
-        return {
-          place: {
-            block,
-            top:
-              rect.top -
-              scrollRect.top +
-              scroller.scrollTop +
-              Math.max(0, (rect.height - height) / 2),
-            left: rect.left - scrollRect.left + scroller.scrollLeft,
-          },
-        };
-      },
-      write: ({ place }) => {
-        if (!place) {
-          this.dom.hidden = true;
-          closeLanguagePicker();
-          return;
-        }
-        this.refresh(place.block);
-        this.dom.style.top = `${Math.round(place.top)}px`;
-        this.dom.style.left = `${Math.round(place.left)}px`;
-        this.dom.hidden = false;
-      },
+      read: (view) => ({ place: this.measurePlacement(view) }),
+      write: ({ place }) => this.applyPlacement(place),
     });
   }
 
@@ -824,6 +883,7 @@ class CodeToolbarView implements PluginValue {
   }
 
   destroy(): void {
+    this.destroyed = true;
     closeLanguagePicker();
     this.dom.remove();
   }
@@ -843,6 +903,6 @@ export const codeToolbarExtension: Extension = [
   codeToolbarPlugin,
   keymap.of(codeToolbarKeymap),
   EditorView.updateListener.of((update) => {
-    update.view.plugin(codeToolbarPlugin)?.compensateScroll();
+    update.view.plugin(codeToolbarPlugin)?.afterUpdate();
   }),
 ];

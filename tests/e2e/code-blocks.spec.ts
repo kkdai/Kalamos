@@ -409,3 +409,160 @@ test("#224: json has no comments, so the diff buttons are disabled with a hint",
   await expect(add).toHaveAttribute("title", /diff/);
   expect(await getDoc(page)).toBe(src);
 });
+
+test("#239: toolbar shows immediately on first entry into a code block and on a new tab (before next frame)", async ({
+  page,
+}) => {
+  await setDoc(page, SRC, 0);
+  const toolbar = page.getByTestId("code-toolbar");
+  await expect(toolbar).toBeHidden();
+
+  // Enter the block and immediately inspect the toolbar before requestAnimationFrame.
+  const entered = await page.evaluate(async () => {
+    const main = await import("/src/main.ts" as string);
+    const { view } = main.getActiveApp().editor;
+    const pos = view.state.doc.toString().indexOf("func a() {}") + 2;
+    view.dispatch({ selection: { anchor: pos } });
+    const tb = document.querySelector<HTMLElement>(
+      '[data-testid="code-toolbar"]',
+    );
+    const add = document.querySelector<HTMLButtonElement>(
+      '[data-testid="code-toolbar"] [data-action="diffAdd"]',
+    );
+    const hiddenBeforeRaf = tb?.hidden ?? true;
+    const disabledBeforeRaf = add?.disabled ?? true;
+    add?.click();
+    return {
+      hiddenBeforeRaf,
+      disabledBeforeRaf,
+      docAfterClick: view.state.doc.toString(),
+    };
+  });
+  expect(entered.hiddenBeforeRaf).toBe(false);
+  expect(entered.disabledBeforeRaf).toBe(false);
+  expect(entered.docAfterClick).toContain("func a() {} // [!code ++]");
+
+  // Opening a new tab starting with a fenced block (verify code-blocks.md flow)
+  // must also have the toolbar mounted and visible without waiting for rAF.
+  const leading = "```\nfunc a() {}\nfunc b() {}\n```\n\nend\n";
+  const tabState = await page.evaluate(async (doc) => {
+    const main = await import("/src/main.ts" as string);
+    const app = main.getActiveApp();
+    const session = app.editor.createSession(doc);
+    app.editor.switchSession(session);
+    // Drain microtasks only (no requestAnimationFrame).
+    await Promise.resolve();
+    const tb = document.querySelector<HTMLElement>(
+      '[data-testid="code-toolbar"]',
+    );
+    return {
+      mounted: Boolean(tb),
+      hidden: tb?.hidden ?? true,
+    };
+  }, leading);
+  expect(tabState.mounted).toBe(true);
+  expect(tabState.hidden).toBe(false);
+});
+
+test("#239: first diffAdd click applies immediately after ArrowDown from fence line or language change", async ({
+  page,
+}) => {
+  const leading = "```\nfunc a() {}\nfunc b() {}\n```\n\nend\n";
+  await setDoc(page, leading, 0);
+  const toolbar = page.getByTestId("code-toolbar");
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.locator('[data-action="diffAdd"]')).toBeDisabled();
+
+  // Move from the opening fence line onto line 1 and click diffAdd in the same frame.
+  const fromFence = await page.evaluate(async () => {
+    const main = await import("/src/main.ts" as string);
+    const { view } = main.getActiveApp().editor;
+    view.focus();
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        code: "ArrowDown",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const btn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="code-toolbar"] [data-action="diffAdd"]',
+    )!;
+    const disabledBeforeClick = btn.disabled;
+    btn.click();
+    return {
+      disabledBeforeClick,
+      docAfterClick: view.state.doc.toString(),
+    };
+  });
+  expect(fromFence.disabledBeforeClick).toBe(false);
+  expect(fromFence.docAfterClick).toContain("func a() {} // [!code ++]");
+
+  // Same when switching from a no-comment language (json) to go: diffAdd must
+  // enable synchronously so an immediate click is not dropped.
+  const jsonDoc = '```json\n{"a": 1}\n```\n';
+  await setDoc(page, jsonDoc, jsonDoc.indexOf('"a"'));
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.locator('[data-action="diffAdd"]')).toBeDisabled();
+  await toolbar.locator('[data-action="language"]').click();
+  const search = page.getByTestId("code-lang-search");
+  await search.fill("go");
+  const fromJson = await page.evaluate(async () => {
+    const main = await import("/src/main.ts" as string);
+    const { view } = main.getActiveApp().editor;
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-testid="code-lang-search"]',
+    )!;
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    const btn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="code-toolbar"] [data-action="diffAdd"]',
+    )!;
+    const disabledBeforeClick = btn.disabled;
+    btn.click();
+    return {
+      disabledBeforeClick,
+      docAfterClick: view.state.doc.toString(),
+    };
+  });
+  expect(fromJson.disabledBeforeClick).toBe(false);
+  expect(fromJson.docAfterClick).toContain('{"a": 1} // [!code ++]');
+});
+
+test("#239: real mouse click into a code block before the lazy toolbar chunk loads still shows toolbar and applies first diffAdd click", async ({
+  page,
+}) => {
+  let releaseChunk!: () => void;
+  const chunkPaused = new Promise<void>((r) => {
+    releaseChunk = r;
+  });
+  await page.route("**/code-block-toolbar.ts*", async (route) => {
+    await chunkPaused;
+    await route.continue();
+  });
+
+  // Reload fresh with the lazy chunk held back (do not wait for it to finish).
+  await page.goto("/");
+  await page.waitForFunction(() => Boolean(window.__kalamos));
+  await page.waitForFunction(async () => {
+    const main = await import("/src/main.ts" as string);
+    return Boolean(main.getActiveApp());
+  });
+  await setDoc(page, SRC, 0);
+  await expect(page.getByTestId("code-toolbar")).toHaveCount(0);
+
+  // Click into the code block with the mouse while the chunk is still loading.
+  await page.locator(".cm-line", { hasText: "func a() {}" }).click();
+  releaseChunk();
+
+  const toolbar = page.getByTestId("code-toolbar");
+  await expect(toolbar).toBeVisible();
+  await toolbar.locator('[data-action="diffAdd"]').click();
+  await expect.poll(() => getDoc(page)).toContain("func a() {} // [!code ++]");
+});
