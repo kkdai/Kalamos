@@ -1,4 +1,9 @@
-import { Compartment, type Extension } from "@codemirror/state";
+import {
+  Compartment,
+  type EditorState,
+  type Extension,
+  type StateEffect,
+} from "@codemirror/state";
 import { type EditorView, ViewPlugin } from "@codemirror/view";
 
 /**
@@ -11,13 +16,27 @@ import { type EditorView, ViewPlugin } from "@codemirror/view";
 const slot = new Compartment();
 const EMPTY: Extension = [];
 
+let loaded: Extension | null = null;
 let loading: Promise<Extension> | null = null;
 
 function loadToolbar(): Promise<Extension> {
-  loading ??= import("./code-block-toolbar").then(
-    (m) => m.codeToolbarExtension,
-  );
+  loading ??= import("./code-block-toolbar").then((m) => {
+    loaded = m.codeToolbarExtension;
+    return loaded;
+  });
   return loading;
+}
+
+/**
+ * Once the toolbar chunk has loaded, install it into a tab state before
+ * `view.setState` mounts it so the toolbar and spacer are present immediately
+ * without an extra microtask reconfigure (#239).
+ */
+export function syncCodeToolbarEffect(
+  state: EditorState,
+): StateEffect<unknown> | null {
+  if (!loaded || slot.get(state) !== EMPTY) return null;
+  return slot.reconfigure(loaded);
 }
 
 const installer = ViewPlugin.fromClass(

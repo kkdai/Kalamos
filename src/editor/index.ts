@@ -31,6 +31,7 @@ import {
 } from "./broken-links";
 import { cjkEmphasisExtension } from "./cjk-emphasis";
 import { codeBlockCopyFacet } from "./code-block-ops";
+import { syncCodeToolbarEffect } from "./code-block-toolbar-lazy";
 import { codeLineNumbersFacet } from "./code-blocks";
 import { codeInfoAutocompleteExtension } from "./code-info-autocomplete";
 import {
@@ -579,6 +580,8 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     }
     const sourceEffect = sourceModeController.syncEffect(state);
     if (sourceEffect) effects.push(sourceEffect);
+    const codeToolbarEffect = syncCodeToolbarEffect(state);
+    if (codeToolbarEffect) effects.push(codeToolbarEffect);
     if (state.field(imageRootSettingField) !== imageRootDir) {
       effects.push(setImageRootSettingEffect.of(imageRootDir));
     }
