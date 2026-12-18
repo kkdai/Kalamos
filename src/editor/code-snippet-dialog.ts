@@ -30,6 +30,8 @@ import {
 import { insertSnippetSpec, replaceSnippetSpec } from "./code-snippet-edit";
 import type { SnippetSourceProvider } from "./code-snippet-status";
 import { imageDocPathField } from "./images";
+import type { ReplaceRange } from "./paragraph-commands";
+import { getLoadedSlashMenuRegistry } from "./slash-menu";
 
 /**
  * #225: 「插入程式碼片段…」. Step 1 picks a file (fuzzy search over the open
@@ -48,6 +50,8 @@ export interface SnippetDialogOptions {
   initialPath?: string;
   /** Replace the snippet block that starts here instead of inserting a new one. */
   reselectFrom?: number;
+  /** #241: `/query` range from the slash menu to replace in the same transaction. */
+  replaceRange?: ReplaceRange;
   doc?: Document;
 }
 
@@ -71,6 +75,7 @@ export function openCodeSnippetDialog(
   doc.querySelector(".k-snippet-dialog-backdrop")?.remove();
 
   const docPath = view.state.field(imageDocPathField, false) ?? null;
+  const startDoc = view.state.doc;
   const reselectBlock =
     options.reselectFrom !== undefined
       ? findCodeBlock(view.state, options.reselectFrom)
@@ -91,6 +96,7 @@ export function openCodeSnippetDialog(
     let dragging = false;
     let readSeq = 0;
     let finished = false;
+    let confirming = false;
 
     const backdrop = doc.createElement("div");
     backdrop.className = "k-snippet-dialog-backdrop";
@@ -534,8 +540,17 @@ export function openCodeSnippetDialog(
       rangeInput.select();
     }
 
-    function confirm(): void {
-      if (!sourcePath || !source || source.status !== "ok" || !range) return;
+    async function confirm(): Promise<void> {
+      if (
+        finished ||
+        confirming ||
+        !sourcePath ||
+        !source ||
+        source.status !== "ok" ||
+        !range
+      ) {
+        return;
+      }
       const code = sliceSource(source.content ?? "", range);
       if (code === null) return;
       const sameFile =
@@ -548,19 +563,51 @@ export function openCodeSnippetDialog(
         options.reselectFrom !== undefined
           ? findCodeBlock(view.state, options.reselectFrom)
           : null;
-      const spec = block
-        ? replaceSnippetSpec(view.state, block, { file, range }, source)
-        : insertSnippetSpec(view.state, {
-            lang: languageForFile(sourcePath),
-            file,
-            range,
-            code,
-          });
-      if (spec) view.dispatch(spec);
+      if (block) {
+        const spec = replaceSnippetSpec(
+          view.state,
+          block,
+          { file, range },
+          source,
+        );
+        if (spec) view.dispatch(spec);
+        close(true);
+        return;
+      }
+      const snippetSpec = {
+        lang: languageForFile(sourcePath),
+        file,
+        range,
+        code,
+      };
+      if (options.replaceRange && view.state.doc === startDoc) {
+        const replaceRange = options.replaceRange;
+        confirming = true;
+        try {
+          const reg =
+            getLoadedSlashMenuRegistry() ??
+            (await import("./slash-menu-registry"));
+          if (finished || view.state.readOnly) return;
+          if (view.state.doc === startDoc) {
+            reg.runEditorCommandReplacingRange(view, replaceRange, (v) => {
+              v.dispatch(insertSnippetSpec(v.state, snippetSpec));
+            });
+          } else {
+            view.dispatch(insertSnippetSpec(view.state, snippetSpec));
+          }
+          close(true);
+        } finally {
+          confirming = false;
+        }
+        return;
+      }
+      view.dispatch(insertSnippetSpec(view.state, snippetSpec));
       close(true);
     }
 
-    insertBtn.addEventListener("click", confirm);
+    insertBtn.addEventListener("click", () => {
+      void confirm();
+    });
     rangeCancel.addEventListener("click", () => close(false));
     pickCancel.addEventListener("click", () => close(false));
     changeFile.addEventListener("click", () => {
@@ -632,7 +679,7 @@ export function openCodeSnippetDialog(
         }
       } else if (e.target === rangeInput && e.key === "Enter") {
         e.preventDefault();
-        confirm();
+        void confirm();
       }
     });
 

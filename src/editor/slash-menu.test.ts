@@ -255,6 +255,24 @@ describe("#226 bilingual fuzzy matching", () => {
     }
   });
 
+  it("#241 /程式碼 and /代碼 list both codeBlock and codeSnippet in both locales", () => {
+    for (const locale of ["zh-TW", "en"] as const) {
+      initUiLocale(locale);
+      expect(
+        searchSlashItems("程式碼").map((m) => m.item.id),
+        `${locale}:程式碼`,
+      ).toEqual(["codeBlock", "codeSnippet"]);
+      expect(
+        searchSlashItems("代碼").map((m) => m.item.id),
+        `${locale}:代碼`,
+      ).toEqual(["codeBlock", "codeSnippet"]);
+      expect(
+        searchSlashItems("代碼片段").map((m) => m.item.id)[0],
+        `${locale}:代碼片段`,
+      ).toBe("codeSnippet");
+    }
+  });
+
   it("formats platform shortcuts from menu-spec.json when an action has an accelerator", () => {
     const macAll = searchSlashItems("", SLASH_MENU_ITEMS, "macos");
     const winAll = searchSlashItems("", SLASH_MENU_ITEMS, "windows");
@@ -383,6 +401,7 @@ describe("#226 slash menu execution, single-transaction undo & preferences", () 
     app?.destroy();
     app = null;
     document.querySelector(".k-table-dialog-backdrop")?.remove();
+    document.querySelector(".k-snippet-dialog-backdrop")?.remove();
   });
 
   async function bootApp(): Promise<KalamosApp> {
@@ -531,6 +550,69 @@ describe("#226 slash menu execution, single-transaction undo & preferences", () 
 
     expect(undo(a.editor.view)).toBe(true);
     expect(a.editor.getContent()).toBe("/表格");
+  });
+
+  it("#241 codeSnippet item preserves /片段 on cancel and replaces in one undoable transaction on confirm", async () => {
+    const a = await bootApp();
+    seedMockFile("/tmp/kalamos-test/note.md", "/片段");
+    seedMockFile(
+      "/tmp/kalamos-test/src/demo.ts",
+      "export function greet() {\n  return 'hi';\n}\n",
+    );
+    await a.openFolder("/tmp/kalamos-test");
+    await a.openDocument("/tmp/kalamos-test/note.md");
+    await settle();
+
+    // Cancel path preserves /片段
+    await applySlash(a, "/片段", "codeSnippet");
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="snippet-dialog"]'),
+      ).not.toBeNull();
+    });
+    const pickButtons = document.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="snippet-step-file"] .k-snippet-btn',
+    );
+    const cancelBtn = pickButtons[pickButtons.length - 1];
+    expect(cancelBtn).toBeDefined();
+    cancelBtn.click();
+    await settle();
+    expect(a.editor.getContent()).toBe("/片段");
+
+    // Confirm path replaces /片段 with the snippet block in one undoable step
+    await applySlash(a, "/片段", "codeSnippet");
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="snippet-file-item"]'),
+      ).not.toBeNull();
+    });
+    const fileItem = document.querySelector<HTMLButtonElement>(
+      '[data-testid="snippet-file-item"][data-path="/tmp/kalamos-test/src/demo.ts"]',
+    );
+    expect(fileItem).not.toBeNull();
+    fileItem!.click();
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="snippet-line"]'),
+      ).not.toBeNull();
+    });
+    const rangeInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="snippet-range"]',
+    )!;
+    rangeInput.value = "1-3";
+    rangeInput.dispatchEvent(new Event("input"));
+    const insertBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="snippet-insert"]',
+    )!;
+    expect(insertBtn.disabled).toBe(false);
+    insertBtn.click();
+    await settle();
+
+    expect(a.editor.getContent()).toContain('file="src/demo.ts"');
+    expect(a.editor.getContent()).not.toContain("/片段");
+
+    expect(undo(a.editor.view)).toBe(true);
+    expect(a.editor.getContent()).toBe("/片段");
   });
 
   it("image item picks and imports a local image in one undoable transaction", async () => {

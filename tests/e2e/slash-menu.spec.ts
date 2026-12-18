@@ -9,6 +9,7 @@ import {
   nextFrames,
   pressKeyAsCompletionOpens,
   setDoc,
+  withIpc,
 } from "./helpers";
 
 const SHOTS_DIR = path.resolve(process.cwd(), ".herdr/local/shots-226");
@@ -111,6 +112,82 @@ test("#226 /數學 inserts math block and ⌘Z undoes it", async ({ page }) => {
 
   await page.keyboard.press(`${MOD}+z`);
   await expect.poll(() => getDoc(page)).toBe("/數學");
+});
+
+test("#241 /片段 inserts code snippet replacing /片段, preserves /片段 on cancel, and ⌘Z undoes it", async ({
+  page,
+}) => {
+  await boot(page);
+  const dir = "/tmp/kalamos-test/slash-snippet";
+  await withIpc(
+    page,
+    `ipc.seedMockDir(arg.d + '/src');
+     ipc.seedMockFile(arg.d + '/notes.md', '');
+     ipc.seedMockFile(arg.d + '/src/demo.go', 'package main\\n\\nfunc hi() {}\\n');`,
+    { d: dir },
+  );
+  await page.evaluate(
+    async ({ d }) => {
+      const main = await import("/src/main.ts" as string);
+      const app = main.getActiveApp();
+      await app.openFolder(d);
+      await app.openDocument(`${d}/notes.md`);
+      app.editor.setCursor(0);
+      app.editor.view.focus();
+    },
+    { d: dir },
+  );
+  await nextFrames(page, 4);
+
+  // Type /片段 and verify codeSnippet is selected.
+  await page.keyboard.type("/片段");
+  const tooltip = page.locator(".k-slash-tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(
+    tooltip.locator(
+      '.k-slash-option[aria-selected] [data-slash-id="codeSnippet"]',
+    ),
+  ).toHaveCount(1);
+
+  // Cancel preserves `/片段`.
+  await page.keyboard.press("Enter");
+  const dialog = page.getByTestId("snippet-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(tooltip).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await getDoc(page)).toBe("/片段");
+
+  // Confirm replaces `/片段` with the snippet block without leaving `/片段` behind.
+  await setDoc(page, "", 0);
+  await page.keyboard.type("/片段");
+  await expect(tooltip).toBeVisible();
+  await expect(
+    tooltip.locator(
+      '.k-slash-option[aria-selected] [data-slash-id="codeSnippet"]',
+    ),
+  ).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+
+  const fileItem = page.getByTestId("snippet-file-item").first();
+  await expect(fileItem).toHaveAttribute("data-path", `${dir}/src/demo.go`);
+  await fileItem.click();
+  await expect(page.getByTestId("snippet-step-range")).toBeVisible();
+  await page.getByTestId("snippet-range").fill("1-3");
+  await page.getByTestId("snippet-insert").click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect.poll(() => getDoc(page)).toContain('file="src/demo.go"');
+  expect(await getDoc(page)).not.toContain("/片段");
+
+  // Single ⌘Z restores `/片段`.
+  await page.evaluate(async () => {
+    const main = await import("/src/main.ts" as string);
+    main.getActiveApp().editor.view.focus();
+  });
+  await page.keyboard.press(`${MOD}+z`);
+  await expect.poll(() => getDoc(page)).toBe("/片段");
 });
 
 test("#226 Enter pressed the moment the menu opens still applies the selected item", async ({
