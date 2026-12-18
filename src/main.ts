@@ -893,18 +893,25 @@ export function createKalamosApp(
     view?: EditorView;
     initialPath?: string;
     reselectFrom?: number;
+    replaceRange?: ReplaceRange;
   }): Promise<void> {
     const view = options.view ?? editor.view;
     if (destroyed || view.state.readOnly) return;
+    const startDoc = view.state.doc;
     const { openCodeSnippetDialog } = await import(
       "./editor/code-snippet-dialog"
     );
+    if (destroyed || view.state.readOnly) return;
     await openCodeSnippetDialog({
       view,
       folder: sidebar.getCurrentFolder(),
       provider: snippetSources,
       initialPath: options.initialPath,
       reselectFrom: options.reselectFrom,
+      replaceRange:
+        options.replaceRange && view.state.doc === startDoc
+          ? options.replaceRange
+          : undefined,
     });
   }
 
@@ -2792,8 +2799,8 @@ export function createKalamosApp(
     "para.codeBlock": onEditor((v, ctx) =>
       insertCodeBlock(v, { cursorAtLang: Boolean(ctx?.fromSlashMenu) }),
     ),
-    "para.codeSnippet": () => {
-      void openSnippetDialog({});
+    "para.codeSnippet": (_arg, ctx) => {
+      void openSnippetDialog({ replaceRange: ctx?.replaceRange });
     },
     "para.mathBlock": onEditor(insertMathBlock),
     "para.mermaid": onLazySlashCommand((m) => m.insertMermaidBlock),

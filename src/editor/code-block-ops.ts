@@ -45,8 +45,57 @@ export interface CodeBlock {
   fenceChar: "`" | "~";
   /** Columns the fence is indented by (list items). */
   indent: number;
+  /** Continuation prefix for content lines (spaces for list items, `> ` for blockquotes). */
+  linePrefix: string;
+  /** Closing fence mark range (`-1` when unclosed). */
+  closeMarkFrom: number;
+  closeMarkTo: number;
   rawInfo: string;
   info: CodeInfo;
+}
+
+/**
+ * Turn the text before an opening fence (list markers, blockquote `>`, spaces)
+ * into the prefix that content lines carry: blockquote `>` markers stay, while
+ * list markers (`- `, `1. `) become spaces of equal width.
+ */
+export function contentLinePrefix(rawPrefix: string): string {
+  return rawPrefix.replace(/(?:[-*+]|\d+[.)])(?=[ \t])/g, (m) =>
+    " ".repeat(m.length),
+  );
+}
+
+/** Strip a code block's container prefix (list indentation / blockquote `>`) from one content line. */
+export function stripLinePrefix(text: string, prefix: string): string {
+  if (prefix === "") return text;
+  let i = 0;
+  let p = 0;
+  while (p < prefix.length && i < text.length) {
+    const ch = prefix[p];
+    if (ch === ">") {
+      let s = i;
+      while (s < text.length && s - i < 3 && text[s] === " ") s++;
+      if (text[s] !== ">") break;
+      i = s + 1;
+      p++;
+      if (p < prefix.length && prefix[p] === " ") {
+        if (i < text.length && text[i] === " ") i++;
+        p++;
+      }
+    } else if (ch === " " || ch === "\t") {
+      if (text[i] === ch) {
+        i++;
+        p++;
+      } else if (ch === " " && text[i] === ">") {
+        p++;
+      } else {
+        break;
+      }
+    } else {
+      break;
+    }
+  }
+  return text.slice(i);
 }
 
 export function describeBlock(
@@ -73,6 +122,9 @@ export function describeBlock(
     : "";
   const openMark = marks[0];
   const markTo = openMark ? openMark.to : openLine.from;
+  const rawPrefix = openMark
+    ? state.sliceDoc(openLine.from, openMark.from)
+    : "";
   const fenceChar =
     state.sliceDoc(openMark ? openMark.from : node.from, markTo)[0] === "~"
       ? "~"
@@ -90,6 +142,9 @@ export function describeBlock(
     openLineTo: openLine.to,
     fenceChar,
     indent: openMark ? openMark.from - openLine.from : 0,
+    linePrefix: contentLinePrefix(rawPrefix),
+    closeMarkFrom: hasClosingFence ? lastMark.from : -1,
+    closeMarkTo: hasClosingFence ? lastMark.to : -1,
     rawInfo,
     info: parseInfo(rawInfo),
   };
@@ -144,18 +199,11 @@ export function selectedContentLines(
   return out;
 }
 
-/** The code between the fences with the fence's indentation removed (diff markers kept). */
+/** The code between the fences with the fence's container prefix removed (diff markers kept). */
 export function blockCode(state: EditorState, block: CodeBlock): string {
   const lines: string[] = [];
   for (let n = block.firstContentLine; n <= block.lastContentLine; n++) {
-    const text = state.doc.line(n).text;
-    let strip = 0;
-    while (
-      strip < block.indent &&
-      (text[strip] === " " || text[strip] === "\t")
-    )
-      strip++;
-    lines.push(text.slice(strip));
+    lines.push(stripLinePrefix(state.doc.line(n).text, block.linePrefix));
   }
   return lines.join("\n");
 }
