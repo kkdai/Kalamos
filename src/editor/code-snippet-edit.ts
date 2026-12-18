@@ -93,10 +93,11 @@ export function replaceSnippetSpec(
   if (source.status !== "ok") return null;
   const code = sliceSource(source.content ?? "", target.range);
   if (code === null) return null;
-  const pad = " ".repeat(block.indent);
+  const pad = block.linePrefix;
+  const emptyPad = pad.trimEnd();
   const body = code
     .split("\n")
-    .map((l) => (l === "" ? "" : pad + l))
+    .map((l) => (l === "" ? emptyPad : pad + l))
     .join("\n");
   const changes: ChangeSpec[] = [];
 
@@ -129,13 +130,10 @@ export function replaceSnippetSpec(
       to: block.markTo,
       insert: fence,
     });
-    if (close) {
-      const text = close.text;
-      const lead = /^\s*/.exec(text)?.[0].length ?? 0;
-      const run = /^[`~]+/.exec(text.slice(lead))?.[0].length ?? 0;
+    if (close && block.closeMarkFrom >= 0) {
       changes.push({
-        from: close.from + lead,
-        to: close.from + lead + run,
+        from: block.closeMarkFrom,
+        to: block.closeMarkTo,
         insert: fence,
       });
     }

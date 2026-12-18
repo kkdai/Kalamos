@@ -248,6 +248,68 @@ describe("insertSnippetSpec", () => {
     ).state;
     expect(s1.doc.toString()).toBe('hello\n\n```file="a" lines="1"\nx\n```');
   });
+
+  it("#238 never adds stray leading spaces before the fence across cursor states", () => {
+    const cases: Array<{ name: string; doc: string; head: number }> = [
+      { name: "empty doc", doc: "", head: 0 },
+      { name: "single space line", doc: " ", head: 1 },
+      { name: "spaces line start", doc: "   ", head: 0 },
+      { name: "spaces line middle", doc: "   ", head: 2 },
+      { name: "tab blank line", doc: "\t", head: 1 },
+      { name: "heading + space line", doc: "# Notes\n ", head: 9 },
+      { name: "heading + blank + space line", doc: "# Notes\n\n ", head: 10 },
+      {
+        name: "heading + space line + text",
+        doc: "# Notes\n  \nend",
+        head: 10,
+      },
+      { name: "line start", doc: "Intro.", head: 0 },
+      { name: "line middle", doc: "Intro.", head: 3 },
+      { name: "mid-line before space", doc: "hello world", head: 5 },
+      { name: "mid-line after space", doc: "hello world", head: 6 },
+      { name: "line end with trailing spaces", doc: "Intro.   ", head: 9 },
+      { name: "indented text line", doc: "  Intro.", head: 5 },
+      { name: "residual /query", doc: "# Notes\n\n/snippet", head: 17 },
+      {
+        name: "residual leading space + /query",
+        doc: "# Notes\n\n /snippet",
+        head: 18,
+      },
+      {
+        name: "residual /query mid-cursor",
+        doc: "# Notes\n\n/snippet",
+        head: 11,
+      },
+      { name: "after list item", doc: "- item 1", head: 8 },
+      { name: "indented blank under list item", doc: "- item 1\n  ", head: 11 },
+      { name: "after ordered list item", doc: "1. item", head: 7 },
+      { name: "after blockquote line", doc: "> quote", head: 7 },
+      { name: "empty blockquote line", doc: "> ", head: 2 },
+      { name: "no trailing newline", doc: "# Notes\n\nIntro.", head: 15 },
+    ];
+    for (const c of cases) {
+      const s0 = stateOf(c.doc, c.head);
+      const s1 = ensureFullSyntaxTree(
+        s0.update(
+          insertSnippetSpec(s0, {
+            lang: "go",
+            file: "src/main.go",
+            range: [3, 6],
+            code: "a\nb\nc\nd",
+          }),
+        ).state,
+      );
+      const text = s1.doc.toString();
+      const openLine = text
+        .split("\n")
+        .find((l) => l.includes('file="src/main.go"'));
+      expect(openLine, c.name).toBe('```go file="src/main.go" lines="3-6"');
+      const block = findCodeBlock(s1, s1.selection.main.head);
+      expect(block, c.name).not.toBeNull();
+      expect(block?.indent, c.name).toBe(0);
+      expect(snippetCopy(s1, block!), c.name).toBe("a\nb\nc\nd");
+    }
+  });
 });
 
 describe("updateFromSourceSpec", () => {
@@ -325,6 +387,141 @@ describe("updateFromSourceSpec", () => {
     expect(li2.doc.toString()).toBe(
       '- item\n\n  ```go file="a.go" lines="1"\n  new\n  ```',
     );
+  });
+
+  it("#238 preserves blockquote prefix on compare, update, empty lines, and fence widening", () => {
+    const doc = [
+      '> ```go file="a.go" lines="1-3"',
+      "> old1",
+      ">",
+      "> old3",
+      "> ```",
+    ].join("\n");
+    const s = stateOf(doc, doc.indexOf("old1"));
+    const blk = findCodeBlock(s, doc.indexOf("old1"))!;
+    expect(snippetCopy(s, blk)).toBe("old1\n\nold3");
+    expect(
+      compareSnippet(snippetCopy(s, blk), ok("old1\n\nold3\n"), [1, 3]),
+    ).toBe("ok");
+
+    const s2 = ensureFullSyntaxTree(
+      s.update(updateFromSourceSpec(s, blk, ok("new1\n\nnew3\n"))!).state,
+    );
+    expect(s2.doc.toString()).toBe(
+      [
+        '> ```go file="a.go" lines="1-3"',
+        "> new1",
+        ">",
+        "> new3",
+        "> ```",
+      ].join("\n"),
+    );
+    const blk2 = findCodeBlock(s2, s2.doc.toString().indexOf("new1"))!;
+    expect(blk2.hasClosingFence).toBe(true);
+    expect(snippetCopy(s2, blk2)).toBe("new1\n\nnew3");
+
+    // Fence widening inside a blockquote keeps the closing `> ` prefix intact.
+    const s3 = ensureFullSyntaxTree(
+      s2.update(updateFromSourceSpec(s2, blk2, ok("a\n```\nb\n"))!).state,
+    );
+    expect(s3.doc.toString()).toBe(
+      [
+        '> ````go file="a.go" lines="1-3"',
+        "> a",
+        "> ```",
+        "> b",
+        "> ````",
+      ].join("\n"),
+    );
+    const blk3 = findCodeBlock(s3, s3.doc.toString().indexOf("> a"))!;
+    expect(blk3.hasClosingFence).toBe(true);
+    expect(snippetCopy(s3, blk3)).toBe("a\n```\nb");
+  });
+
+  it("#238 preserves nested list/blockquote prefixes and never accumulates indentation across updates", () => {
+    const containers = [
+      {
+        name: "list item",
+        make: (body: string[]) =>
+          [
+            "- item",
+            "",
+            '  ```go file="a.go" lines="1-2"',
+            ...body.map((l) => (l === "" ? "" : `  ${l}`)),
+            "  ```",
+          ].join("\n"),
+      },
+      {
+        name: "first-line list item",
+        make: (body: string[]) =>
+          [
+            '- ```go file="a.go" lines="1-2"',
+            ...body.map((l) => (l === "" ? "" : `  ${l}`)),
+            "  ```",
+          ].join("\n"),
+      },
+      {
+        name: "nested blockquote",
+        make: (body: string[]) =>
+          [
+            '> > ```go file="a.go" lines="1-2"',
+            ...body.map((l) => (l === "" ? "> >" : `> > ${l}`)),
+            "> > ```",
+          ].join("\n"),
+      },
+      {
+        name: "list inside blockquote",
+        make: (body: string[]) =>
+          [
+            "> - item",
+            ">",
+            '>   ```go file="a.go" lines="1-2"',
+            ...body.map((l) => (l === "" ? ">" : `>   ${l}`)),
+            ">   ```",
+          ].join("\n"),
+      },
+      {
+        name: "blockquote inside list",
+        make: (body: string[]) =>
+          [
+            "- item",
+            "",
+            '  > ```go file="a.go" lines="1-2"',
+            ...body.map((l) => (l === "" ? "  >" : `  > ${l}`)),
+            "  > ```",
+          ].join("\n"),
+      },
+    ];
+
+    for (const c of containers) {
+      let s = stateOf(c.make(["v1", "\tindented"]), 0);
+      for (const lines of [
+        ["v2", "\tindented2"],
+        ["v3", "  two-spaces"],
+        ["v4", ""],
+      ]) {
+        const pos = s.doc.toString().indexOf('file="a.go"');
+        const blk = findCodeBlock(s, pos)!;
+        expect(blk, c.name).not.toBeNull();
+        const spec = updateFromSourceSpec(s, blk, ok(`${lines.join("\n")}\n`));
+        expect(spec, c.name).not.toBeNull();
+        s = ensureFullSyntaxTree(s.update(spec!).state);
+        expect(s.doc.toString(), c.name).toBe(c.make(lines));
+        const after = findCodeBlock(
+          s,
+          s.doc.toString().indexOf('file="a.go"'),
+        )!;
+        expect(snippetCopy(s, after), c.name).toBe(lines.join("\n"));
+        expect(
+          compareSnippet(
+            snippetCopy(s, after),
+            ok(`${lines.join("\n")}\n`),
+            [1, 2],
+          ),
+          c.name,
+        ).toBe("ok");
+      }
+    }
   });
 });
 
@@ -532,6 +729,159 @@ describe("seeded property: insert, change the source, update", () => {
         },
       });
       expect(s2.doc.toString(), `seed ${seed}`).toBe(doc1);
+    }
+  });
+
+  it("#238 seeded property: random starting states and container prefixes never add stray fence spaces or accumulate indent", () => {
+    const START_LINES = [
+      "",
+      " ",
+      "   ",
+      "\t",
+      "# Heading",
+      "Paragraph text",
+      "hello world",
+      "Trailing spaces   ",
+      "  Indented text",
+      "/snippet",
+      " /snippet",
+      "  /片段",
+      "- list item",
+      "  - nested item",
+      "1. ordered item",
+      "> quote line",
+      "> ",
+    ];
+
+    const rnd = mulberry32(238);
+    for (let i = 0; i < 120; i++) {
+      const lineCount = 1 + Math.floor(rnd() * 5);
+      const docLines = Array.from({ length: lineCount }, () =>
+        pick(rnd, START_LINES),
+      );
+      const targetIdx = Math.floor(rnd() * lineCount);
+      const trailingNl = rnd() < 0.5 ? "\n" : "";
+      const doc = docLines.join("\n") + trailingNl;
+
+      const s0 = stateOf(doc, 0);
+      const line = s0.doc.line(targetIdx + 1);
+      const head = line.from + Math.floor(rnd() * (line.length + 1));
+      const stateBefore = stateOf(doc, head);
+
+      const first = randomSource(rnd);
+      const a = 1 + Math.floor(rnd() * first.lines.length);
+      const b = a + Math.floor(rnd() * (first.lines.length - a + 1));
+      const range: [number, number] = [a, b];
+      const wanted = first.lines.slice(a - 1, b).join("\n");
+
+      const s1 = ensureFullSyntaxTree(
+        stateBefore.update(
+          insertSnippetSpec(stateBefore, {
+            lang: "go",
+            file: "src/main.go",
+            range,
+            code: wanted,
+          }),
+        ).state,
+      );
+
+      // Fence has zero stray leading spaces regardless of existing text/whitespace on the cursor line.
+      const block1 = findCodeBlock(s1, s1.selection.main.head);
+      expect(block1, `case ${i}`).not.toBeNull();
+      expect(block1?.indent, `case ${i}`).toBe(0);
+      expect(block1?.linePrefix, `case ${i}`).toBe("");
+      expect(block1?.hasClosingFence, `case ${i}`).toBe(true);
+      expect(s1.doc.line(block1!.openLine).text, `case ${i}`).toMatch(
+        /^`{3,}go /,
+      );
+      expect(s1.doc.line(block1!.closeLine).text, `case ${i}`).toMatch(
+        /^`{3,}$/,
+      );
+      expect(snippetCopy(s1, block1!), `case ${i}`).toBe(wanted);
+
+      // Single undo restores the exact original document.
+      let undone = s1;
+      undo({
+        state: undone,
+        dispatch: (tr) => {
+          undone = tr.state;
+        },
+      });
+      expect(undone.doc.toString(), `undo case ${i}`).toBe(doc);
+
+      // Multiple consecutive updates preserve indent = 0 and never accumulate spaces.
+      let cur = s1;
+      let curLines = first.lines;
+      for (let step = 0; step < 3; step++) {
+        curLines = mutate(rnd, curLines);
+        const src = ok(`${curLines.join("\n")}\n`);
+        const openPos = cur.doc.toString().indexOf('file="src/main.go"');
+        const blk = findCodeBlock(cur, openPos)!;
+        const spec = updateFromSourceSpec(cur, blk, src);
+        if (!spec) continue;
+        cur = ensureFullSyntaxTree(cur.update(spec).state);
+        const after = findCodeBlock(
+          cur,
+          cur.doc.toString().indexOf('file="src/main.go"'),
+        )!;
+        expect(after.indent, `case ${i} step ${step}`).toBe(0);
+        expect(after.linePrefix, `case ${i} step ${step}`).toBe("");
+        expect(
+          compareSnippet(snippetCopy(cur, after), src, range),
+          `case ${i} step ${step}`,
+        ).toBe("ok");
+      }
+    }
+
+    // Also fuzz repeated updates inside container prefixes (list, blockquote, indented fence).
+    const CONTAINERS = [
+      { open: "", line: "", empty: "" },
+      { open: " ", line: " ", empty: "" },
+      { open: "  ", line: "  ", empty: "" },
+      { open: "- ", line: "  ", empty: "" },
+      { open: "1. ", line: "   ", empty: "" },
+      { open: "> ", line: "> ", empty: ">" },
+      { open: "> > ", line: "> > ", empty: "> >" },
+      { open: "> - ", line: ">   ", empty: ">" },
+      { open: "  > ", line: "  > ", empty: "  >" },
+    ];
+    for (let i = 0; i < 60; i++) {
+      const c = pick(rnd, CONTAINERS);
+      const first = randomSource(rnd);
+      const a = 1 + Math.floor(rnd() * first.lines.length);
+      const b = a + Math.floor(rnd() * (first.lines.length - a + 1));
+      const range: [number, number] = [a, b];
+      const initBody = first.lines.slice(a - 1, b);
+      const fence = fenceFor(initBody.join("\n"));
+      const header = c.open.startsWith("  ") ? "- item\n\n" : "";
+      const initDoc = [
+        `${header}${c.open}${fence}go file="a.go" lines="${a}-${b}"`,
+        ...initBody.map((l) => (l === "" ? c.empty : c.line + l)),
+        `${c.line}${fence}`,
+      ].join("\n");
+      let cur = stateOf(initDoc, 0);
+      let curLines = first.lines;
+      for (let step = 0; step < 3; step++) {
+        curLines = mutate(rnd, curLines);
+        const src = ok(`${curLines.join("\n")}\n`);
+        const openPos = cur.doc.toString().indexOf('file="a.go"');
+        const blk = findCodeBlock(cur, openPos)!;
+        expect(blk, `container ${i} step ${step}`).not.toBeNull();
+        expect(blk.linePrefix, `container ${i} step ${step}`).toBe(c.line);
+        const spec = updateFromSourceSpec(cur, blk, src);
+        if (!spec) continue;
+        cur = ensureFullSyntaxTree(cur.update(spec).state);
+        const after = findCodeBlock(
+          cur,
+          cur.doc.toString().indexOf('file="a.go"'),
+        )!;
+        expect(after.hasClosingFence, `container ${i} step ${step}`).toBe(true);
+        expect(after.linePrefix, `container ${i} step ${step}`).toBe(c.line);
+        expect(
+          compareSnippet(snippetCopy(cur, after), src, range),
+          `container ${i} step ${step}`,
+        ).toBe("ok");
+      }
     }
   });
 });
