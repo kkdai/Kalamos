@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 export const SMOKE_BINARY_MARKERS = [
   "KALAMOS_SMOKE_TEST_HARNESS_ENABLED",
   "KALAMOS_SMOKE_DATA_DIR",
+  "KALAMOS_SMOKE_RUN_ID",
   "smoke_write_report",
   "smoke_get_window_rect",
   "smoke_emit_menu_action",

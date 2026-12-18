@@ -208,6 +208,7 @@
         return {
           mode: config.mode,
           pid: config.pid,
+          runId: config.runId,
           frontendReady: ready,
           editorMounted: Boolean(editorEl()),
           title: rect.title,
@@ -312,20 +313,40 @@
   }
 
   async function loop() {
+    let expectedRunId = null;
     for (;;) {
       try {
+        if (!expectedRunId) {
+          const cfg = await invoke("smoke_get_config");
+          expectedRunId = cfg?.runId || null;
+        }
         const raw = await invoke("smoke_ctl_poll");
         if (raw) {
           const cmd = JSON.parse(raw);
           let reply;
-          try {
-            reply = { id: cmd.id, ok: true, result: await handle(cmd) };
-          } catch (err) {
+          if (!expectedRunId || cmd.runId !== expectedRunId) {
             reply = {
               id: cmd.id,
+              runId: expectedRunId ?? "",
               ok: false,
-              error: err instanceof Error ? err.message : String(err),
+              error: `runId mismatch: driver expects '${expectedRunId ?? "<unset>"}', command carried '${cmd.runId ?? "<missing>"}'`,
             };
+          } else {
+            try {
+              reply = {
+                id: cmd.id,
+                runId: expectedRunId,
+                ok: true,
+                result: await handle(cmd),
+              };
+            } catch (err) {
+              reply = {
+                id: cmd.id,
+                runId: expectedRunId,
+                ok: false,
+                error: err instanceof Error ? err.message : String(err),
+              };
+            }
           }
           await invoke("smoke_ctl_reply", { replyJson: JSON.stringify(reply) });
           continue;
