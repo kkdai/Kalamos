@@ -6,7 +6,12 @@
 (() => {
   const invoke = (cmd, args = {}) =>
     window.__TAURI_INTERNALS__.invoke(cmd, args);
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Use host-side Rust sleep so `waitFor` and backoff stay responsive even when
+  // WKWebView throttles or suspends `DOMTimer` (`setTimeout`) while occluded (#228).
+  const sleep = (ms) =>
+    invoke("smoke_ctl_sleep", { ms }).catch(
+      () => new Promise((resolve) => setTimeout(resolve, ms)),
+    );
 
   const editorEl = () =>
     document.querySelector("#editor-container .cm-content");
@@ -208,6 +213,7 @@
         return {
           mode: config.mode,
           pid: config.pid,
+          appNapDisabled: Boolean(config.appNapDisabled),
           frontendReady: ready,
           editorMounted: Boolean(editorEl()),
           title: rect.title,
@@ -314,27 +320,26 @@
   async function loop() {
     for (;;) {
       try {
+        // `smoke_ctl_poll` long-polls on a Rust thread (up to 25 s) so we do
+        // not rely on WebKit's `setTimeout` while idle (#228).
         const raw = await invoke("smoke_ctl_poll");
-        if (raw) {
-          const cmd = JSON.parse(raw);
-          let reply;
-          try {
-            reply = { id: cmd.id, ok: true, result: await handle(cmd) };
-          } catch (err) {
-            reply = {
-              id: cmd.id,
-              ok: false,
-              error: err instanceof Error ? err.message : String(err),
-            };
-          }
-          await invoke("smoke_ctl_reply", { replyJson: JSON.stringify(reply) });
-          continue;
+        if (!raw) continue;
+        const cmd = JSON.parse(raw);
+        let reply;
+        try {
+          reply = { id: cmd.id, ok: true, result: await handle(cmd) };
+        } catch (err) {
+          reply = {
+            id: cmd.id,
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          };
         }
+        await invoke("smoke_ctl_reply", { replyJson: JSON.stringify(reply) });
       } catch (err) {
         console.error("interactive driver poll failed", err);
         await sleep(500);
       }
-      await sleep(80);
     }
   }
 

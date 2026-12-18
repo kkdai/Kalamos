@@ -21,7 +21,7 @@ v(){ node .claude/skills/verify/verify.mjs "$@"; }
 
 ## Doctor
 
-`v doctor` is read-only: checks process alive, binary has the harness, frontend ready, editor mounted, no captured JS errors; exits 1 with `problems` otherwise. Run it first whenever something looks off. If it fails, `v cleanup` and `v launch` again.
+`v doctor` is read-only: checks process alive, binary has the harness, frontend ready, editor mounted, no captured JS errors; exits 1 with `problems` otherwise. Run it first whenever something looks off. If it fails, `v cleanup` and `v launch` again. Pass `--idle [sec]` (default `120`) to verify the app still responds after an idle gap.
 
 ## Drive
 
@@ -67,4 +67,4 @@ Stable handles: `[data-testid=external-change-banner]` (`data-visible`, `data-ki
 - One instance only; the workspace is wiped on every `launch`. Don't point `write`/`open` at paths outside `/tmp/kalamos-test/verify/work` (the driver refuses).
 - The Welcome tab is always present at start; closing the last real tab can hide the tab bar (`state.tabs` empty).
 - Rebuild after every frontend change (`npm run build` is embedded into the binary), otherwise you verify stale code.
-- **Replies stop after an idle gap**: macOS App Nap suspends the WebView, so `v` commands time out ('waiting for in-app reply') once the app sat idle between your calls. Run `defaults write io.kalamos.app.smoke NSAppSleepDisabled -bool YES` before `v launch` (smoke bundle id only; `defaults delete` it after) and keep a recipe's steps in one shell command.
+- **Idle responsiveness & timeout diagnostics (#228)**: Previously, when the window was occluded, on another Space, or the display was off, macOS App Nap and WKWebView occlusion throttling suspended `DOMTimer` (`setTimeout`) in `WebKit.WebContent`, stopping the old JS poll loop (and `defaults write io.kalamos.app.smoke NSAppSleepDisabled` had no effect because the bare debug binary has `bundleID=[ NULL ]`). The `smoke-test` harness now disables App Nap via `NSProcessInfo` `beginActivityWithOptions` (`UserInitiatedAllowingIdleSystemSleep | LatencyCritical`) and moves `smoke_ctl_poll` (25 s long-poll) and `smoke_ctl_sleep` onto native Rust threads so command delivery wakes `WKWebView` directly without JS timers. Use `v doctor --idle` (default 120 s) to self-check after an idle gap; on timeout, `verify.mjs` reports `stuckAt` (`command-not-consumed`, `awaiting-handler-reply`, `reply-mismatch`, or `app-exited`), `processInfo`, and log paths.

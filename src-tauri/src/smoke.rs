@@ -23,7 +23,9 @@ compile_error!(
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::plugin::{Builder as PluginBuilder, TauriPlugin};
@@ -86,6 +88,107 @@ const EARLY_ERROR_COLLECTOR_JS: &str = r#"
 
 const MACOS_DRIVER_JS: &str = include_str!("smoke_macos_driver.js");
 const INTERACTIVE_DRIVER_JS: &str = include_str!("smoke_interactive_driver.js");
+
+const CTL_POLL_INTERVAL: Duration = Duration::from_millis(30);
+const CTL_LONG_POLL_TIMEOUT: Duration = Duration::from_secs(25);
+const CTL_SLEEP_MAX_MS: u64 = 5_000;
+
+static APP_NAP_ASSERTION_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "macos")]
+mod app_nap {
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2_foundation::{NSActivityOptions, NSObjectProtocol, NSProcessInfo, NSString};
+
+    const SMOKE_ACTIVITY_REASON: &str =
+        "KALAMOS_SMOKE_ACTIVITY_ASSERTION: keep smoke-test harness responsive while idle or occluded";
+
+    pub struct Guard {
+        token: Retained<ProtocolObject<dyn NSObjectProtocol>>,
+    }
+
+    // SAFETY: Apple documents `NSProcessInfo`'s `beginActivityWithOptions:reason:`
+    // and `endActivity:` as thread-safe; the opaque token is only passed back to
+    // `endActivity:` on drop.
+    unsafe impl Send for Guard {}
+    unsafe impl Sync for Guard {}
+
+    impl Guard {
+        pub fn acquire() -> Self {
+            let options = NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
+                | NSActivityOptions::LatencyCritical;
+            let reason = NSString::from_str(SMOKE_ACTIVITY_REASON);
+            let token =
+                NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &reason);
+            Self { token }
+        }
+    }
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            // SAFETY: `self.token` was returned by `beginActivityWithOptions:reason:`.
+            unsafe {
+                NSProcessInfo::processInfo().endActivity(&self.token);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod app_nap {
+    pub struct Guard;
+
+    impl Guard {
+        pub fn acquire() -> Self {
+            Self
+        }
+    }
+}
+
+/// Managed state holding the macOS `NSProcessInfo` activity assertion that keeps
+/// the smoke-test host process out of App Nap (#228).
+#[derive(Default)]
+pub struct SmokeActivityState {
+    guard: Mutex<Option<app_nap::Guard>>,
+}
+
+impl SmokeActivityState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn acquire_if_needed(&self) -> bool {
+        let mut slot = self.guard.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_none() {
+            *slot = Some(app_nap::Guard::acquire());
+            APP_NAP_ASSERTION_ACTIVE.store(cfg!(target_os = "macos"), Ordering::SeqCst);
+            return true;
+        }
+        false
+    }
+}
+
+/// Tracks the active `smoke_ctl_poll` generation so a WebView reload supersedes
+/// any older long-polling task instead of two tasks racing on `cmd.json` (#228).
+#[derive(Default)]
+pub struct SmokeCtlState {
+    generation: Arc<AtomicU64>,
+}
+
+impl SmokeCtlState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn next_generation(&self) -> u64 {
+        self.generation.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn generation_handle(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.generation)
+    }
+}
 
 /// Managed state holding the next path returned by the smoke dialog `save` command.
 #[derive(Default)]
@@ -202,10 +305,19 @@ pub fn configure_context(context: &mut tauri::Context<tauri::Wry>) {
     }
 }
 
-/// Logs resolved Tauri paths once the app enters `.setup()`.
+/// Logs resolved Tauri paths and acquires the smoke App Nap assertion once
+/// the app enters `.setup()`.
 pub fn log_setup<R: Runtime>(app: &AppHandle<R>) {
     if !is_smoke_mode() {
         return;
+    }
+    if let Some(activity) = app.try_state::<SmokeActivityState>() {
+        if activity.acquire_if_needed() {
+            log_event(&format!(
+                "acquired smoke activity assertion (app_nap_disabled={})",
+                APP_NAP_ASSERTION_ACTIVE.load(Ordering::SeqCst)
+            ));
+        }
     }
     log_event(&format!(
         "setup: app_data_dir={:?} app_config_dir={:?} app_local_data_dir={:?}",
@@ -289,6 +401,8 @@ pub struct SmokeConfig {
     pub paste_plain: String,
     /// Directory of the report file; failure screenshots (WebView only) go here.
     pub artifacts_dir: String,
+    /// True when the smoke process holds an active macOS App Nap assertion (#228).
+    pub app_nap_disabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -360,6 +474,7 @@ pub fn smoke_get_config() -> Result<SmokeConfig, AppError> {
             .map(PathBuf::from)
             .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned()))
             .unwrap_or_default(),
+        app_nap_disabled: APP_NAP_ASSERTION_ACTIVE.load(Ordering::SeqCst),
     })
 }
 
@@ -574,20 +689,84 @@ fn ctl_dir() -> Result<PathBuf, AppError> {
         })
 }
 
-/// Interactive mode: returns (and consumes) the next command written by the
-/// verify CLI to `<ctl>/cmd.json`, if any.
-#[tauri::command]
-pub fn smoke_ctl_poll() -> Result<Option<String>, AppError> {
-    require_smoke_mode()?;
-    let path = ctl_dir()?.join("cmd.json");
-    match fs::read_to_string(&path) {
-        Ok(text) => {
-            fs::remove_file(&path)?;
-            Ok(Some(text))
-        }
+fn read_and_consume_cmd(path: &Path) -> Result<Option<String>, AppError> {
+    match fs::read_to_string(path) {
+        Ok(text) => match fs::remove_file(path) {
+            Ok(()) => Ok(Some(text)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Some(text)),
+            Err(err) => Err(AppError::from(err)),
+        },
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(AppError::from(err)),
     }
+}
+
+fn wait_for_cmd(
+    path: &Path,
+    generation: &AtomicU64,
+    my_gen: u64,
+    timeout: Duration,
+    poll_interval: Duration,
+) -> Result<Option<String>, AppError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if generation.load(Ordering::SeqCst) != my_gen {
+            return Ok(None);
+        }
+        if let Some(cmd) = read_and_consume_cmd(path)? {
+            return Ok(Some(cmd));
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return Ok(None);
+        }
+        let remaining = deadline.saturating_duration_since(now);
+        std::thread::sleep(poll_interval.min(remaining));
+    }
+}
+
+/// Interactive mode: long-polls on a native Rust thread for the next command
+/// written by the verify CLI to `<ctl>/cmd.json` (#228).
+///
+/// Waiting in the host process instead of a JS `setTimeout` loop keeps command
+/// delivery working when WKWebView throttles or suspends `DOMTimer` while the
+/// window is occluded, on another Space, or when the display is off: resolving
+/// the async IPC call invokes `WKWebView evaluateJavaScript:`, waking WebContent
+/// directly from the host.
+#[tauri::command]
+pub async fn smoke_ctl_poll(
+    state: tauri::State<'_, SmokeCtlState>,
+) -> Result<Option<String>, AppError> {
+    require_smoke_mode()?;
+    let path = ctl_dir()?.join("cmd.json");
+    let my_gen = state.next_generation();
+    let generation = state.generation_handle();
+    tauri::async_runtime::spawn_blocking(move || {
+        wait_for_cmd(
+            &path,
+            &generation,
+            my_gen,
+            CTL_LONG_POLL_TIMEOUT,
+            CTL_POLL_INTERVAL,
+        )
+    })
+    .await
+    .map_err(|e| AppError::new(ErrorKind::Io, format!("smoke_ctl_poll task failed: {e}")))?
+}
+
+/// Interactive mode: host-side timer replacement for `setTimeout` inside the
+/// interactive driver so `waitFor` and backoff are unaffected by WKWebView
+/// background timer throttling (#228).
+#[tauri::command]
+pub async fn smoke_ctl_sleep(ms: u64) -> Result<(), AppError> {
+    require_smoke_mode()?;
+    let clamped = ms.clamp(1, CTL_SLEEP_MAX_MS);
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::sleep(Duration::from_millis(clamped));
+    })
+    .await
+    .map_err(|e| AppError::new(ErrorKind::Io, format!("smoke_ctl_sleep task failed: {e}")))?;
+    Ok(())
 }
 
 /// Interactive mode: publishes the result of the last command to `<ctl>/reply.json`.
@@ -624,5 +803,62 @@ mod tests {
     fn smoke_marker_is_non_empty_ascii() {
         assert!(SMOKE_BINARY_MARKER.is_ascii());
         assert!(!SMOKE_BINARY_MARKER.is_empty());
+    }
+
+    #[test]
+    fn wait_for_cmd_consumes_file_written_while_waiting() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cmd_path = dir.path().join("cmd.json");
+        let state = SmokeCtlState::new();
+        let my_gen = state.next_generation();
+        let gen_handle = state.generation_handle();
+
+        let writer_path = cmd_path.clone();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(25));
+            fs::write(&writer_path, r#"{"id":"1","op":"doctor"}"#).expect("write cmd");
+        });
+
+        let got = wait_for_cmd(
+            &cmd_path,
+            &gen_handle,
+            my_gen,
+            Duration::from_secs(2),
+            Duration::from_millis(10),
+        )
+        .expect("wait_for_cmd");
+        writer.join().expect("writer join");
+
+        assert_eq!(got.as_deref(), Some(r#"{"id":"1","op":"doctor"}"#));
+        assert!(!cmd_path.exists(), "cmd.json should be removed once consumed");
+    }
+
+    #[test]
+    fn wait_for_cmd_exits_when_superseded_by_newer_generation() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cmd_path = dir.path().join("cmd.json");
+        let state = SmokeCtlState::new();
+        let old_gen = state.next_generation();
+        let gen_handle = state.generation_handle();
+
+        let bumper = state.generation_handle();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            bumper.fetch_add(1, Ordering::SeqCst);
+        });
+
+        let start = Instant::now();
+        let got = wait_for_cmd(
+            &cmd_path,
+            &gen_handle,
+            old_gen,
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+        )
+        .expect("wait_for_cmd");
+        t.join().expect("bumper join");
+
+        assert_eq!(got, None);
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 }
