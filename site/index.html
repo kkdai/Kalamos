@@ -230,6 +230,21 @@
               <p><strong>File &gt; New from Template…</strong> turns a <code>.md</code> template into a new document, filling in <code>{{title}}</code>, <code>{{date}}</code> and a file name like <code>2026-12-06-hello-world.md</code>. Existing files are never overwritten.</p>
             </div>
           </div>
+          <div class="pillars-grid pillars-grid--three">
+            <div class="pillar">
+              <h3>Slash Insert Menu</h3>
+              <p>Type <code>/</code> at the start of an empty line and search, such as <code>/table</code>, <code>/code</code> or <code>/math</code>, to insert headings, lists, tables, code blocks, math, Mermaid diagrams, templates and code snippets. One <kbd>Cmd+Z</kbd> undoes it, and you can turn it off in Preferences.</p>
+              <img src="assets/screenshots/slash-menu.png" alt="Kalamos slash insert menu listing headings, lists and quotes after typing / on an empty line" width="1200" height="950" loading="lazy" style="width:100%;height:auto;margin-top:12px;border-radius:10px" />
+            </div>
+            <div class="pillar">
+              <h3>Links Follow Renames</h3>
+              <p>Rename a note, image or folder in the sidebar and Kalamos lists the links in other notes that point to it (old → new). You confirm before anything changes.</p>
+            </div>
+            <div class="pillar">
+              <h3>Code Snippets from Your Repo</h3>
+              <p>Quote lines from a local source file in a code block. When the file changes you get a prompt and press Update yourself; Kalamos never rewrites your document on its own.</p>
+            </div>
+          </div>
           <p class="pillars-note">Startup is faster too: math, diagrams, and export modules now load only when needed, cutting the main bundle loaded at launch from about 970&nbsp;kB to about 390&nbsp;kB.</p>
         </div>
       </section>
@@ -243,7 +258,8 @@
             <p class="section-desc">
               Press <kbd>Cmd+Opt+T</kbd> to pick dimensions from a visual grid, or type <code>|a|b|</code> and hit
               Enter. Edit cells in place, drag column borders, and reshape rows or alignment from a floating toolbar
-              that never covers your text.
+              that never covers your text. Sort any column ascending or descending from the toolbar: numbers, dates and
+              text, with blank cells always last and one <kbd>Cmd+Z</kbd> to undo.
             </p>
           </div>
           <div class="showcase-media">
@@ -334,7 +350,8 @@
             <h2 class="section-title">Calm syntax highlighting for 100+ languages</h2>
             <p class="section-desc">
               Write technical posts and specifications with low-saturation syntax colors matched to your paper theme,
-              bundled JetBrains Mono ligatures, and toggleable line numbers via <kbd>Cmd+Opt+L</kbd>.
+              bundled JetBrains Mono ligatures, and toggleable line numbers via <kbd>Cmd+Opt+L</kbd>. A toolbar appears when the
+              cursor is in a block, so you never have to remember the info-string syntax.
             </p>
           </div>
           <div class="showcase-media">
@@ -347,11 +364,25 @@
               </div>
               <img
                 src="assets/screenshots/code-blocks.png"
-                alt="Kalamos fenced code blocks in Rust and TypeScript with syntax highlighting and line numbers enabled"
+                alt="Kalamos code block toolbar showing language, file name, highlight, added and removed line buttons, with a highlighted line and green and red diff lines"
                 width="1920"
                 height="1400"
                 loading="lazy"
               />
+            </div>
+          </div>
+          <div class="showcase-notes">
+            <div class="showcase-note">
+              <strong>Toolbar, no syntax to remember</strong>
+              <span>Switch language, set a file name, highlight lines (or click a line number) and mark lines as added or removed. Copy gives you clean code without the markers. Every action undoes with one Cmd+Z, and PDF export keeps the file name and highlights.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>Quote a local source file</strong>
+              <span>Use Paragraph &gt; Insert Code Snippet… (or type /snippet), search your folder, and drag across the lines you want. Kalamos remembers the file and line range.</span>
+            </div>
+            <div class="showcase-note">
+              <strong>You decide when to update</strong>
+              <span>If the source file changes, the block says “Source file changed”. Press “Update from source” to refresh it (undoable). Your document is never rewritten automatically.</span>
             </div>
           </div>
         </div>
@@ -496,7 +527,7 @@
               <p>
                 Open any local folder (<kbd>Cmd+Shift+O</kbd>) to browse via File Tree, File List, or live Outline
                 navigation — fully compatible with iCloud Drive and Dropbox folders. Track reader-visible CJK + Latin
-                word counts, reading time, and live selection stats in the status bar.
+                word counts, reading time, and live selection stats in the status bar. Rename a file in the sidebar and Kalamos offers to update the links that point to it in other notes.
               </p>
               <ul class="feature-tags">
                 <li>File Tree &amp; List</li>
