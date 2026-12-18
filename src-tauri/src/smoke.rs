@@ -58,6 +58,7 @@ const ENV_SMOKE_SECONDARY_EXPECTED: &str = "KALAMOS_SMOKE_SECONDARY_EXPECTED";
 const ENV_SMOKE_PASTE_HTML: &str = "KALAMOS_SMOKE_PASTE_HTML";
 const ENV_SMOKE_PASTE_PLAIN: &str = "KALAMOS_SMOKE_PASTE_PLAIN";
 const ENV_SMOKE_CTL_DIR: &str = "KALAMOS_SMOKE_CTL_DIR";
+const ENV_SMOKE_RUN_ID: &str = "KALAMOS_SMOKE_RUN_ID";
 
 const EARLY_ERROR_COLLECTOR_JS: &str = r#"
 (() => {
@@ -391,6 +392,7 @@ pub struct SmokeConfig {
     pub mode: String,
     pub phase: u32,
     pub pid: u32,
+    pub run_id: String,
     pub primary_file: String,
     pub secondary_file: String,
     pub pdf_out: String,
@@ -455,6 +457,7 @@ pub fn smoke_get_config() -> Result<SmokeConfig, AppError> {
         mode,
         phase,
         pid: std::process::id(),
+        run_id: std::env::var(ENV_SMOKE_RUN_ID).unwrap_or_default(),
         primary_file: std::env::var(ENV_SMOKE_PRIMARY_FILE).unwrap_or_default(),
         secondary_file: std::env::var(ENV_SMOKE_SECONDARY_FILE).unwrap_or_default(),
         pdf_out: std::env::var(ENV_SMOKE_PDF_OUT).unwrap_or_default(),
@@ -689,20 +692,77 @@ fn ctl_dir() -> Result<PathBuf, AppError> {
         })
 }
 
-fn read_and_consume_cmd(path: &Path) -> Result<Option<String>, AppError> {
-    match fs::read_to_string(path) {
-        Ok(text) => match fs::remove_file(path) {
-            Ok(()) => Ok(Some(text)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Some(text)),
-            Err(err) => Err(AppError::from(err)),
-        },
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(AppError::from(err)),
+fn require_run_id() -> Result<String, AppError> {
+    std::env::var(ENV_SMOKE_RUN_ID)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorKind::PermissionDenied,
+                "KALAMOS_SMOKE_RUN_ID is not set",
+            )
+        })
+}
+
+fn write_ctl_reply_raw(ctl_dir: &Path, reply_json: &str) -> Result<(), AppError> {
+    fs::create_dir_all(ctl_dir)?;
+    let tmp = ctl_dir.join("reply.json.tmp");
+    fs::write(&tmp, reply_json.as_bytes())?;
+    fs::rename(&tmp, ctl_dir.join("reply.json"))?;
+    Ok(())
+}
+
+fn poll_ctl_command(ctl_dir: &Path, expected_run_id: &str) -> Result<Option<String>, AppError> {
+    let path = ctl_dir.join("cmd.json");
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => {
+            match fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(AppError::from(err)),
+            }
+            text
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(AppError::from(err)),
+    };
+
+    let parsed: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(err) => {
+            log_event(&format!(
+                "smoke_ctl_poll rejected malformed JSON command: {err}"
+            ));
+            return Ok(None);
+        }
+    };
+
+    let cmd_run_id = parsed.get("runId").and_then(|v| v.as_str());
+    if cmd_run_id != Some(expected_run_id) {
+        let actual = cmd_run_id.unwrap_or("<missing>");
+        let msg = format!(
+            "runId mismatch: app expects '{expected_run_id}', command carried '{actual}'"
+        );
+        log_event(&format!("smoke_ctl_poll rejected command: {msg}"));
+        if let Some(cmd_id) = parsed.get("id").and_then(|v| v.as_str()) {
+            let reject = serde_json::json!({
+                "id": cmd_id,
+                "runId": expected_run_id,
+                "ok": false,
+                "error": msg,
+            });
+            let _ = write_ctl_reply_raw(ctl_dir, &reject.to_string());
+        }
+        return Ok(None);
     }
+
+    Ok(Some(text))
 }
 
 fn wait_for_cmd(
-    path: &Path,
+    ctl_dir: &Path,
+    expected_run_id: &str,
     generation: &AtomicU64,
     my_gen: u64,
     timeout: Duration,
@@ -713,7 +773,7 @@ fn wait_for_cmd(
         if generation.load(Ordering::SeqCst) != my_gen {
             return Ok(None);
         }
-        if let Some(cmd) = read_and_consume_cmd(path)? {
+        if let Some(cmd) = poll_ctl_command(ctl_dir, expected_run_id)? {
             return Ok(Some(cmd));
         }
         let now = Instant::now();
@@ -725,8 +785,33 @@ fn wait_for_cmd(
     }
 }
 
+fn write_ctl_reply(
+    ctl_dir: &Path,
+    expected_run_id: &str,
+    reply_json: &str,
+) -> Result<(), AppError> {
+    let parsed: serde_json::Value = serde_json::from_str(reply_json).map_err(|err| {
+        AppError::new(
+            ErrorKind::InvalidPath,
+            format!("smoke_ctl_reply received malformed JSON: {err}"),
+        )
+    })?;
+    let reply_run_id = parsed.get("runId").and_then(|v| v.as_str());
+    if reply_run_id != Some(expected_run_id) {
+        let actual = reply_run_id.unwrap_or("<missing>");
+        return Err(AppError::new(
+            ErrorKind::PermissionDenied,
+            format!(
+                "smoke_ctl_reply refused reply with mismatched runId: expected '{expected_run_id}', got '{actual}'"
+            ),
+        ));
+    }
+    write_ctl_reply_raw(ctl_dir, reply_json)
+}
+
 /// Interactive mode: long-polls on a native Rust thread for the next command
-/// written by the verify CLI to `<ctl>/cmd.json` (#228).
+/// written by the verify CLI to `<ctl>/cmd.json`, rejecting any command whose
+/// `runId` does not match `KALAMOS_SMOKE_RUN_ID` (#228, #230).
 ///
 /// Waiting in the host process instead of a JS `setTimeout` loop keeps command
 /// delivery working when WKWebView throttles or suspends `DOMTimer` while the
@@ -738,12 +823,14 @@ pub async fn smoke_ctl_poll(
     state: tauri::State<'_, SmokeCtlState>,
 ) -> Result<Option<String>, AppError> {
     require_smoke_mode()?;
-    let path = ctl_dir()?.join("cmd.json");
+    let dir = ctl_dir()?;
+    let expected = require_run_id()?;
     let my_gen = state.next_generation();
     let generation = state.generation_handle();
     tauri::async_runtime::spawn_blocking(move || {
         wait_for_cmd(
-            &path,
+            &dir,
+            &expected,
             &generation,
             my_gen,
             CTL_LONG_POLL_TIMEOUT,
@@ -769,16 +856,14 @@ pub async fn smoke_ctl_sleep(ms: u64) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Interactive mode: publishes the result of the last command to `<ctl>/reply.json`.
+/// Interactive mode: publishes the result of the last command to `<ctl>/reply.json`,
+/// verifying its `runId` matches `KALAMOS_SMOKE_RUN_ID`.
 #[tauri::command]
 pub fn smoke_ctl_reply(reply_json: String) -> Result<(), AppError> {
     require_smoke_mode()?;
     let dir = ctl_dir()?;
-    fs::create_dir_all(&dir)?;
-    let tmp = dir.join("reply.json.tmp");
-    fs::write(&tmp, reply_json.as_bytes())?;
-    fs::rename(&tmp, dir.join("reply.json"))?;
-    Ok(())
+    let expected = require_run_id()?;
+    write_ctl_reply(&dir, &expected, &reply_json)
 }
 
 #[cfg(test)]
@@ -806,7 +891,7 @@ mod tests {
     }
 
     #[test]
-    fn wait_for_cmd_consumes_file_written_while_waiting() {
+    fn wait_for_cmd_consumes_matching_run_id_written_while_waiting() {
         let dir = tempfile::tempdir().expect("tempdir");
         let cmd_path = dir.path().join("cmd.json");
         let state = SmokeCtlState::new();
@@ -816,11 +901,16 @@ mod tests {
         let writer_path = cmd_path.clone();
         let writer = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(25));
-            fs::write(&writer_path, r#"{"id":"1","op":"doctor"}"#).expect("write cmd");
+            fs::write(
+                &writer_path,
+                r#"{"id":"1","runId":"run-alpha","op":"doctor"}"#,
+            )
+            .expect("write cmd");
         });
 
         let got = wait_for_cmd(
-            &cmd_path,
+            dir.path(),
+            "run-alpha",
             &gen_handle,
             my_gen,
             Duration::from_secs(2),
@@ -829,14 +919,69 @@ mod tests {
         .expect("wait_for_cmd");
         writer.join().expect("writer join");
 
-        assert_eq!(got.as_deref(), Some(r#"{"id":"1","op":"doctor"}"#));
+        assert_eq!(
+            got.as_deref(),
+            Some(r#"{"id":"1","runId":"run-alpha","op":"doctor"}"#)
+        );
         assert!(!cmd_path.exists(), "cmd.json should be removed once consumed");
+    }
+
+    #[test]
+    fn wait_for_cmd_rejects_mismatched_run_id_and_keeps_waiting_for_valid_cmd() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let ctl_dir = dir.path().to_path_buf();
+        let state = SmokeCtlState::new();
+        let my_gen = state.next_generation();
+        let gen_handle = state.generation_handle();
+
+        let writer_dir = ctl_dir.clone();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            fs::write(
+                writer_dir.join("cmd.json"),
+                r#"{"id":"bad-1","runId":"run-beta","op":"type","args":{"text":"intruder"}}"#,
+            )
+            .expect("write bad cmd");
+            // Wait until the rejected command is consumed and a rejection reply is written.
+            let wait_deadline = Instant::now() + Duration::from_secs(1);
+            while !writer_dir.join("reply.json").exists() && Instant::now() < wait_deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let reject_raw =
+                fs::read_to_string(writer_dir.join("reply.json")).expect("rejection reply");
+            let reject: serde_json::Value = serde_json::from_str(&reject_raw).expect("reply json");
+            assert_eq!(reject["id"], "bad-1");
+            assert_eq!(reject["runId"], "run-alpha");
+            assert_eq!(reject["ok"], false);
+            assert!(reject["error"].as_str().unwrap().contains("runId mismatch"));
+
+            fs::write(
+                writer_dir.join("cmd.json"),
+                r#"{"id":"good-1","runId":"run-alpha","op":"state"}"#,
+            )
+            .expect("write good cmd");
+        });
+
+        let got = wait_for_cmd(
+            &ctl_dir,
+            "run-alpha",
+            &gen_handle,
+            my_gen,
+            Duration::from_secs(2),
+            Duration::from_millis(10),
+        )
+        .expect("wait_for_cmd");
+        writer.join().expect("writer join");
+
+        assert_eq!(
+            got.as_deref(),
+            Some(r#"{"id":"good-1","runId":"run-alpha","op":"state"}"#)
+        );
     }
 
     #[test]
     fn wait_for_cmd_exits_when_superseded_by_newer_generation() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let cmd_path = dir.path().join("cmd.json");
         let state = SmokeCtlState::new();
         let old_gen = state.next_generation();
         let gen_handle = state.generation_handle();
@@ -849,7 +994,8 @@ mod tests {
 
         let start = Instant::now();
         let got = wait_for_cmd(
-            &cmd_path,
+            dir.path(),
+            "run-alpha",
             &gen_handle,
             old_gen,
             Duration::from_secs(5),
@@ -860,5 +1006,88 @@ mod tests {
 
         assert_eq!(got, None);
         assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn ctl_poll_accepts_matching_run_id_and_consumes_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = serde_json::json!({
+            "id": "cmd-1",
+            "runId": "run-alpha",
+            "op": "state",
+            "args": {}
+        });
+        fs::write(dir.path().join("cmd.json"), cmd.to_string()).unwrap();
+
+        let polled = poll_ctl_command(dir.path(), "run-alpha").unwrap();
+        assert!(polled.is_some());
+        assert!(!dir.path().join("cmd.json").exists());
+        assert_eq!(poll_ctl_command(dir.path(), "run-alpha").unwrap(), None);
+    }
+
+    #[test]
+    fn ctl_poll_rejects_mismatched_or_missing_run_id_without_delivering() {
+        let dir = tempfile::tempdir().unwrap();
+        let wrong = serde_json::json!({
+            "id": "cmd-2",
+            "runId": "run-beta",
+            "op": "type",
+            "args": { "text": "intruder" }
+        });
+        fs::write(dir.path().join("cmd.json"), wrong.to_string()).unwrap();
+
+        // Must NOT return the command to the JS driver.
+        assert_eq!(poll_ctl_command(dir.path(), "run-alpha").unwrap(), None);
+        assert!(!dir.path().join("cmd.json").exists());
+
+        // Must write a rejection reply stamped with the app's own runId so the caller fails fast.
+        let reply_raw = fs::read_to_string(dir.path().join("reply.json")).unwrap();
+        let reply: serde_json::Value = serde_json::from_str(&reply_raw).unwrap();
+        assert_eq!(reply["id"], "cmd-2");
+        assert_eq!(reply["runId"], "run-alpha");
+        assert_eq!(reply["ok"], false);
+        assert!(reply["error"].as_str().unwrap().contains("runId mismatch"));
+
+        // Missing runId is also rejected.
+        fs::remove_file(dir.path().join("reply.json")).unwrap();
+        let missing = serde_json::json!({
+            "id": "cmd-3",
+            "op": "key",
+            "args": { "key": "Escape" }
+        });
+        fs::write(dir.path().join("cmd.json"), missing.to_string()).unwrap();
+        assert_eq!(poll_ctl_command(dir.path(), "run-alpha").unwrap(), None);
+        let reply2: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.path().join("reply.json")).unwrap())
+                .unwrap();
+        assert_eq!(reply2["ok"], false);
+        assert_eq!(reply2["runId"], "run-alpha");
+    }
+
+    #[test]
+    fn ctl_reply_enforces_matching_run_id() {
+        let dir = tempfile::tempdir().unwrap();
+
+        let bad = serde_json::json!({
+            "id": "cmd-1",
+            "runId": "run-beta",
+            "ok": true,
+            "result": {}
+        });
+        assert!(write_ctl_reply(dir.path(), "run-alpha", &bad.to_string()).is_err());
+        assert!(!dir.path().join("reply.json").exists());
+
+        let missing = serde_json::json!({ "id": "cmd-1", "ok": true, "result": {} });
+        assert!(write_ctl_reply(dir.path(), "run-alpha", &missing.to_string()).is_err());
+        assert!(!dir.path().join("reply.json").exists());
+
+        let good = serde_json::json!({
+            "id": "cmd-1",
+            "runId": "run-alpha",
+            "ok": true,
+            "result": {}
+        });
+        write_ctl_reply(dir.path(), "run-alpha", &good.to_string()).unwrap();
+        assert!(dir.path().join("reply.json").exists());
     }
 }

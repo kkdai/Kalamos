@@ -85,10 +85,14 @@ test("diagnoseTimeout pinpoints command-not-consumed, awaiting-handler-reply, an
     const replyPath = join(dir, "reply.json");
 
     // 1. cmd.json still on disk -> command was never consumed by the in-app driver
-    writeFileSync(cmdPath, JSON.stringify({ id: "cmd-1", op: "doctor" }));
+    writeFileSync(
+      cmdPath,
+      JSON.stringify({ id: "cmd-1", runId: "run-alpha", op: "doctor" }),
+    );
     const notConsumed = diagnoseTimeout({
       op: "doctor",
       id: "cmd-1",
+      runId: "run-alpha",
       timeoutMs: 8000,
       pid: 99999,
       pidAlive: true,
@@ -98,6 +102,8 @@ test("diagnoseTimeout pinpoints command-not-consumed, awaiting-handler-reply, an
       processInfo: "99999 Ss 0.0 02:00",
     });
     assert.equal(notConsumed.details.stuckAt, "command-not-consumed");
+    assert.equal(notConsumed.details.runId, "run-alpha");
+    assert.equal(notConsumed.details.ctlDir, dir);
     assert.equal(notConsumed.details.cmdPending, true);
     assert.equal(notConsumed.details.replyPresent, false);
     assert.match(notConsumed.message, /cmd\.json was never consumed/);

@@ -214,6 +214,7 @@
           mode: config.mode,
           pid: config.pid,
           appNapDisabled: Boolean(config.appNapDisabled),
+          runId: config.runId,
           frontendReady: ready,
           editorMounted: Boolean(editorEl()),
           title: rect.title,
@@ -318,22 +319,43 @@
   }
 
   async function loop() {
+    let expectedRunId = null;
     for (;;) {
       try {
-        // `smoke_ctl_poll` long-polls on a Rust thread (up to 25 s) so we do
-        // not rely on WebKit's `setTimeout` while idle (#228).
+        if (!expectedRunId) {
+          const cfg = await invoke("smoke_get_config");
+          expectedRunId = cfg?.runId || null;
+        }
+        // `smoke_ctl_poll` long-polls on a Rust thread (up to 25 s) and
+        // validates `runId` so we do not rely on WebKit's `setTimeout` while
+        // idle (#228, #230).
         const raw = await invoke("smoke_ctl_poll");
         if (!raw) continue;
         const cmd = JSON.parse(raw);
         let reply;
-        try {
-          reply = { id: cmd.id, ok: true, result: await handle(cmd) };
-        } catch (err) {
+        if (!expectedRunId || cmd.runId !== expectedRunId) {
           reply = {
             id: cmd.id,
+            runId: expectedRunId ?? "",
             ok: false,
-            error: err instanceof Error ? err.message : String(err),
+            error: `runId mismatch: driver expects '${expectedRunId ?? "<unset>"}', command carried '${cmd.runId ?? "<missing>"}'`,
           };
+        } else {
+          try {
+            reply = {
+              id: cmd.id,
+              runId: expectedRunId,
+              ok: true,
+              result: await handle(cmd),
+            };
+          } catch (err) {
+            reply = {
+              id: cmd.id,
+              runId: expectedRunId,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            };
+          }
         }
         await invoke("smoke_ctl_reply", { replyJson: JSON.stringify(reply) });
       } catch (err) {
