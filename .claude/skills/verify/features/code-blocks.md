@@ -24,7 +24,7 @@ The user writes a fenced block, clicks into it, and uses the toolbar above it (o
 5. Highlight / diff: `v click --selector '[data-action=highlight]'` (the caret line), `v click --selector '[data-action=diffAdd]'`. In a `json` block the diff buttons are disabled (no comment syntax): use a `diff` block.
 6. Line numbers: with the caret in a block every line shows a number; click one (`v click --selector '.k-codeblock-line-numbered'`) to start or toggle its highlight.
 7. `v read-doc` shows the Markdown; `v screenshot code-block` shows the rendered block.
-8. Copy: `v click --selector '[data-action=copy]'`, `v wait --status-includes <copied text>`. The real OS clipboard cannot be read by the harness: state only the status bar message.
+8. Copy: the message is transient, so wait for it right after the click: `v click --selector '[data-action=copy]'`, then `v wait --status-includes '已複製程式碼'` (zh-TW; `Code copied` in en; the app locale follows the system, so check the screenshot's status bar first). Take the screenshot immediately after the wait; a `v state` a second later already shows an empty status. The clipboard is the real OS pasteboard, so read it with `pbpaste` (run `pbpaste > backup` first and `pbcopy < backup` afterwards; it is the user's clipboard). Use a non-`diff` block (e.g. `go`) with a `// [!code --]` line and expect the copied text to omit the marker; in a `diff` block a leading `-`/`+` is real content and is copied.
 
 ## Gotchas
 
