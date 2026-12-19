@@ -302,6 +302,49 @@ export function checkNoScreencapture(file, text, today = new Date()) {
   return out;
 }
 
+const FOCUS_STEAL_FIX =
+  "Use `v focus` / `v blur` (verify skill: synthetic window focus/visibilitychange/blur inside the WebView) instead of bringing an app to the foreground with AppleScript (#244)";
+
+/**
+ * Bringing the smoke app (or Finder) to the foreground with osascript
+ * (`activate` / `frontmost`) steals OS keyboard focus from the user and can
+ * route real keystrokes into the test app (#244, #238 false positive).
+ * @returns {Violation[]}
+ */
+export function checkNoOsascriptFocus(file, text, today = new Date()) {
+  const out = [];
+  const matches = [...text.matchAll(/(?<![-\w])osascript(?![-\w])/gi)];
+  if (matches.length === 0) return out;
+  const isDoc = file.endsWith(".md");
+  const fileHasFocusVerb = !isDoc && /\b(activate|frontmost)\b/i.test(text);
+  const flaggedLines = new Set();
+  for (let i = 0; i < matches.length; i += 1) {
+    const m = matches[i];
+    const line = lineOf(text, m.index);
+    if (flaggedLines.has(line)) continue;
+    const nextStart = matches[i + 1]?.index ?? text.length;
+    const end = Math.min(nextStart, m.index + 400);
+    // Stop at the first blank line so unrelated prose paragraphs don't pair up.
+    const rawSlice = text.slice(m.index, end);
+    const blankIdx = rawSlice.search(/\r?\n\s*\r?\n/);
+    const slice = blankIdx === -1 ? rawSlice : rawSlice.slice(0, blankIdx);
+    const hit = slice.match(/\b(activate|frontmost)\b/i);
+    if (!hit && !fileHasFocusVerb) continue;
+    flaggedLines.add(line);
+    const verb = hit ? hit[1].toLowerCase() : "activate/frontmost";
+    const v = withException(
+      "no-osascript-focus",
+      file,
+      text,
+      m.index,
+      `osascript with "${verb}" steals OS focus from the user and can inject real keystrokes into the test app. ${FOCUS_STEAL_FIX}`,
+      today,
+    );
+    if (v) out.push(v);
+  }
+  return out;
+}
+
 const AUTOCOMPLETE_FIX =
   "Register the source's accept keys with acceptCompletionOn() from src/editor/autocomplete-accept.ts (CodeMirror's own accept and ↑/↓ ignore keys for 75 ms after the menu opens)";
 
@@ -386,10 +429,19 @@ export function checkRepo(root = ".", today = new Date()) {
       /\.(mjs|js|cjs|ts|sh|py)$/.test(f),
     ),
   ];
+  const toolAndSkillDocs = [
+    ...toolFiles,
+    ...walk(join(root, "scripts"), (f) => f.endsWith(".md")),
+    ...walk(join(root, ".claude/skills"), (f) => f.endsWith(".md")),
+  ];
   for (const p of toolFiles) {
     // The rule defines the word it forbids.
     if (rel(p) === "scripts/check-rules.mjs") continue;
     out.push(...checkNoScreencapture(rel(p), readFileSync(p, "utf8"), today));
+  }
+  for (const p of toolAndSkillDocs) {
+    if (rel(p) === "scripts/check-rules.mjs") continue;
+    out.push(...checkNoOsascriptFocus(rel(p), readFileSync(p, "utf8"), today));
   }
   for (const p of nodeFiles) {
     // This rule's own fixtures contain the bad code on purpose.
