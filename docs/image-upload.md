@@ -4,6 +4,18 @@ Kalamos 透過「自訂上傳指令」把本機圖片上傳到圖床，成功後
 做法與 Typora / PicGo 的「Custom Command」相同：Kalamos 執行你指定的程式，把圖片路徑當參數傳進去，
 程式在 stdout 每行印出一個網址。
 
+## 貼上圖片存放資料夾（`imageSaveDir`）
+
+在 **偏好設定 → 圖片 → 貼上圖片存放資料夾**（`settings.json` 中的 `imageSaveDir`，預設空字串）可指定貼上或拖放圖片時的本機存放位置：
+
+- **留空（預設）**：存到目前文件旁的 `assets/` 資料夾。
+- **相對路徑**：相對於目前文件所在的資料夾，例如 Jekyll 部落格文章在 `_posts/` 時可填 `../images`（或 `img`、`./assets/posts`）。
+- **絕對路徑與 `~`**：例如 `/path/to/blog/images`、`C:\blog\images` 或 `~/blog/images`；目標資料夾不存在時會自動建立，同名檔案不覆蓋（自動加上 `-1`、`-2` 後綴）。
+- **連結格式**：插入文件的 Markdown 連結一律計算為**從目前文件到圖片的相對路徑**（以 `/` 分隔並編碼空白與括號，例如 `../images/pasted-....png`），編輯器立即預覽、匯出 HTML／PDF 也正常顯示；只有像 Windows 不同磁碟機這類無法計算相對路徑的情況，才會寫入絕對路徑。
+- **未存檔的新文件**：必須先存檔取得文件路徑，才能貼上或拖放圖片（維持既有行為）。
+- **與「圖片根目錄（IM-04）」的差別**：「圖片根目錄（`imageRootDir` / `typora-root-url`）」只影響以 `/` 開頭的圖片路徑解析，不影響貼圖存放位置；兩者互不衝突。
+- **與 `uploadOnInsert` 搭配**：啟用「貼上或拖入圖片後立即上傳」時，圖片會先存進上述資料夾，再照既有流程上傳並換成遠端網址。
+
 ## 使用
 
 - **Cmd+Opt+U**：上傳圖片。
@@ -28,9 +40,10 @@ Kalamos 透過「自訂上傳指令」把本機圖片上傳到圖床，成功後
 
 | 鍵 | 型別 | 預設 | 說明 |
 | --- | --- | --- | --- |
+| `imageSaveDir` | 字串 | `""` | 貼上／拖放圖片存放資料夾（留空為文件旁的 `assets/`；支援相對路徑、絕對路徑與 `~`） |
 | `uploadCommand` | 字串或 `null` | `null` | 上傳程式。絕對路徑，或只寫名稱（會在 PATH、`/opt/homebrew/bin`、`/usr/local/bin` 尋找） |
 | `uploadArgs` | 字串陣列 | `[]` | 放在圖片路徑前面的固定參數 |
-| `uploadOnInsert` | 布林 | `false` | 貼上 / 拖放圖片並存進 `assets/` 後，立刻自動上傳並替換 |
+| `uploadOnInsert` | 布林 | `false` | 貼上 / 拖放圖片並存進本機資料夾（預設 `assets/`，或 `imageSaveDir`）後，立刻自動上傳並替換 |
 
 範例（PicGo CLI，`picgo upload <檔案…>`）：
 
