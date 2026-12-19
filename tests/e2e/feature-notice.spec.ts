@@ -303,3 +303,57 @@ test("#213 renders notice banner cleanly across all three built-in themes", asyn
     await context.close();
   }
 });
+
+test("#253 shows one-time startup notice when both imageSaveDir and uploadOnInsert are set", async ({
+  page,
+}) => {
+  await bootWithSeed(
+    page,
+    `import { seedMockSettings } from '/src/ipc.ts';
+     seedMockSettings({
+       theme: 'papyros',
+       imageSaveDir: '../images',
+       uploadOnInsert: true,
+       seenNotices: ['auto-pair-markdown'],
+     });`,
+  );
+
+  const banner = page.getByTestId("feature-notice-banner");
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveAttribute(
+    "data-notice-id",
+    "image-save-dir-overrides-upload",
+  );
+  await expect(page.getByTestId("feature-notice-message")).toContainText(
+    "貼上圖片存放資料夾",
+  );
+  await expect(page.getByTestId("feature-notice-disable")).toBeHidden();
+  await expect(page.getByTestId("feature-notice-prefs")).toHaveText(
+    "偏好設定 > 圖片",
+  );
+
+  // seenNotices written immediately, and uploadOnInsert is preserved.
+  const persisted = await withIpc<{
+    imageSaveDir?: string;
+    uploadOnInsert?: boolean;
+    seenNotices?: string[];
+  }>(page, "return await ipc.getSettings();");
+  expect(persisted.imageSaveDir).toBe("../images");
+  expect(persisted.uploadOnInsert).toBe(true);
+  expect(persisted.seenNotices).toContain("image-save-dir-overrides-upload");
+
+  // Preferences link opens Preferences > Images with the explanation visible.
+  await page.getByTestId("feature-notice-prefs").click();
+  await expect(page.getByTestId("pref-panel-images")).toBeVisible();
+  await expect(page.getByTestId("pref-upload-on-insert")).toBeChecked();
+  await expect(page.getByTestId("pref-upload-on-insert-hint")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("preferences")).toHaveCount(0);
+
+  await page.getByTestId("feature-notice-dismiss").click();
+  await expect(banner).toBeHidden();
+
+  // Relaunch stays silent.
+  await relaunchInPage(page);
+  await expect(page.getByTestId("feature-notice-banner")).toBeHidden();
+});

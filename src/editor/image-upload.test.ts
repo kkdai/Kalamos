@@ -429,4 +429,55 @@ describe("IM-05 app wiring (mock ipc)", () => {
       "text\n![](https://img.test/pasted.png)",
     );
   });
+
+  it("#253 skips uploadOnInsert when imageSaveDir is set (paste & drop), while manual upload still works", async () => {
+    app = createKalamosApp(document);
+    await app.init();
+    const postPath = "/tmp/kalamos-test/site/_posts/x.md";
+    seedMockUploadSettings("/tmp/kalamos-test/bin/picgo");
+    await setSettings({
+      ...(await getSettings()),
+      imageSaveDir: "../images",
+      uploadOnInsert: true,
+    });
+    seedMockFile(postPath, "# Post\n\n");
+    seedMockFile("/tmp/kalamos-test/drop/photo.png", "png");
+    await app.openDocument(postPath);
+    setMockDialogHandlers({});
+    setMockUploadHandler(async (paths) => ({
+      urls: paths.map(
+        (p) => `https://img.test/${p.split("/").pop() ?? "img.png"}`,
+      ),
+    }));
+
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "clip.png", {
+      type: "image/png",
+    });
+    expect(await app.insertPastedImages([file], "# Post\n\n".length)).toBe(
+      true,
+    );
+    expect(app.editor.getContent()).toMatch(
+      /^# Post\n\n!\[\]\(\.\.\/images\/pasted-\d{8}-\d{6}\.png\)$/,
+    );
+    expect(getMockUploadCalls()).toEqual([]);
+
+    // Dropping an image file also keeps relative link and skips auto-upload.
+    const posAfterPaste = app.editor.getContent().length;
+    expect(await app.dropImageFiles(["/tmp/kalamos-test/drop/photo.png"])).toBe(
+      true,
+    );
+    expect(app.editor.getContent().slice(posAfterPaste)).toContain(
+      "![](../images/photo.png)",
+    );
+    expect(getMockUploadCalls()).toEqual([]);
+
+    // Manual "Upload Images" command still uploads those local images (one call per image).
+    app.editor.setCursor(0);
+    expect(await app.uploadDocumentImages()).toBe(true);
+    const uploadedPaths = getMockUploadCalls().flat();
+    expect(uploadedPaths).toHaveLength(2);
+    expect(uploadedPaths).toContain("/tmp/kalamos-test/site/images/photo.png");
+    expect(app.editor.getContent()).toContain("https://img.test/photo.png");
+    expect(app.editor.getContent()).not.toContain("../images/");
+  });
 });

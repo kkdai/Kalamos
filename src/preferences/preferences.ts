@@ -940,6 +940,36 @@ export function createPreferences(
     const saveLabel = saveRow.querySelector<HTMLLabelElement>(".k-pref-label");
     if (saveLabel) saveLabel.htmlFor = saveInput.id;
 
+    const uploadWhenCheck = checkbox(
+      "uploadOnInsert",
+      t("prefs.uploadOnInsert"),
+      "pref-upload-on-insert",
+    );
+    const uploadWhenInput = uploadWhenCheck.querySelector<HTMLInputElement>(
+      'input[type="checkbox"]',
+    );
+    const uploadWhenHint = el("div", "k-pref-hint");
+    uploadWhenHint.dataset.testid = "pref-upload-on-insert-hint";
+    const updateUploadWhenHint = (
+      saveDir: string | undefined,
+      uploadOnInsert: boolean,
+    ): void => {
+      const overridden = Boolean((saveDir ?? "").trim()) && uploadOnInsert;
+      uploadWhenHint.textContent = overridden
+        ? t("prefs.uploadOnInsertOverriddenHint")
+        : "";
+      uploadWhenHint.hidden = !overridden;
+    };
+    uploadWhenInput?.addEventListener("change", () => {
+      updateUploadWhenHint(
+        host.getValues().imageSaveDir,
+        uploadWhenInput.checked,
+      );
+    });
+    syncers.push((v) => {
+      updateUploadWhenHint(v.imageSaveDir, Boolean(v.uploadOnInsert));
+    });
+
     panel.append(
       saveRow,
       row(
@@ -948,14 +978,7 @@ export function createPreferences(
         shortcutLabel(t("prefs.imageRootHint")),
       ),
       row(t("prefs.uploader"), uploader, t("prefs.uploaderHint")),
-      row(
-        t("prefs.uploadWhen"),
-        checkbox(
-          "uploadOnInsert",
-          t("prefs.uploadOnInsert"),
-          "pref-upload-on-insert",
-        ),
-      ),
+      row(t("prefs.uploadWhen"), uploadWhenCheck, uploadWhenHint),
     );
     return panel;
   }

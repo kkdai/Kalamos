@@ -11,7 +11,7 @@ interface FeatureNoticeDefinition {
   prefsLinkKey: MessageKey;
   prefsTab: PreferencesTab;
   dismissKey: MessageKey;
-  disableKey: MessageKey;
+  disableKey?: MessageKey;
 }
 
 const FEATURE_NOTICES: Record<FeatureNoticeId, FeatureNoticeDefinition> = {
@@ -23,6 +23,14 @@ const FEATURE_NOTICES: Record<FeatureNoticeId, FeatureNoticeDefinition> = {
     prefsTab: "editor",
     dismissKey: "featureNotice.autoPairMarkdown.dismiss",
     disableKey: "featureNotice.autoPairMarkdown.disable",
+  },
+  "image-save-dir-overrides-upload": {
+    id: "image-save-dir-overrides-upload",
+    messageKey: "featureNotice.imageSaveDirOverridesUpload.message",
+    prefsHintKey: "featureNotice.imageSaveDirOverridesUpload.prefsHint",
+    prefsLinkKey: "featureNotice.imageSaveDirOverridesUpload.prefsLink",
+    prefsTab: "images",
+    dismissKey: "featureNotice.imageSaveDirOverridesUpload.dismiss",
   },
 };
 
@@ -210,7 +218,13 @@ export function createFeatureNoticeBanner(
     }
 
     dismissBtn.textContent = t(def.dismissKey);
-    disableBtn.textContent = t(def.disableKey);
+    if (def.disableKey) {
+      disableBtn.hidden = false;
+      disableBtn.textContent = t(def.disableKey);
+    } else {
+      disableBtn.hidden = true;
+      disableBtn.textContent = "";
+    }
   }
 
   function destroy(): void {

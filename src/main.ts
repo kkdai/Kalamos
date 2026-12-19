@@ -3404,6 +3404,7 @@ export function createKalamosApp(
     const settings = await refreshUploadSettings();
     if (
       settings.uploadOnInsert &&
+      !(settings.imageSaveDir ?? "").trim() &&
       lastError === null &&
       active === targetTab &&
       active.path === docPath
@@ -4266,10 +4267,16 @@ export function createKalamosApp(
         }
       }
       if (!destroyed) {
-        await persistEditorSettingPatch({
-          autoPairMarkdown: editor.isAutoPairMarkdown(),
-          seenNotices: noticeMigration.nextSeenNotices,
-        });
+        await persistEditorSettingPatch(
+          noticeMigration.enableAutoPairMarkdown
+            ? {
+                autoPairMarkdown: editor.isAutoPairMarkdown(),
+                seenNotices: noticeMigration.nextSeenNotices,
+              }
+            : {
+                seenNotices: noticeMigration.nextSeenNotices,
+              },
+        );
       }
     }
     // #67: listen first, then take what the OS queued before we were ready —
