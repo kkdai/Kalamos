@@ -7,6 +7,7 @@ import {
   checkHostPathInPlatformFunction,
   checkImeKeydown,
   checkLangMarkdownUse,
+  checkNoOsascriptFocus,
   checkNoScreencapture,
   checkNoWallClockWait,
   checkRepo,
@@ -176,6 +177,71 @@ test("no-screen-capture needs a human-approved exception", () => {
 test("the repo itself has no screencapture in scripts/ or .claude/skills/", () => {
   assert.deepEqual(
     checkRepo(".", TODAY).filter((v) => v.rule === "no-screen-capture"),
+    [],
+  );
+});
+
+// --- no-osascript-focus: the steps removed by #244 ---
+const OSASCRIPT_ACTIVATE_AT_236 = `Make a real focus change: \`osascript -e 'tell application "Finder" to activate'\``;
+const OSASCRIPT_FRONTMOST_AT_236 = `then \`osascript -e "tell application \\"System Events\\" to set frontmost of (first process whose unix id is <pid>) to true"\``;
+const OSASCRIPT_SCRIPT_CALL = `function focusApp(pid) {
+  spawnSync("osascript", [
+    "-e",
+    \`tell application "System Events" to set frontmost of (first process whose unix id is \${pid}) to true\`,
+  ]);
+}`;
+
+test("past mistake (#244): verify feature docs and scripts used osascript activate/frontmost and stole OS focus", () => {
+  for (const [file, text] of [
+    [
+      ".claude/skills/verify/features/code-snippets.md",
+      OSASCRIPT_ACTIVATE_AT_236,
+    ],
+    [
+      ".claude/skills/verify/features/code-snippets.md",
+      OSASCRIPT_FRONTMOST_AT_236,
+    ],
+    ["scripts/smoke-macos.mjs", OSASCRIPT_SCRIPT_CALL],
+  ]) {
+    const v = checkNoOsascriptFocus(file, text, TODAY);
+    assert.equal(v.length, 1, file);
+    assert.equal(v[0].rule, "no-osascript-focus");
+    assert.match(v[0].message, /v focus/);
+  }
+});
+
+test("no-osascript-focus allows unrelated osascript and rule-id prose, and requires a human-approved exception", () => {
+  assert.deepEqual(
+    checkNoOsascriptFocus(
+      "scripts/notify.mjs",
+      `spawnSync("osascript", ["-e", 'display notification "done"']);`,
+      TODAY,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    checkNoOsascriptFocus(
+      ".claude/skills/verify/SKILL.md",
+      "Never activate or set frontmost via AppleScript (`no-osascript-focus`).",
+      TODAY,
+    ),
+    [],
+  );
+  const pending = `// rule-exception(no-osascript-focus): reason="x" expires=2027-01-01 approved-by=""\nspawnSync("osascript", ["-e", 'tell application "Finder" to activate']);`;
+  assert.equal(
+    checkNoOsascriptFocus("scripts/a.mjs", pending, TODAY).length,
+    1,
+  );
+  const approved = pending.replace(
+    'approved-by=""',
+    'approved-by="Dana Maintainer"',
+  );
+  assert.deepEqual(checkNoOsascriptFocus("scripts/a.mjs", approved, TODAY), []);
+});
+
+test("the repo itself has no osascript activate/frontmost in scripts/ or .claude/skills/", () => {
+  assert.deepEqual(
+    checkRepo(".", TODAY).filter((v) => v.rule === "no-osascript-focus"),
     [],
   );
 });

@@ -21,6 +21,7 @@ export const COVERED = {
     "disk_hash != expected",
     "SaveFileResult::Missing",
     "before_write(&hash)",
+    "recheck_disk_before_rename",
     "record_self_write(&path, hash)",
     "snapshot_before_save_for_app(",
   ],

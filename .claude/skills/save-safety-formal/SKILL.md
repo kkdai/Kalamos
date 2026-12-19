@@ -26,7 +26,7 @@ Needs Java 11+ (macOS: `brew install openjdk`; the runner also finds Homebrew's 
 | --- | --- |
 | `StartSave`, `ManualSave`, `AutoSave`, `KeepMine`, `ClientResult` | `src/main.ts` `persistFileToPath` (expectedHash = force ? null : `tab.external.baseline?.hash ?? null`), `scheduleNamedAutosave`, `src/external-changes/external-change-state.ts` `applySaveFileResult`, `canAutosave` |
 | `RustCheck` | `src-tauri/src/files.rs` `save_file_checked_impl` (hash compare → `Conflict` / `Missing`) |
-| `RustWrite` | `files.rs` `save_file_checked` closure: `history::snapshot_before_save_in` (dedupe, autosave throttle), `FileWatcherManager::record_self_write`, then `save_file_impl` (atomic rename) |
+| `RustWrite` | `files.rs` `save_file_checked_impl` (`prepare_temp_file` write + `sync_all`, `before_write` closure with `history::snapshot_before_save_for_app` and `FileWatcherManager::record_self_write`, `recheck_disk_before_rename`, then `fs::rename`) |
 | `CheckMissing`, `CheckSame`, `CheckBaseline`, `CheckDiverged` | `evaluateDiskCheck` in `external-change-state.ts`, called by `checkTabExternalChange` in `main.ts` (skipped while `tab.saving`) |
 | `Init` (recovered branch) | `main.ts` `restoreRecovery` (#200): baseline from `entry.baselineHash` (`UNKNOWN_RECOVERY_BASELINE_HASH` when absent), then `checkTabExternalChange`, then `scheduleNamedAutosave` only if `canAutosave`; `src-tauri/src/recovery.rs` stores `baseline_hash` |
 | `ApplyReload`, `AbortReload` | the `autoReload` branch of `checkTabExternalChange` (re-checks `isSessionDirty` after `openFileSnapshot`) |
@@ -44,6 +44,7 @@ Bounds: one tab, one file, 4 distinct contents (`MaxId = 4`: edits plus external
 - Close-tab and quit saves call the same `persistFileToPath` path and are covered as `ManualSave`/`AutoSave`. Restoring a history version calls `restoreContent` with `skipAutosave`; it is an ordinary edit here, so "skip autosave" itself is not verified.
 - Link updates after a rename (#216, `src/sidebar/rename-links.ts`) add no model action: each unopened file is written with `save_file_checked` and the hash it was read with (= `StartSave` with a baseline; a `conflict`/`missing` reply is skipped, never retried with `force`), and an open tab is changed by an editor edit (= `UserEdit`) that the tab's own autosave writes. Several files are independent single-file runs of the same actions.
 - Renames and moves of the open file, multiple tabs on one file, and Save As to another path are not modeled.
+- Pre-rename re-check and `fs::rename` (`RustWrite`, #201) are modeled as one indivisible step. Neither macOS nor Windows provides an atomic compare-and-swap rename syscall, so a residual microsecond window (~70–150 µs for 10 KB–1 MB from hot page cache: `fs::read` + byte comparison + `fs::rename`) remains outside the model; the multi-millisecond window across temp-file `write_all`/`sync_all` and history snapshotting IS modeled (`AllowRaceInWrite`).
 
 ## Failure proofs (each property fails on a broken copy of the code)
 
@@ -58,16 +59,19 @@ Bounds: one tab, one file, 4 distinct contents (`MaxId = 4`: edits plus external
 | `mutant-no-saving-guard` | disk check runs while `tab.saving` | `NoSpuriousExternalChange` |
 | `mutant-recovered-tab-no-baseline` | `restoreRecovery` builds the tab with `baseline = null` (code before #200) | `NoSilentOverwrite` |
 | `mutant-recovered-tab-no-baseline-history` | same, with the autosave inside the history throttle window | `HistoryBeforeOverwrite` |
+| `mutant-no-pre-rename-recheck` | `save_file_checked_impl` skips `recheck_disk_before_rename` (code before #201) | `NoSilentOverwrite` |
 
 `recovered-tab-checked-save` is a `pass` case with every property: the tab starts as a restored recovery copy (disk untouched, or changed by another program since the crash; entry with or without a hash).
+
+`rust-check-then-write-rechecked` is a `pass` case with every property: another program may write, revert, or delete the file while `save_file_checked_impl` is between its initial hash check and its final rename (`AllowRaceInWrite = TRUE`).
 
 ## Findings: the current code breaks one property (product code was not changed)
 
 `run.mjs` runs these as `finding-*` and expects them to fail. When a finding is fixed, the case starts passing and `run.mjs` reports BAD: move it to a `pass` case.
 
-1. **Hash check and rename are not atomic** (`finding-rust-check-then-write-race`).
-   `save_file_checked_impl` compares the hash, runs `before_write` (snapshot), then renames. A program that writes the file after the snapshot and before the rename is overwritten with no `Conflict` and no history entry. The window is milliseconds, so it is rare, but the model proves the interleaving exists.
-   Reproduced: `known_gap_external_write_after_hash_check_is_overwritten_without_history` in `src-tauri/tests/save_safety_findings.rs`.
+None open.
+
+Fixed: **hash check and rename race window** (#201). `save_file_checked_impl` used to check the hash, run `before_write` (history snapshot), and then write/fsync a temp file and rename without re-checking disk content. Now it writes and fsyncs the temp file first (with a `TempFileGuard` that deletes the temp file on any early return), runs `before_write`, and calls `recheck_disk_before_rename` right before `fs::rename` (comparing raw bytes against the pre-check bytes so the happy path avoids a second SHA-256 pass and still catches same-size in-place edits within the same OS mtime tick). If the file changed or disappeared in that window, `Conflict` / `Missing` is returned, the external content is preserved, and the temp file is removed. Real-code checks: `external_write_after_hash_check_conflicts_keeps_external_content_and_cleans_temp_file`, `external_same_size_write_after_hash_check_conflicts_and_cleans_temp_file`, and `external_delete_after_hash_check_reports_missing_and_cleans_temp_file` in `src-tauri/tests/save_safety_findings.rs`.
 
 Fixed: **restored recovery copies saved without a hash check** (#200). `restoreRecovery()` used to build the tab with `baseline = null`, so the first autosave sent no `expected_hash` and `evaluateDiskCheck` never raised a banner. Now recovery entries store `baselineHash` (the disk hash the draft was based on) and `restoreRecovery` uses it as the baseline, runs `checkTabExternalChange`, and arms autosave only while `canAutosave`. Entries written before the fix have no hash and get an unmatchable one: if the disk differs from the draft the conflict banner shows (an unchanged disk also shows it; accepted, only legacy entries; the model covers the changed-disk case only). Real-code checks: `src/external-changes/save-safety-findings.test.ts` and `recovered_autosave_with_baseline_hash_conflicts_and_keeps_external_content` in `src-tauri/tests/save_safety_findings.rs`.
 
