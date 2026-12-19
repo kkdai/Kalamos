@@ -39,6 +39,7 @@ const OFF = {
   AllowRecoveredStart: false,
   MutRecoveredNoBaseline: false,
   MutNoExpectedHash: false,
+  MutNoPreRenameRecheck: false,
   MutNoHistory: false,
   MutNoSavingGuard: false,
   MutNoAutosaveGuard: false,
@@ -99,9 +100,17 @@ const CASES = [
     inv: ["HistoryBeforeOverwrite"],
   },
   {
-    name: "finding-rust-check-then-write-race",
-    kind: "finding",
+    // #201: save_file_checked re-verifies on-disk bytes right before fs::rename,
+    // so external edits/deletes during temp-file I/O or history snapshot conflict.
+    name: "rust-check-then-write-rechecked",
+    kind: "pass",
     set: { AllowRaceInWrite: true },
+    inv: ALL,
+  },
+  {
+    name: "mutant-no-pre-rename-recheck",
+    kind: "mutant",
+    set: { AllowRaceInWrite: true, MutNoPreRenameRecheck: true },
     inv: ["NoSilentOverwrite"],
   },
 ];

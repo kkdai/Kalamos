@@ -12,6 +12,7 @@ CONSTANTS
     AllowRecoveredStart,\* TRUE: the tab may start as a restored crash-recovery copy (#200)
     MutRecoveredNoBaseline, \* broken variant: restoreRecovery builds the tab with baseline null (pre-#200)
     MutNoExpectedHash,  \* broken variant: save_file_checked never compares expected_hash
+    MutNoPreRenameRecheck, \* broken variant: save_file_checked skips pre-rename recheck (pre-#201)
     MutNoHistory,       \* broken variant: no snapshot before overwrite
     MutNoSavingGuard,   \* broken variant: checkTabExternalChange ignores tab.saving
     MutNoAutosaveGuard, \* broken variant: autosave ignores canAutosave and timers survive conflict
@@ -141,19 +142,25 @@ RustCheck ==
                    sExp, sForce, sAuto, rl, nextId, ext, extTouched, silent, lostExt,
                    autoBad, lostEdit>>
 
-RustWrite ==   \* snapshot_before_save_in, then save_file_impl
+RustWrite ==   \* prepare_temp_file + snapshot_before_save_in, then recheck_disk_before_rename + fs::rename (#201)
     /\ sPh = "inWrite"
-    /\ LET snap == /\ ~MutNoHistory
-                   /\ disk # None /\ disk # sContent /\ disk \notin hist
-                   /\ ~(sAuto /\ recent)
-           hist2 == IF snap THEN hist \cup {disk} ELSE hist
-       IN /\ hist' = hist2
-          /\ recent' = IF snap THEN TRUE ELSE recent
-          /\ silent' = (silent \/ (disk \in ext /\ disk # baseline /\ ~sForce))
-          /\ lostExt' = (lostExt \/ (disk \in ext /\ disk # baseline /\ disk # sContent
-                                       /\ disk \notin hist2))
-    /\ autoBad' = (autoBad \/ (sAuto /\ status # "synced"))
-    /\ disk' = sContent /\ sRes' = "saved" /\ sPh' = "inResult"
+    /\ IF sExp # None /\ ~MutNoPreRenameRecheck /\ disk = None
+         THEN /\ sPh' = "inResult" /\ sRes' = "missing"
+              /\ UNCHANGED <<disk, hist, recent, silent, lostExt, autoBad>>
+         ELSE IF sExp # None /\ ~MutNoPreRenameRecheck /\ disk # sExp
+         THEN /\ sPh' = "inResult" /\ sRes' = "conflict"
+              /\ UNCHANGED <<disk, hist, recent, silent, lostExt, autoBad>>
+         ELSE /\ LET snap == /\ ~MutNoHistory
+                             /\ disk # None /\ disk # sContent /\ disk \notin hist
+                             /\ ~(sAuto /\ recent)
+                     hist2 == IF snap THEN hist \cup {disk} ELSE hist
+                 IN /\ hist' = hist2
+                    /\ recent' = IF snap THEN TRUE ELSE recent
+                    /\ silent' = (silent \/ (disk \in ext /\ disk # baseline /\ ~sForce))
+                    /\ lostExt' = (lostExt \/ (disk \in ext /\ disk # baseline /\ disk # sContent
+                                                 /\ disk \notin hist2))
+              /\ autoBad' = (autoBad \/ (sAuto /\ status # "synced"))
+              /\ disk' = sContent /\ sRes' = "saved" /\ sPh' = "inResult"
     /\ UNCHANGED <<buf, dirty, baseline, status, timer, sContent, sExp, sForce, sAuto,
                    rl, nextId, ext, extTouched, lostEdit>>
 
