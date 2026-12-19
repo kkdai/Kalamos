@@ -16,21 +16,35 @@
   const editorEl = () =>
     document.querySelector("#editor-container .cm-content");
 
-  function editorText() {
+  function findEditorView(el) {
+    if (!el) return null;
+    // CodeMirror >= 6.40 stores the DocTile on `.cm-content` as `cmTile`
+    // (`EditorView.findFromDOM` reads `cmTile.root.view`); earlier 6.x used
+    // `cmView` (#237).
+    return (
+      el.cmTile?.root?.view ??
+      el.cmTile?.view ??
+      el.cmView?.view ??
+      el.cmView?.rootView?.view ??
+      null
+    );
+  }
+
+  function readEditorDoc() {
     const el = editorEl();
-    if (!el) return "";
-    // Prefer the real CodeMirror document (includes Markdown syntax hidden by
-    // live preview); fall back to rendered text.
-    try {
-      const doc =
-        el.cmView?.view?.state?.doc ?? el.cmView?.rootView?.view?.state?.doc;
-      if (doc) return doc.toString();
-    } catch {
-      // fall through
+    if (!el) {
+      throw new Error(
+        "read-doc: editor not mounted (#editor-container .cm-content not found)",
+      );
     }
-    return Array.from(el.querySelectorAll(".cm-line"))
-      .map((l) => l.textContent ?? "")
-      .join("\n");
+    const view = findEditorView(el);
+    const doc = view?.state?.doc;
+    if (!doc || typeof doc.toString !== "function") {
+      throw new Error(
+        "read-doc: cannot access CodeMirror EditorView state.doc (refusing to fall back to DOM text)",
+      );
+    }
+    return doc.toString();
   }
 
   function textOf(el) {
@@ -188,7 +202,8 @@
           ? all.some((e) => textOf(e).includes(args.text))
           : all.length > 0;
       } else if (args.docIncludes != null) {
-        ok = editorText().includes(args.docIncludes);
+        const el = editorEl();
+        ok = el ? readEditorDoc().includes(args.docIncludes) : false;
       } else if (args.statusIncludes != null) {
         ok = appState().status.text.includes(args.statusIncludes);
       } else {
@@ -243,7 +258,35 @@
         pressKey(a);
         return {};
       case "read-doc":
-        return { text: editorText() };
+        return { text: readEditorDoc() };
+      case "focus": {
+        // Dispatch synthetic window/document events inside the WebView so
+        // focus-driven checks (snippet sync, external changes, broken links)
+        // run without activating the macOS app or stealing OS focus (#244).
+        const focusEvent =
+          typeof FocusEvent === "function"
+            ? new FocusEvent("focus")
+            : new Event("focus");
+        window.dispatchEvent(focusEvent);
+        document.dispatchEvent(
+          new Event("visibilitychange", { bubbles: true }),
+        );
+        return {
+          dispatched: ["window:focus", "document:visibilitychange"],
+          hidden: document.hidden,
+        };
+      }
+      case "blur": {
+        const blurEvent =
+          typeof FocusEvent === "function"
+            ? new FocusEvent("blur")
+            : new Event("blur");
+        window.dispatchEvent(blurEvent);
+        return {
+          dispatched: ["window:blur"],
+          hidden: document.hidden,
+        };
+      }
       case "click":
         if (a.meta) {
           // Cmd+click (follow a link in the editor): a click event carrying the modifier.

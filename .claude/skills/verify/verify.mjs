@@ -336,6 +336,8 @@ function buildHelp(cfg) {
   paste-html <htmlFile> [plainFile] dispatch a real paste event with text/html (+ plain)
   menu <action> [arg]               menu action, e.g. file.save file.exportPdf file.versionHistory
   shortcut <combo>                  e.g. Cmd+Shift+T, Cmd+W, Cmd+S (dispatched as keydown)
+  focus                             dispatch synthetic window focus + visibilitychange (never steals OS focus)
+  blur                              dispatch synthetic window blur (never steals OS focus)
   click [--selector S] [--text T] [--meta]   click a button/option/tab/element (--meta = Cmd+click, follows editor links)
   query <selector>                  list matching elements (text + attributes)
   wait --selector S [--text T] [--gone] | --doc-includes T | --status-includes T [--timeout ms]
@@ -1214,6 +1216,10 @@ async function main() {
           parseCombo(args[0] ?? die("shortcut <Cmd+Shift+T>")),
         ),
       );
+    case "focus":
+      return out(await drive(session, "focus", "focus", {}));
+    case "blur":
+      return out(await drive(session, "blur", "blur", {}));
     case "click": {
       const selector = flag(args, "--selector");
       const text = flag(args, "--text");
