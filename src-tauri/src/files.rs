@@ -1,6 +1,6 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -214,69 +214,34 @@ pub fn stat_file_snapshot_impl(path: &str) -> Result<FileDiskState, AppError> {
     }
 }
 
-pub fn save_file_checked_impl<F>(
-    path: &str,
-    content: &str,
-    expected_hash: Option<&str>,
-    before_write: F,
-) -> Result<SaveFileResult, AppError>
-where
-    F: FnOnce(&str),
-{
-    if path.trim().is_empty() {
-        return Err(AppError::invalid_path("Path must not be empty"));
-    }
-    let target = Path::new(path);
-    if target.is_dir() {
-        return Err(AppError::invalid_path("Target path is a directory"));
-    }
-
-    if let Some(expected) = expected_hash {
-        match fs::read(target) {
-            Ok(disk_bytes) => {
-                let disk_hash = sha256_hex(&disk_bytes);
-                if disk_hash != expected {
-                    let mtime_ms = fs::metadata(target)
-                        .ok()
-                        .map(|m| metadata_mtime_ms(&m))
-                        .unwrap_or(0);
-                    return Ok(SaveFileResult::Conflict {
-                        path: path.to_string(),
-                        mtime_ms,
-                        size: disk_bytes.len() as u64,
-                        disk_hash,
-                    });
-                }
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(SaveFileResult::Missing {
-                    path: path.to_string(),
-                });
-            }
-            Err(err) => return Err(AppError::from(err)),
-        }
-    }
-
-    let hash = sha256_hex(content.as_bytes());
-    before_write(&hash);
-    let meta = save_file_impl(path, content)?;
-    Ok(SaveFileResult::Saved {
-        path: meta.path,
-        mtime_ms: meta.mtime_ms,
-        size: meta.size,
-        hash,
-    })
+struct TempFileGuard {
+    path: PathBuf,
+    active: bool,
 }
 
-pub fn save_file_impl(path: &str, content: &str) -> Result<FileMeta, AppError> {
-    if path.trim().is_empty() {
-        return Err(AppError::invalid_path("Path must not be empty"));
-    }
-    let target = Path::new(path);
-    if target.is_dir() {
-        return Err(AppError::invalid_path("Target path is a directory"));
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, active: true }
     }
 
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn disarm(&mut self) {
+        self.active = false;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+fn prepare_temp_file(target: &Path, content: &str) -> Result<TempFileGuard, AppError> {
     let parent = match target.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -303,44 +268,161 @@ pub fn save_file_impl(path: &str, content: &str) -> Result<FileMeta, AppError> {
     let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let tmp_name = format!(".{file_name}.kalamos-tmp-{pid}-{nanos}-{seq}");
     let tmp_path = parent.join(tmp_name);
+    let guard = TempFileGuard::new(tmp_path);
 
-    let write_res = (|| -> Result<(), AppError> {
-        let mut tmp_file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        if let Some(perms) = existing_permissions {
-            tmp_file.set_permissions(perms)?;
-        }
-        tmp_file.write_all(content.as_bytes())?;
-        tmp_file.sync_all()?;
-        Ok(())
-    })();
-
-    if let Err(err) = write_res {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
+    let mut tmp_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(guard.path())?;
+    if let Some(perms) = existing_permissions {
+        tmp_file.set_permissions(perms)?;
     }
+    tmp_file.write_all(content.as_bytes())?;
+    tmp_file.sync_all()?;
+    // Close handle before returning so Windows can rename or delete the temp file.
+    drop(tmp_file);
 
-    if let Err(err) = fs::rename(&tmp_path, target) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(AppError::from(err));
-    }
+    Ok(guard)
+}
 
+fn file_meta_for(path: &str, target: &Path) -> Result<FileMeta, AppError> {
     let meta = fs::metadata(target)?;
-    let mtime_ms = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
+    let mtime_ms = metadata_mtime_ms(&meta);
     let size = meta.len();
-
     Ok(FileMeta {
         path: path.to_string(),
         mtime_ms,
         size,
     })
+}
+
+/// #201: Re-verify the target file immediately before `fs::rename` so any external
+/// write or deletion that happened during temp-file I/O or `before_write` (history
+/// snapshot) returns `Conflict` / `Missing` instead of silently overwriting.
+///
+/// Compares raw bytes against `initial_bytes` (which already matched `expected`) so
+/// the happy path avoids a second SHA-256 pass and still catches same-size in-place
+/// edits within the same OS mtime tick.
+fn recheck_disk_before_rename(
+    target: &Path,
+    path: &str,
+    expected: &str,
+    initial_bytes: &[u8],
+) -> Result<Option<SaveFileResult>, AppError> {
+    match fs::read(target) {
+        Ok(current_bytes) => {
+            if current_bytes == initial_bytes {
+                return Ok(None);
+            }
+            let disk_hash = sha256_hex(&current_bytes);
+            if disk_hash != expected {
+                let mtime_ms = fs::metadata(target)
+                    .ok()
+                    .map(|m| metadata_mtime_ms(&m))
+                    .unwrap_or(0);
+                return Ok(Some(SaveFileResult::Conflict {
+                    path: path.to_string(),
+                    mtime_ms,
+                    size: current_bytes.len() as u64,
+                    disk_hash,
+                }));
+            }
+            Ok(None)
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            Ok(Some(SaveFileResult::Missing {
+                path: path.to_string(),
+            }))
+        }
+        Err(err) => Err(AppError::from(err)),
+    }
+}
+
+pub fn save_file_checked_impl<F>(
+    path: &str,
+    content: &str,
+    expected_hash: Option<&str>,
+    before_write: F,
+) -> Result<SaveFileResult, AppError>
+where
+    F: FnOnce(&str),
+{
+    if path.trim().is_empty() {
+        return Err(AppError::invalid_path("Path must not be empty"));
+    }
+    let target = Path::new(path);
+    if target.is_dir() {
+        return Err(AppError::invalid_path("Target path is a directory"));
+    }
+
+    let initial_disk_bytes = if let Some(expected) = expected_hash {
+        match fs::read(target) {
+            Ok(disk_bytes) => {
+                let disk_hash = sha256_hex(&disk_bytes);
+                if disk_hash != expected {
+                    let mtime_ms = fs::metadata(target)
+                        .ok()
+                        .map(|m| metadata_mtime_ms(&m))
+                        .unwrap_or(0);
+                    return Ok(SaveFileResult::Conflict {
+                        path: path.to_string(),
+                        mtime_ms,
+                        size: disk_bytes.len() as u64,
+                        disk_hash,
+                    });
+                }
+                Some(disk_bytes)
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(SaveFileResult::Missing {
+                    path: path.to_string(),
+                });
+            }
+            Err(err) => return Err(AppError::from(err)),
+        }
+    } else {
+        None
+    };
+
+    let hash = sha256_hex(content.as_bytes());
+    // Write and fsync the temp file BEFORE `before_write` (history snapshot) and the
+    // pre-rename re-check so the slow disk I/O stays outside the final rename window.
+    // `TempFileGuard` deletes the temp file on any early return (`Conflict`/`Missing`/`Err`).
+    let mut tmp = prepare_temp_file(target, content)?;
+    before_write(&hash);
+
+    if let (Some(expected), Some(initial_bytes)) = (expected_hash, initial_disk_bytes.as_deref()) {
+        if let Some(mismatch) = recheck_disk_before_rename(target, path, expected, initial_bytes)? {
+            return Ok(mismatch);
+        }
+    }
+
+    fs::rename(tmp.path(), target)?;
+    tmp.disarm();
+
+    let meta = file_meta_for(path, target)?;
+    Ok(SaveFileResult::Saved {
+        path: meta.path,
+        mtime_ms: meta.mtime_ms,
+        size: meta.size,
+        hash,
+    })
+}
+
+pub fn save_file_impl(path: &str, content: &str) -> Result<FileMeta, AppError> {
+    if path.trim().is_empty() {
+        return Err(AppError::invalid_path("Path must not be empty"));
+    }
+    let target = Path::new(path);
+    if target.is_dir() {
+        return Err(AppError::invalid_path("Target path is a directory"));
+    }
+
+    let mut tmp = prepare_temp_file(target, content)?;
+    fs::rename(tmp.path(), target)?;
+    tmp.disarm();
+
+    file_meta_for(path, target)
 }
 
 #[tauri::command]
