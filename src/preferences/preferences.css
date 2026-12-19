@@ -273,6 +273,33 @@
   font-family: inherit;
 }
 
+.k-pref-text-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--k-divider, #d9cdb3);
+  border-radius: 6px;
+  background-color: var(--k-surface, #ede4cf);
+  color: var(--k-text, #2b2622);
+  font-family: var(--k-font-mono, monospace);
+  font-size: 12px;
+}
+
+.k-pref-text-input::placeholder {
+  color: var(--k-text-muted, #6e6355);
+  font-family: var(--k-font-ui, Inter, "Noto Sans TC", sans-serif);
+}
+
+.k-pref-text-input[aria-invalid="true"] {
+  border-color: var(--k-danger, #b5453a);
+}
+
+.k-pref-error {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--k-danger, #b5453a);
+}
+
 @media (max-width: 480px) {
   .k-pref-row {
     grid-template-columns: 1fr;

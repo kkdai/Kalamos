@@ -33,3 +33,4 @@ Maintained source for verifying user-facing behavior in the real app. Read [../S
 - [Code block toolbar, file name, highlight, diff, copy (#224)](./code-blocks.md): toolbar writes the info string; rendered title, highlight, diff and copy.
 - [Code snippets from local source files (#225)](./code-snippets.md): insert dialog, sync hint, update from source, reselect lines.
 - [`/` insert menu (#226)](./slash-menu.md): type `/` at the start of an empty line to search and insert Markdown structures.
+- [Pasted image save folder (#248)](./image-save-dir.md): set `imageSaveDir` (e.g. `../images` for Jekyll) in Preferences > Images, paste an image in `_posts/x.md`, verify disk file, relative link, and live preview.

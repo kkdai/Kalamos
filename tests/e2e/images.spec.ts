@@ -150,3 +150,158 @@ test("#69 a ../ image from _posts/ is allowed as one file and rendered", async (
   );
   expect(srcs.filter((s) => s.includes(pic))).toHaveLength(2);
 });
+
+async function pastePngImage(page: import("@playwright/test").Page) {
+  await page.evaluate(() => {
+    const content = document.querySelector<HTMLElement>(
+      "#editor-container .cm-content",
+    );
+    if (!content) throw new Error("editor not mounted");
+    content.focus();
+    // Minimal 1x1 valid PNG bytes.
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00,
+      0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
+      0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ]);
+    const file = new File([pngBytes], "clip.png", { type: "image/png" });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    let ev: Event = new ClipboardEvent("paste", {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: dt,
+    });
+    if (!(ev as ClipboardEvent).clipboardData?.files?.length) {
+      ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: dt });
+    }
+    content.dispatchEvent(ev);
+  });
+}
+
+test("#248 custom imageSaveDir (../images and absolute): saves to target folder, inserts relative link, and previews immediately", async ({
+  page,
+}) => {
+  const doc = "/tmp/kalamos-test/site/_posts/x.md";
+  await withIpc(
+    page,
+    "ipc.seedMockFile(arg.doc, '# Post\\n\\n'); ipc.seedMockFile('/tmp/kalamos-test/not-a-dir.txt', 'file'); ipc.setMockDialogHandlers({ open: () => arg.doc });",
+    { doc },
+  );
+
+  // Open Preferences > Images and configure ../images.
+  await page.keyboard.press(`${MOD}+Comma`);
+  await expect(page.getByTestId("preferences")).toBeVisible();
+  await page.getByTestId("pref-tab-images").click();
+
+  const saveInput = page.getByTestId("pref-image-save-dir");
+  await expect(saveInput).toHaveValue("");
+
+  // Invalid path pointing to an existing file shows an error and is not saved.
+  await saveInput.fill("/tmp/kalamos-test/not-a-dir.txt");
+  await saveInput.press("Enter");
+  await expect(page.getByTestId("pref-image-save-dir-error")).toBeVisible();
+  expect(
+    await withIpc<string>(
+      page,
+      "return (await ipc.getSettings()).imageSaveDir ?? '';",
+    ),
+  ).toBe("");
+
+  // Set Jekyll-style ../images and close Preferences.
+  await saveInput.fill("../images");
+  await saveInput.press("Enter");
+  await expect(page.getByTestId("pref-image-save-dir-error")).toBeHidden();
+  expect(
+    await withIpc<string>(
+      page,
+      "return (await ipc.getSettings()).imageSaveDir ?? '';",
+    ),
+  ).toBe("../images");
+  await page.getByTestId("pref-close").click();
+  await expect(page.getByTestId("preferences")).toBeHidden();
+
+  // Open _posts/x.md and paste a PNG image.
+  await page.getByTestId("editor").click();
+  await page.keyboard.press(`${MOD}+o`);
+  await expect.poll(() => getDoc(page)).toBe("# Post\n\n");
+  await setCursor(page, "# Post\n\n".length);
+
+  await pastePngImage(page);
+  await expect
+    .poll(() => getDoc(page))
+    .toMatch(/^# Post\n\n!\[\]\(\.\.\/images\/pasted-\d{8}-\d{6}\.png\)$/);
+
+  const docText = await getDoc(page);
+  const match = /!\[\]\((\.\.\/images\/pasted-\d{8}-\d{6}\.png)\)/.exec(
+    docText,
+  );
+  expect(match).not.toBeNull();
+  const relLink = match![1];
+  const expectedFile = `/tmp/kalamos-test/site/${relLink.slice(3)}`;
+
+  // File saved under site/images/ (not _posts/assets/) and preview widget points to it.
+  const assets = await withIpc<string[]>(
+    page,
+    "return ipc.getMockAssetFiles();",
+  );
+  expect(assets).toContain(expectedFile);
+  expect(assets.some((p) => p.includes("/_posts/assets/"))).toBe(false);
+
+  const widget = page.getByTestId("image-widget");
+  await expect(widget).toHaveCount(1);
+  await expect(widget).toHaveAttribute("data-path", expectedFile);
+  await expect(widget).toHaveAttribute("data-asset-scope", "file");
+
+  // Setting an absolute folder still inserts a relative link.
+  await page.keyboard.press(`${MOD}+Comma`);
+  await page.getByTestId("pref-tab-images").click();
+  await page
+    .getByTestId("pref-image-save-dir")
+    .fill("/tmp/kalamos-test/site/abs-img");
+  await page.getByTestId("pref-image-save-dir").press("Enter");
+  await page.getByTestId("pref-close").click();
+
+  await setCursor(page, (await getDoc(page)).length);
+  await pastePngImage(page);
+  await expect
+    .poll(() => getDoc(page))
+    .toMatch(/!\[\]\(\.\.\/abs-img\/pasted-\d{8}-\d{6}\.png\)/);
+});
+
+test("#248 regression: unset imageSaveDir keeps default assets/ behaviour", async ({
+  page,
+}) => {
+  const doc = "/tmp/kalamos-test/site/_posts/default.md";
+  await withIpc(
+    page,
+    "ipc.seedMockFile(arg.doc, '# Default\\n\\n'); ipc.setMockDialogHandlers({ open: () => arg.doc });",
+    { doc },
+  );
+
+  await page.getByTestId("editor").click();
+  await page.keyboard.press(`${MOD}+o`);
+  await expect.poll(() => getDoc(page)).toBe("# Default\n\n");
+  await setCursor(page, "# Default\n\n".length);
+
+  await pastePngImage(page);
+  await expect
+    .poll(() => getDoc(page))
+    .toMatch(/^# Default\n\n!\[\]\(assets\/pasted-\d{8}-\d{6}\.png\)$/);
+
+  const docText = await getDoc(page);
+  const match = /!\[\]\((assets\/pasted-\d{8}-\d{6}\.png)\)/.exec(docText);
+  expect(match).not.toBeNull();
+  const expectedFile = `/tmp/kalamos-test/site/_posts/${match![1]}`;
+  expect(
+    await withIpc<string[]>(page, "return ipc.getMockAssetFiles();"),
+  ).toContain(expectedFile);
+
+  const widget = page.getByTestId("image-widget");
+  await expect(widget).toHaveCount(1);
+  await expect(widget).toHaveAttribute("data-path", expectedFile);
+});

@@ -379,7 +379,9 @@ pub struct ExportRequest {
     pub markdown: String,
     pub format: String,
     pub out_path: String,
-    /// IM-04 image root, searched after the document folder.
+    /// IM-04 image root for resolving `/`-rooted image paths, searched after
+    /// the document folder (distinct from `imageSaveDir`, which only chooses
+    /// where pasted/dropped images are saved).
     #[serde(default)]
     pub image_root: Option<String>,
     /// Add a table of contents (the document had a `[TOC]` line).

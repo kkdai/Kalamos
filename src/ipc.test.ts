@@ -5,7 +5,9 @@ import {
   createFile,
   DEFAULT_SETTINGS,
   type FsChangedPayload,
+  getMockAssetFiles,
   getSettings,
+  importImageBytes,
   listFiles,
   listMarkdownPaths,
   listRecovery,
@@ -102,6 +104,7 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
     // Fields absent from older settings files get their defaults.
     expect(await getSettings()).toEqual({
       ...updated,
+      imageSaveDir: "",
       systemDarkTheme: "melan",
       focusMode: false,
       typewriterMode: false,
@@ -335,5 +338,53 @@ describe("ipc in-memory mock (api.yaml contract)", () => {
     const listed = await listSourcePaths("/tmp/kalamos-test/l");
     expect(listed.paths).toEqual(["/tmp/kalamos-test/l/src/main.go"]);
     expect(listed.truncated).toBe(false);
+  });
+
+  it("#248 validates imageSaveDir and imports images into relative, absolute, and default folders", async () => {
+    const doc = "/tmp/kalamos-test/site/_posts/x.md";
+    seedMockFile(doc, "# Post\n");
+    seedMockFile("/tmp/kalamos-test/not-a-dir.txt", "file");
+
+    // Default (empty) saves to <doc dir>/assets/
+    const def = await importImageBytes(doc, "AAAA", "png");
+    expect(def.relativePath).toMatch(/^assets\/pasted-\d{8}-\d{6}\.png$/);
+    expect(getMockAssetFiles()).toContain(
+      `/tmp/kalamos-test/site/_posts/${def.relativePath}`,
+    );
+
+    // Invalid values (NUL or existing file) reject without mutating settings.
+    const current = await getSettings();
+    await expect(
+      setSettings({ ...current, imageSaveDir: "../img\0bad" }),
+    ).rejects.toMatchObject({
+      kind: "InvalidPath",
+    } satisfies Partial<AppError>);
+    await expect(
+      setSettings({
+        ...current,
+        imageSaveDir: "/tmp/kalamos-test/not-a-dir.txt",
+      }),
+    ).rejects.toMatchObject({
+      kind: "InvalidPath",
+    } satisfies Partial<AppError>);
+    expect((await getSettings()).imageSaveDir).toBe("");
+
+    // Relative ../images writes to site/images/ and returns ../images/...
+    await setSettings({ ...current, imageSaveDir: "../images" });
+    expect((await getSettings()).imageSaveDir).toBe("../images");
+    const rel = await importImageBytes(doc, "AAAA", "png");
+    expect(rel.relativePath).toMatch(/^\.\.\/images\/pasted-\d{8}-\d{6}\.png$/);
+    const relFile = rel.relativePath.replace(/^\.\.\//, "");
+    expect(getMockAssetFiles()).toContain(`/tmp/kalamos-test/site/${relFile}`);
+
+    // Absolute save folder still returns a relative Markdown link.
+    await setSettings({
+      ...current,
+      imageSaveDir: "/tmp/kalamos-test/site/shared images",
+    });
+    const abs = await importImageBytes(doc, "AAAA", "png");
+    expect(abs.relativePath).toMatch(
+      /^\.\.\/shared%20images\/pasted-\d{8}-\d{6}\.png$/,
+    );
   });
 });

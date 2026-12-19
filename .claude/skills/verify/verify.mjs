@@ -334,6 +334,7 @@ function buildHelp(cfg) {
   rename <path> <newName> [--real]  sidebar context menu -> Rename -> type -> Enter (file or folder)
   type <text> [--end]               insert text at the caret (or end of doc)
   paste-html <htmlFile> [plainFile] dispatch a real paste event with text/html (+ plain)
+  paste-image <imageFile> [mime]    dispatch a real paste event with an image File
   menu <action> [arg]               menu action, e.g. file.save file.exportPdf file.versionHistory
   shortcut <combo>                  e.g. Cmd+Shift+T, Cmd+W, Cmd+S (dispatched as keydown)
   focus                             dispatch synthetic window focus + visibilitychange (never steals OS focus)
@@ -1198,6 +1199,31 @@ async function main() {
         : "";
       return out(
         await drive(session, "paste-html", "paste-html", { html, plain }),
+      );
+    }
+    case "paste-image": {
+      const filePath = workPath(
+        session,
+        args[0] ?? die("paste-image <imageFile> [mime]"),
+      );
+      const ext = filePath.split(".").pop()?.toLowerCase() ?? "png";
+      const mimeMap = {
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        gif: "image/gif",
+        webp: "image/webp",
+        svg: "image/svg+xml",
+      };
+      const mime = args[1] ?? mimeMap[ext] ?? "image/png";
+      const base64 = readFileSync(filePath).toString("base64");
+      const name = filePath.split("/").pop() ?? "clip.png";
+      return out(
+        await drive(session, "paste-image", "paste-image", {
+          base64,
+          mime,
+          name,
+        }),
       );
     }
     case "menu":

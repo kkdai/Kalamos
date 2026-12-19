@@ -68,7 +68,7 @@
 
 ### Images & Custom Upload
 - **Inline Image Preview** (`IM-01`): Displays both local and remote images inline.
-- **Drag-and-Drop & Clipboard Paste** (`IM-02`): Dropping or pasting images saves them into an `assets/` folder beside the document and inserts clean relative links.
+- **Drag-and-Drop & Clipboard Paste** (`IM-02`): Dropping or pasting images saves them into an `assets/` folder beside the document (or a custom folder configured in **Preferences > Images**, such as `../images` for Jekyll) and inserts clean relative links.
 - **Image Sizing** (`IM-03`): Supports HTML `<img>` tags with `width`, `height`, and `style="zoom: ...%"`.
 - **Image Root Folder** (`IM-04`): Resolve `/`-rooted paths for static site generators using `Cmd+Opt+R` (`Cmd+Opt+Shift+R` to clear) or YAML Front Matter `typora-root-url`.
 - **Custom CLI Uploader** (`IM-05`): Press `Cmd+Opt+U` (or enable `uploadOnInsert`) to upload local images through any CLI tool such as PicGo CLI, configured exclusively via `settings.json` for security. See [docs/image-upload.md](docs/image-upload.md).

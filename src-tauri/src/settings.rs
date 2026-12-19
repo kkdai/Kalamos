@@ -170,6 +170,19 @@ where
         .map(ToOwned::to_owned))
 }
 
+fn deserialize_image_save_dir<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // A missing, null, or malformed imageSaveDir falls back to "" without
+    // resetting unrelated settings.
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(raw
+        .as_str()
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default())
+}
+
 fn deserialize_seen_notices<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -217,6 +230,9 @@ pub struct Settings {
     pub math_auto_number: bool,
     /// IM-04: folder that `/`-rooted image paths resolve against.
     pub image_root_dir: Option<String>,
+    /// #248: folder where pasted/dropped images are saved (`""` = `<doc dir>/assets/`).
+    #[serde(default, deserialize_with = "deserialize_image_save_dir")]
+    pub image_save_dir: String,
     /// WM-01 Ataraxia focus mode (F8).
     pub focus_mode: bool,
     /// WM-02 Stichos typewriter mode (F9).
@@ -288,6 +304,7 @@ impl Default for Settings {
             code_line_numbers: false,
             math_auto_number: false,
             image_root_dir: None,
+            image_save_dir: String::new(),
             focus_mode: false,
             typewriter_mode: false,
             upload_command: None,
@@ -391,9 +408,9 @@ pub fn keep_protected_from_disk(incoming: &Settings, on_disk: &Settings) -> Sett
     }
 }
 
-fn update_settings_in(
+fn try_update_settings_in(
     app_data_dir: &Path,
-    update: impl FnOnce(Settings) -> Settings,
+    update: impl FnOnce(Settings) -> Result<Settings, AppError>,
 ) -> Result<(), AppError> {
     // A general settings save and a locale save must not overwrite each other.
     let _guard = SETTINGS_WRITE_LOCK
@@ -404,15 +421,47 @@ fn update_settings_in(
     let settings_path_str = settings_path
         .to_str()
         .ok_or_else(|| AppError::invalid_path("Non-UTF-8 settings path"))?;
-    let updated = update(get_settings_in(app_data_dir)?);
+    let updated = update(get_settings_in(app_data_dir)?)?;
     let json = serde_json::to_string_pretty(&updated)?;
     save_file_impl(settings_path_str, &json)?;
     Ok(())
 }
 
+fn update_settings_in(
+    app_data_dir: &Path,
+    update: impl FnOnce(Settings) -> Settings,
+) -> Result<(), AppError> {
+    try_update_settings_in(app_data_dir, |s| Ok(update(s)))
+}
+
+fn default_home_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(std::path::PathBuf::from)
+}
+
+/// Write settings, validating any changed `imageSaveDir` and preserving the
+/// stored `uploadCommand`, `uploadArgs` and `uiLocale`.
+pub fn set_settings_in_with_home(
+    app_data_dir: &Path,
+    settings: &Settings,
+    home: Option<&Path>,
+) -> Result<(), AppError> {
+    try_update_settings_in(app_data_dir, |on_disk| {
+        let trimmed = settings.image_save_dir.trim();
+        if trimmed != on_disk.image_save_dir {
+            crate::images::validate_image_save_dir(&settings.image_save_dir, home)?;
+        }
+        let mut merged = keep_protected_from_disk(settings, &on_disk);
+        merged.image_save_dir = trimmed.to_string();
+        Ok(merged)
+    })
+}
+
 /// Write settings, preserving the stored `uploadCommand`, `uploadArgs` and `uiLocale`.
 pub fn set_settings_in(app_data_dir: &Path, settings: &Settings) -> Result<(), AppError> {
-    update_settings_in(app_data_dir, |on_disk| keep_protected_from_disk(settings, &on_disk))
+    let home = default_home_dir();
+    set_settings_in_with_home(app_data_dir, settings, home.as_deref())
 }
 
 fn set_ui_locale_in(app_data_dir: &Path, locale: UiLocale) -> Result<(), AppError> {
@@ -437,7 +486,8 @@ pub fn set_settings(app: tauri::AppHandle, settings: Settings) -> Result<(), App
         .path()
         .app_data_dir()
         .map_err(|e| AppError::invalid_path(e.to_string()))?;
-    set_settings_in(&app_data_dir, &settings)
+    let home = crate::images::home_dir_of(&app);
+    set_settings_in_with_home(&app_data_dir, &settings, home.as_deref())
 }
 
 /// Save the language for the next launch without changing the active locale.
@@ -472,6 +522,7 @@ mod tests {
         assert_eq!(v["codeLineNumbers"], false);
         assert_eq!(v["mathAutoNumber"], false);
         assert!(v["imageRootDir"].is_null());
+        assert_eq!(v["imageSaveDir"], "");
         assert_eq!(v["focusMode"], false);
         assert_eq!(v["typewriterMode"], false);
         assert!(v["uploadCommand"].is_null());
@@ -511,6 +562,7 @@ mod tests {
             code_line_numbers: true,
             math_auto_number: true,
             image_root_dir: Some("/tmp/kalamos-test/blog".to_string()),
+            image_save_dir: "../images".to_string(),
             focus_mode: true,
             typewriter_mode: true,
             // Protected keys: cannot be written through set_settings (see below).
@@ -1294,5 +1346,62 @@ mod tests {
             fallback,
             Settings { welcome_shown: true, ..Settings::default() }
         );
+    }
+
+    #[test]
+    fn image_save_dir_migration_roundtrip_and_validation() {
+        let dir = tempdir().expect("tempdir");
+        let settings_path = dir.path().join("settings.json");
+
+        // Legacy settings.json without imageSaveDir loads cleanly as empty string.
+        fs::write(&settings_path, r#"{ "theme": "melan" }"#).unwrap();
+        let loaded = get_settings_in(dir.path()).expect("load legacy settings");
+        assert_eq!(loaded.image_save_dir, "");
+        assert_eq!(loaded.theme, "melan");
+
+        // Null / blank / malformed imageSaveDir falls back to "" without resetting other fields.
+        for raw_val in [r#""""#, r#""   ""#, "null", "123", "{}"] {
+            fs::write(
+                &settings_path,
+                format!(r#"{{ "theme": "nyx", "imageSaveDir": {raw_val} }}"#),
+            )
+            .unwrap();
+            let recovered = get_settings_in(dir.path()).expect("load malformed imageSaveDir");
+            assert_eq!(recovered.theme, "nyx");
+            assert_eq!(recovered.image_save_dir, "");
+        }
+
+        // Valid relative imageSaveDir round-trips in camelCase.
+        let mut custom = loaded;
+        custom.image_save_dir = "../images".to_string();
+        set_settings_in_with_home(dir.path(), &custom, Some(dir.path()))
+            .expect("save valid imageSaveDir");
+        let raw: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(raw["imageSaveDir"], "../images");
+        assert_eq!(get_settings_in(dir.path()).unwrap(), custom);
+
+        // Invalid values (NUL byte, existing file) are rejected and do NOT overwrite settings.json.
+        let mut bad_nul = custom.clone();
+        bad_nul.image_save_dir = "../img\0bad".to_string();
+        assert_eq!(
+            set_settings_in_with_home(dir.path(), &bad_nul, Some(dir.path()))
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidPath
+        );
+        assert_eq!(get_settings_in(dir.path()).unwrap().image_save_dir, "../images");
+
+        let regular_file = dir.path().join("plain.txt");
+        fs::write(&regular_file, "hi").unwrap();
+        let mut bad_file = custom.clone();
+        bad_file.image_save_dir = regular_file.to_str().unwrap().to_string();
+        assert_eq!(
+            set_settings_in_with_home(dir.path(), &bad_file, Some(dir.path()))
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidPath
+        );
+        assert_eq!(get_settings_in(dir.path()).unwrap().image_save_dir, "../images");
     }
 }

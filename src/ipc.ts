@@ -211,6 +211,8 @@ export interface Settings {
   mathAutoNumber?: boolean;
   /** IM-04: folder that `/`-rooted image paths resolve against. */
   imageRootDir?: string | null;
+  /** #248: folder where pasted/dropped images are saved (`""` = `<doc dir>/assets/`). */
+  imageSaveDir?: string;
   /** WM-01 Ataraxia focus mode (F8). */
   focusMode?: boolean;
   /** WM-02 Stichos typewriter mode (F9). */
@@ -271,6 +273,7 @@ export const DEFAULT_SETTINGS: Settings = {
   codeLineNumbers: false,
   mathAutoNumber: false,
   imageRootDir: null,
+  imageSaveDir: "",
   focusMode: false,
   typewriterMode: false,
   uploadCommand: null,
@@ -1660,6 +1663,8 @@ export async function getSettings(): Promise<Settings> {
       ...(uiLocale ? { uiLocale } : { uiLocale: undefined }),
       lastFolder: toSlashPath(s.lastFolder),
       imageRootDir: toSlashPath(s.imageRootDir),
+      imageSaveDir:
+        typeof s.imageSaveDir === "string" ? s.imageSaveDir.trim() : "",
       recentFiles: (s.recentFiles ?? []).map((p) => toSlashPath(p)),
       openTabs: (s.openTabs ?? []).map((tab) => ({
         path: toSlashPath(tab.path),
@@ -1683,6 +1688,10 @@ export async function getSettings(): Promise<Settings> {
       scrollTop: tab.scrollTop ?? 0,
     })),
     activeTab: mockSettings.activeTab ?? null,
+    imageSaveDir:
+      typeof mockSettings.imageSaveDir === "string"
+        ? mockSettings.imageSaveDir.trim()
+        : "",
     templatesDir: mockSettings.templatesDir ?? null,
     seenNotices: sanitizeSeenNotices(mockSettings.seenNotices),
   };
@@ -1696,6 +1705,28 @@ export async function setSettings(settings: Settings): Promise<null> {
     return invoke<null>("set_settings", { settings });
   }
   if (mockSettingsWriteError) throw mockSettingsWriteError;
+  const incomingImageSaveDir =
+    settings.imageSaveDir !== undefined
+      ? typeof settings.imageSaveDir === "string"
+        ? settings.imageSaveDir
+        : ""
+      : (mockSettings.imageSaveDir ?? DEFAULT_SETTINGS.imageSaveDir ?? "");
+  const currentImageSaveDir =
+    typeof mockSettings.imageSaveDir === "string"
+      ? mockSettings.imageSaveDir.trim()
+      : "";
+  if (
+    incomingImageSaveDir.trim() !== currentImageSaveDir ||
+    incomingImageSaveDir.includes("\0")
+  ) {
+    const { mockValidateImageSaveDir } = await import("./ipc-image-save-mock");
+    mockValidateImageSaveDir(
+      incomingImageSaveDir,
+      MOCK_HOME_DIR,
+      (p) => mockFiles.has(p),
+      createAppError,
+    );
+  }
   const uiLocale = parseUiLocale(mockSettings.uiLocale);
   mockSettings = {
     ...(uiLocale ? { uiLocale } : {}),
@@ -1714,6 +1745,7 @@ export async function setSettings(settings: Settings): Promise<null> {
       settings.codeLineNumbers ?? DEFAULT_SETTINGS.codeLineNumbers,
     mathAutoNumber: settings.mathAutoNumber ?? DEFAULT_SETTINGS.mathAutoNumber,
     imageRootDir: settings.imageRootDir ?? DEFAULT_SETTINGS.imageRootDir,
+    imageSaveDir: incomingImageSaveDir.trim(),
     focusMode: settings.focusMode ?? DEFAULT_SETTINGS.focusMode,
     typewriterMode: settings.typewriterMode ?? DEFAULT_SETTINGS.typewriterMode,
     // Like Rust set_settings: the upload command / args are only ever read from
@@ -2110,11 +2142,28 @@ function encodeMarkdownPath(name: string): string {
   );
 }
 
-function mockImportUnique(
+function reserveMockAsset(
+  targetDir: string,
+  stem: string,
+  ext: string,
+): { name: string; full: string } {
+  const basePrefix = targetDir === "/" ? "" : targetDir.replace(/\/+$/, "");
+  for (let n = 0; n < 10000; n++) {
+    const name = n === 0 ? `${stem}.${ext}` : `${stem}-${n}.${ext}`;
+    const full = `${basePrefix}/${name}`;
+    if (mockAssetFiles.has(full) || mockFiles.has(full)) continue;
+    mockAssetFiles.add(full);
+    mockDirs.add(targetDir);
+    return { name, full };
+  }
+  throw createAppError("AlreadyExists", `Too many files named ${stem}.${ext}`);
+}
+
+async function mockImportUnique(
   docPath: string,
   stem: string,
   ext: string,
-): ImportedImage {
+): Promise<ImportedImage> {
   const dir = dirnameOf(docPath);
   if (!dir) {
     throw createAppError(
@@ -2122,16 +2171,37 @@ function mockImportUnique(
       `Cannot resolve document folder: ${docPath}`,
     );
   }
-  const assetsDir = `${dir === "/" ? "" : dir}/assets`;
-  for (let n = 0; n < 10000; n++) {
-    const name = n === 0 ? `${stem}.${ext}` : `${stem}-${n}.${ext}`;
-    const full = `${assetsDir}/${name}`;
-    if (mockAssetFiles.has(full) || mockFiles.has(full)) continue;
-    mockAssetFiles.add(full);
-    mockDirs.add(assetsDir);
+  const saveDirSetting =
+    typeof mockSettings.imageSaveDir === "string"
+      ? mockSettings.imageSaveDir
+      : "";
+  if (!saveDirSetting.trim() && !saveDirSetting.includes("\0")) {
+    const { name } = reserveMockAsset(
+      `${dir === "/" ? "" : dir}/assets`,
+      stem,
+      ext,
+    );
     return { relativePath: `assets/${encodeMarkdownPath(name)}` };
   }
-  throw createAppError("AlreadyExists", `Too many files named ${stem}.${ext}`);
+  const {
+    mockHasFileBlockingPath,
+    mockMarkdownImageLink,
+    mockResolveImageSaveDir,
+  } = await import("./ipc-image-save-mock");
+  const targetDir = mockResolveImageSaveDir(
+    dir,
+    saveDirSetting,
+    MOCK_HOME_DIR,
+    createAppError,
+  );
+  if (mockHasFileBlockingPath(targetDir, (p) => mockFiles.has(p))) {
+    throw createAppError(
+      "InvalidPath",
+      `Image save folder points to a file: ${saveDirSetting.trim() || "assets"}`,
+    );
+  }
+  const { full } = reserveMockAsset(targetDir, stem, ext);
+  return { relativePath: mockMarkdownImageLink(dir, full) };
 }
 
 function mockValidateImageExt(ext: string): string {

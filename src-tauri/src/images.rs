@@ -1,7 +1,9 @@
 //! Image import (IM-02) and asset protocol scope management (IM-01).
 //!
-//! Images dropped or pasted into a document are copied into `<doc dir>/assets/`
-//! and the editor inserts the returned relative path (`assets/xxx.png`).
+//! Images dropped or pasted into a document are saved into the configured
+//! `imageSaveDir` (defaulting to `<doc dir>/assets/`) and the editor inserts a
+//! Markdown link relative to the document (falling back to an absolute path
+//! only when no relative path exists, such as across Windows drives).
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind as IoErrorKind, Write};
@@ -95,8 +97,399 @@ pub fn encode_markdown_path(path: &str) -> String {
     out
 }
 
-fn relative_asset_path(file_name: &str) -> String {
-    format!("{ASSETS_DIR}/{}", encode_markdown_path(file_name))
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PathRoot {
+    None,
+    PosixRoot,
+    WindowsDrive(char),
+    WindowsUnc(String, String),
+}
+
+impl PathRoot {
+    fn is_windows(&self) -> bool {
+        matches!(self, Self::WindowsDrive(_) | Self::WindowsUnc(_, _))
+    }
+
+    fn is_absolute(&self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::PosixRoot, Self::PosixRoot) => true,
+            (Self::WindowsDrive(a), Self::WindowsDrive(b)) => a.eq_ignore_ascii_case(b),
+            (Self::WindowsUnc(s1, sh1), Self::WindowsUnc(s2, sh2)) => {
+                s1.eq_ignore_ascii_case(s2) && sh1.eq_ignore_ascii_case(sh2)
+            }
+            (Self::None, Self::None) => true,
+            _ => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NormalizedPath {
+    root: PathRoot,
+    segments: Vec<String>,
+}
+
+impl NormalizedPath {
+    fn to_slash_string(&self) -> String {
+        let joined = self.segments.join("/");
+        match &self.root {
+            PathRoot::None => {
+                if joined.is_empty() {
+                    ".".to_string()
+                } else {
+                    joined
+                }
+            }
+            PathRoot::PosixRoot => format!("/{joined}"),
+            PathRoot::WindowsDrive(letter) => {
+                let upper = letter.to_ascii_uppercase();
+                if joined.is_empty() {
+                    format!("{upper}:/")
+                } else {
+                    format!("{upper}:/{joined}")
+                }
+            }
+            PathRoot::WindowsUnc(server, share) => {
+                if joined.is_empty() {
+                    format!("//{server}/{share}")
+                } else {
+                    format!("//{server}/{share}/{joined}")
+                }
+            }
+        }
+    }
+
+    fn to_os_path_buf(&self) -> PathBuf {
+        #[cfg(target_os = "windows")]
+        {
+            let joined = self.segments.join("\\");
+            match &self.root {
+                PathRoot::None => PathBuf::from(if joined.is_empty() { "." } else { &joined }),
+                PathRoot::PosixRoot => PathBuf::from(format!("\\{joined}")),
+                PathRoot::WindowsDrive(letter) => {
+                    let upper = letter.to_ascii_uppercase();
+                    if joined.is_empty() {
+                        PathBuf::from(format!("{upper}:\\"))
+                    } else {
+                        PathBuf::from(format!("{upper}:\\{joined}"))
+                    }
+                }
+                PathRoot::WindowsUnc(server, share) => {
+                    if joined.is_empty() {
+                        PathBuf::from(format!("\\\\{server}\\{share}"))
+                    } else {
+                        PathBuf::from(format!("\\\\{server}\\{share}\\{joined}"))
+                    }
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            PathBuf::from(self.to_slash_string())
+        }
+    }
+}
+
+fn split_root(raw: &str, windows_hint: bool) -> (PathRoot, &str, bool) {
+    // Strip Windows verbatim prefixes (`\\?\UNC\...` and `\\?\C:\...`).
+    let stripped = if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return split_unc(rest);
+    } else if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        rest
+    } else {
+        raw
+    };
+
+    if let Some(rest) = stripped.strip_prefix(r"\\") {
+        if !rest.is_empty() {
+            return split_unc(rest);
+        }
+    }
+    if let Some(rest) = stripped.strip_prefix("//") {
+        if !rest.is_empty() {
+            return split_unc(rest);
+        }
+    }
+
+    let bytes = stripped.as_bytes();
+    if bytes.len() >= 2
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes.len() == 2 || bytes[2] == b'/' || bytes[2] == b'\\')
+    {
+        let drive = bytes[0] as char;
+        let tail = &stripped[2..];
+        return (PathRoot::WindowsDrive(drive), tail, true);
+    }
+
+    if let Some(rest) = stripped.strip_prefix('/') {
+        return (PathRoot::PosixRoot, rest, windows_hint);
+    }
+
+    (PathRoot::None, stripped, windows_hint)
+}
+
+fn split_unc(after_prefix: &str) -> (PathRoot, &str, bool) {
+    let mut parts = after_prefix.splitn(3, ['/', '\\']);
+    let server = parts.next().unwrap_or_default();
+    let share = parts.next().unwrap_or_default();
+    let tail = parts.next().unwrap_or_default();
+    if !server.is_empty() && !share.is_empty() {
+        (
+            PathRoot::WindowsUnc(server.to_string(), share.to_string()),
+            tail,
+            true,
+        )
+    } else {
+        (PathRoot::PosixRoot, after_prefix, true)
+    }
+}
+
+fn push_normalized_segments(
+    root: &PathRoot,
+    segments: &mut Vec<String>,
+    tail: &str,
+    split_backslash: bool,
+) {
+    let iter: Box<dyn Iterator<Item = &str> + '_> = if split_backslash {
+        Box::new(tail.split(['/', '\\']))
+    } else {
+        Box::new(tail.split('/'))
+    };
+    for seg in iter {
+        match seg {
+            "" | "." => continue,
+            ".." => {
+                if let Some(last) = segments.last() {
+                    if last != ".." {
+                        segments.pop();
+                        continue;
+                    }
+                }
+                if !root.is_absolute() {
+                    segments.push("..".to_string());
+                }
+            }
+            other => segments.push(other.to_string()),
+        }
+    }
+}
+
+fn parse_normalized_path(raw: &str, windows_hint: bool) -> NormalizedPath {
+    let (root, tail, is_win) = split_root(raw, windows_hint || cfg!(windows));
+    let mut segments = Vec::new();
+    push_normalized_segments(&root, &mut segments, tail, is_win);
+    NormalizedPath { root, segments }
+}
+
+/// Pure function: expands a leading `~`, `~/`, or `~\` using `home`.
+/// Paths like `~foo/bar` (without a separator after `~`) are left untouched.
+pub fn expand_tilde_path(raw: &str, home: Option<&str>) -> Result<String, AppError> {
+    let trimmed = raw.trim();
+    if trimmed == "~" {
+        let h = home
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| AppError::invalid_path("Cannot resolve home directory for '~'"))?;
+        return Ok(h.to_string());
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix(r"~\"))
+    {
+        let h = home
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| AppError::invalid_path("Cannot resolve home directory for '~'"))?;
+        let base = h.trim_end_matches(['/', '\\']);
+        if rest.is_empty() {
+            return Ok(h.to_string());
+        }
+        return Ok(format!("{base}/{rest}"));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Validates an `imageSaveDir` setting value (without requiring the folder to exist).
+/// Rejects NUL bytes, unresolvable `~`, and absolute paths pointing to (or under) an existing file.
+pub fn validate_image_save_dir(raw: &str, home: Option<&Path>) -> Result<(), AppError> {
+    if raw.contains('\0') {
+        return Err(AppError::invalid_path(
+            "Image save folder path must not contain a NUL character",
+        ));
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    let home_str = home.and_then(|p| p.to_str());
+    let expanded = expand_tilde_path(trimmed, home_str)?;
+    let parsed = parse_normalized_path(&expanded, trimmed.starts_with(r"~\"));
+    let os_path = parsed.to_os_path_buf();
+    if os_path.is_absolute() {
+        if let Ok(meta) = fs::metadata(&os_path) {
+            if !meta.is_dir() {
+                return Err(AppError::invalid_path(format!(
+                    "Image save folder points to a file: {trimmed}"
+                )));
+            }
+        } else if fs::symlink_metadata(&os_path).is_ok() {
+            return Err(AppError::invalid_path(format!(
+                "Image save folder points to a non-directory entry: {trimmed}"
+            )));
+        } else {
+            for ancestor in os_path.ancestors().skip(1) {
+                if let Ok(meta) = fs::metadata(ancestor) {
+                    if !meta.is_dir() {
+                        return Err(AppError::invalid_path(format!(
+                            "Image save folder path is blocked by a file: {trimmed}"
+                        )));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Pure function: resolves the configured `image_save_dir` (empty => `ASSETS_DIR`)
+/// against `doc_dir` and optional `home`. Returns `(resolved_path, is_explicit_abs_or_tilde)`.
+fn resolve_image_save_dir_parsed(
+    doc_dir: &str,
+    image_save_dir: &str,
+    home: Option<&str>,
+) -> Result<(NormalizedPath, bool), AppError> {
+    if image_save_dir.contains('\0') {
+        return Err(AppError::invalid_path(
+            "Image save folder path must not contain a NUL character",
+        ));
+    }
+    let trimmed = image_save_dir.trim();
+    let doc_parsed = parse_normalized_path(doc_dir, false);
+    let win_hint = doc_parsed.root.is_windows() || cfg!(windows);
+
+    if trimmed.is_empty() {
+        let mut combined = doc_parsed;
+        push_normalized_segments(&combined.root, &mut combined.segments, ASSETS_DIR, win_hint);
+        return Ok((combined, false));
+    }
+
+    let is_tilde = trimmed == "~" || trimmed.starts_with("~/") || trimmed.starts_with(r"~\");
+    let expanded = expand_tilde_path(trimmed, home)?;
+    let (exp_root, exp_tail, exp_win) = split_root(&expanded, win_hint || trimmed.starts_with(r"~\"));
+    if exp_root.is_absolute() {
+        let mut segments = Vec::new();
+        push_normalized_segments(&exp_root, &mut segments, exp_tail, exp_win);
+        return Ok((
+            NormalizedPath {
+                root: exp_root,
+                segments,
+            },
+            true,
+        ));
+    }
+
+    let mut combined = doc_parsed;
+    push_normalized_segments(
+        &combined.root,
+        &mut combined.segments,
+        exp_tail,
+        win_hint || is_tilde || trimmed.starts_with(r"~\"),
+    );
+    Ok((combined, is_tilde))
+}
+
+/// Pure function: resolves `image_save_dir` (empty => `<doc_dir>/assets`) to a
+/// normalized slash-separated path string.
+pub fn resolve_image_save_dir_str(
+    doc_dir: &str,
+    image_save_dir: &str,
+    home: Option<&str>,
+) -> Result<String, AppError> {
+    let (parsed, _) = resolve_image_save_dir_parsed(doc_dir, image_save_dir, home)?;
+    Ok(parsed.to_slash_string())
+}
+
+/// Pure function: computes the Markdown link destination from `doc_dir` to `target_file`.
+/// Always returns a relative path with `/` separators when both share the same root;
+/// falls back to an absolute path with `/` separators only when no relative path exists
+/// (e.g. different Windows drives or UNC shares). Applies `encode_markdown_path`.
+pub fn markdown_image_link(doc_dir: &str, target_file: &str) -> String {
+    let from = parse_normalized_path(doc_dir, false);
+    let to = parse_normalized_path(target_file, from.root.is_windows());
+    let raw = if from.root.matches(&to.root) {
+        let ignore_case = from.root.is_windows();
+        let common = from
+            .segments
+            .iter()
+            .zip(to.segments.iter())
+            .take_while(|(a, b)| {
+                if ignore_case {
+                    a.eq_ignore_ascii_case(b)
+                } else {
+                    a == b
+                }
+            })
+            .count();
+        let up_count = from.segments.len() - common;
+        let mut rel: Vec<&str> = vec![".."; up_count];
+        rel.reserve(to.segments.len() - common);
+        for seg in &to.segments[common..] {
+            rel.push(seg.as_str());
+        }
+        if rel.is_empty() {
+            ".".to_string()
+        } else {
+            rel.join("/")
+        }
+    } else {
+        to.to_slash_string()
+    };
+    encode_markdown_path(&raw)
+}
+
+fn ensure_target_is_not_file(dir: &Path, display_hint: &str) -> Result<(), AppError> {
+    if let Ok(meta) = fs::metadata(dir) {
+        if !meta.is_dir() {
+            return Err(AppError::invalid_path(format!(
+                "Image save folder points to a file: {display_hint}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn compute_imported_link(
+    doc_dir_str: &str,
+    doc_dir_path: &Path,
+    save_dir_parsed: &NormalizedPath,
+    save_dir_path: &Path,
+    file_name: &str,
+    is_explicit_abs_or_tilde: bool,
+) -> String {
+    if is_explicit_abs_or_tilde {
+        if let (Ok(canon_doc), Ok(canon_save)) = (
+            crate::platform::canonicalize(doc_dir_path),
+            crate::platform::canonicalize(save_dir_path),
+        ) {
+            if let (Some(doc_s), Some(save_s)) = (canon_doc.to_str(), canon_save.to_str()) {
+                let target = format!("{}/{file_name}", save_s.trim_end_matches(['/', '\\']));
+                return markdown_image_link(doc_s, &target);
+            }
+        }
+    }
+    let save_base = save_dir_parsed.to_slash_string();
+    let target = if save_base.ends_with('/') {
+        format!("{save_base}{file_name}")
+    } else {
+        format!("{save_base}/{file_name}")
+    };
+    markdown_image_link(doc_dir_str, &target)
 }
 
 /// Writes `bytes` to `<dir>/<stem>.<ext>`, or `<stem>-1.<ext>`, `<stem>-2.<ext>`… if taken.
@@ -145,8 +538,16 @@ fn sanitize_stem(stem: &str) -> String {
     }
 }
 
-pub fn import_image_impl(doc_path: &str, source_path: &str) -> Result<ImportedImage, AppError> {
+pub fn import_image_in(
+    doc_path: &str,
+    source_path: &str,
+    image_save_dir: &str,
+    home: Option<&Path>,
+) -> Result<(ImportedImage, PathBuf), AppError> {
     let dir = doc_dir(doc_path)?;
+    let dir_str = dir
+        .to_str()
+        .ok_or_else(|| AppError::invalid_path("Non-UTF-8 document folder"))?;
     if source_path.trim().is_empty() {
         return Err(AppError::invalid_path("Source path must not be empty"));
     }
@@ -162,14 +563,34 @@ pub fn import_image_impl(doc_path: &str, source_path: &str) -> Result<ImportedIm
     let bytes = fs::read(source)?;
     validate_image(&ext, &bytes)?;
 
-    let assets = dir.join(ASSETS_DIR);
-    // Already inside this document's assets folder: reference it instead of copying again.
+    let home_str = home.and_then(|p| p.to_str());
+    let (save_dir_parsed, is_abs_or_tilde) =
+        resolve_image_save_dir_parsed(dir_str, image_save_dir, home_str)?;
+    let save_dir = save_dir_parsed.to_os_path_buf();
+    let hint = if image_save_dir.trim().is_empty() {
+        ASSETS_DIR
+    } else {
+        image_save_dir.trim()
+    };
+    ensure_target_is_not_file(&save_dir, hint)?;
+
+    // Already inside the target folder: reference it instead of copying again.
     if let (Some(src_parent), Some(file_name)) = (source.parent(), source.file_name()) {
-        if let (Ok(a), Ok(b)) = (crate::platform::canonicalize(src_parent), crate::platform::canonicalize(&assets)) {
+        if let (Ok(a), Ok(b)) = (
+            crate::platform::canonicalize(src_parent),
+            crate::platform::canonicalize(&save_dir),
+        ) {
             if a == b {
-                return Ok(ImportedImage {
-                    relative_path: relative_asset_path(&file_name.to_string_lossy()),
-                });
+                let name_str = file_name.to_string_lossy();
+                let relative_path = compute_imported_link(
+                    dir_str,
+                    &dir,
+                    &save_dir_parsed,
+                    &save_dir,
+                    &name_str,
+                    is_abs_or_tilde,
+                );
+                return Ok((ImportedImage { relative_path }, source.to_path_buf()));
             }
         }
     }
@@ -181,23 +602,39 @@ pub fn import_image_impl(doc_path: &str, source_path: &str) -> Result<ImportedIm
             .unwrap_or_default(),
     );
     // Keep the original extension spelling (lowercased) so `.jpeg` stays `.jpeg`.
-    let name = write_unique(&assets, &stem, &ext, &bytes)?;
-    Ok(ImportedImage {
-        relative_path: relative_asset_path(&name),
-    })
+    let name = write_unique(&save_dir, &stem, &ext, &bytes)?;
+    let saved_path = save_dir.join(&name);
+    let relative_path = compute_imported_link(
+        dir_str,
+        &dir,
+        &save_dir_parsed,
+        &save_dir,
+        &name,
+        is_abs_or_tilde,
+    );
+    Ok((ImportedImage { relative_path }, saved_path))
+}
+
+pub fn import_image_impl(doc_path: &str, source_path: &str) -> Result<ImportedImage, AppError> {
+    import_image_in(doc_path, source_path, "", None).map(|(img, _)| img)
 }
 
 pub fn pasted_stem(now: chrono::NaiveDateTime) -> String {
     format!("pasted-{}", now.format("%Y%m%d-%H%M%S"))
 }
 
-pub fn import_image_bytes_impl(
+pub fn import_image_bytes_in(
     doc_path: &str,
     bytes_b64: &str,
     ext: &str,
     now: chrono::NaiveDateTime,
-) -> Result<ImportedImage, AppError> {
+    image_save_dir: &str,
+    home: Option<&Path>,
+) -> Result<(ImportedImage, PathBuf), AppError> {
     let dir = doc_dir(doc_path)?;
+    let dir_str = dir
+        .to_str()
+        .ok_or_else(|| AppError::invalid_path("Non-UTF-8 document folder"))?;
     let ext = normalize_image_ext(ext)?;
     let payload = bytes_b64
         .split_once(";base64,")
@@ -208,10 +645,38 @@ pub fn import_image_bytes_impl(
         .decode(payload)
         .map_err(|e| AppError::parse(format!("Invalid base64 image data: {e}")))?;
     validate_image(&ext, &bytes)?;
-    let name = write_unique(&dir.join(ASSETS_DIR), &pasted_stem(now), &ext, &bytes)?;
-    Ok(ImportedImage {
-        relative_path: relative_asset_path(&name),
-    })
+
+    let home_str = home.and_then(|p| p.to_str());
+    let (save_dir_parsed, is_abs_or_tilde) =
+        resolve_image_save_dir_parsed(dir_str, image_save_dir, home_str)?;
+    let save_dir = save_dir_parsed.to_os_path_buf();
+    let hint = if image_save_dir.trim().is_empty() {
+        ASSETS_DIR
+    } else {
+        image_save_dir.trim()
+    };
+    ensure_target_is_not_file(&save_dir, hint)?;
+
+    let name = write_unique(&save_dir, &pasted_stem(now), &ext, &bytes)?;
+    let saved_path = save_dir.join(&name);
+    let relative_path = compute_imported_link(
+        dir_str,
+        &dir,
+        &save_dir_parsed,
+        &save_dir,
+        &name,
+        is_abs_or_tilde,
+    );
+    Ok((ImportedImage { relative_path }, saved_path))
+}
+
+pub fn import_image_bytes_impl(
+    doc_path: &str,
+    bytes_b64: &str,
+    ext: &str,
+    now: chrono::NaiveDateTime,
+) -> Result<ImportedImage, AppError> {
+    import_image_bytes_in(doc_path, bytes_b64, ext, now, "", None).map(|(img, _)| img)
 }
 
 /// Adds a folder (recursively) to the asset protocol scope so `convertFileSrc` URLs load.
@@ -235,14 +700,49 @@ pub fn allow_parent_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>, file_path:
     }
 }
 
+/// Allows one saved image file (and its canonical path) in the asset protocol scope (best effort).
+fn allow_saved_file<R: tauri::Runtime>(app: &tauri::AppHandle<R>, saved_path: &Path) {
+    use tauri::Manager;
+    let scope = app.asset_protocol_scope();
+    let _ = scope.allow_file(saved_path);
+    if let Ok(canonical) = crate::platform::canonicalize(saved_path) {
+        if canonical != saved_path {
+            let _ = scope.allow_file(&canonical);
+        }
+    }
+}
+
+fn load_image_save_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> String {
+    use tauri::Manager;
+    app.path()
+        .app_data_dir()
+        .ok()
+        .and_then(|dir| crate::settings::get_settings_in(&dir).ok())
+        .map(|s| s.image_save_dir)
+        .unwrap_or_default()
+}
+
+pub(crate) fn home_dir_of<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<PathBuf> {
+    use tauri::Manager;
+    app.path()
+        .home_dir()
+        .ok()
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))
+}
+
 #[tauri::command]
 pub fn import_image(
     app: tauri::AppHandle,
     doc_path: String,
     source_path: String,
 ) -> Result<ImportedImage, AppError> {
-    let result = import_image_impl(&doc_path, &source_path)?;
+    let save_dir_setting = load_image_save_dir(&app);
+    let home = home_dir_of(&app);
+    let (result, saved_path) =
+        import_image_in(&doc_path, &source_path, &save_dir_setting, home.as_deref())?;
     allow_parent_dir(&app, &doc_path);
+    allow_saved_file(&app, &saved_path);
     Ok(result)
 }
 
@@ -254,8 +754,12 @@ pub fn import_image_bytes(
     ext: String,
 ) -> Result<ImportedImage, AppError> {
     let now = chrono::Local::now().naive_local();
-    let result = import_image_bytes_impl(&doc_path, &bytes, &ext, now)?;
+    let save_dir_setting = load_image_save_dir(&app);
+    let home = home_dir_of(&app);
+    let (result, saved_path) =
+        import_image_bytes_in(&doc_path, &bytes, &ext, now, &save_dir_setting, home.as_deref())?;
     allow_parent_dir(&app, &doc_path);
+    allow_saved_file(&app, &saved_path);
     Ok(result)
 }
 
@@ -459,12 +963,12 @@ mod tests {
 
     #[test]
     fn too_broad_folders_are_rejected() {
-        let home = Path::new("/tmp/kalamos-test/home");
+        let home = Path::new("/tmp/kalamos-test/homedir");
         assert!(is_too_broad(Path::new("/"), Some(home)));
         assert!(is_too_broad(Path::new("/tmp/kalamos-test"), Some(home)));
-        assert!(is_too_broad(Path::new("/tmp/kalamos-test/home"), Some(home)));
+        assert!(is_too_broad(Path::new("/tmp/kalamos-test/homedir"), Some(home)));
         assert!(!is_too_broad(
-            Path::new("/tmp/kalamos-test/home/blog"),
+            Path::new("/tmp/kalamos-test/homedir/blog"),
             Some(home)
         ));
         assert!(!is_too_broad(Path::new("/tmp/x"), Some(home)));
@@ -764,5 +1268,328 @@ mod tests {
             read_image_data_uri_impl(&bmp_path, 1024).unwrap_err().kind,
             ErrorKind::InvalidPath
         );
+    }
+
+    #[test]
+    fn expand_tilde_handles_posix_windows_and_missing_home() {
+        assert_eq!(
+            expand_tilde_path("~", Some("/tmp/kalamos-test/homedir")).unwrap(),
+            "/tmp/kalamos-test/homedir"
+        );
+        assert_eq!(
+            expand_tilde_path("~/blog/images", Some("/tmp/kalamos-test/homedir/")).unwrap(),
+            "/tmp/kalamos-test/homedir/blog/images"
+        );
+        assert_eq!(
+            expand_tilde_path(r"~\blog\images", Some(r"C:\Temp\Kalamos-Test\homedir")).unwrap(),
+            r"C:\Temp\Kalamos-Test\homedir/blog\images"
+        );
+        // `~other` is not a home prefix; leave as literal relative folder.
+        assert_eq!(
+            expand_tilde_path("~other/images", Some("/tmp/kalamos-test/homedir")).unwrap(),
+            "~other/images"
+        );
+        assert_eq!(
+            expand_tilde_path("~/images", None).unwrap_err().kind,
+            ErrorKind::InvalidPath
+        );
+        assert_eq!(
+            expand_tilde_path("~", None).unwrap_err().kind,
+            ErrorKind::InvalidPath
+        );
+    }
+
+    #[test]
+    fn resolve_image_save_dir_handles_default_relative_tilde_absolute_and_unicode() {
+        let home = Some("/tmp/kalamos-test/homedir");
+        // Empty / whitespace keeps <doc_dir>/assets.
+        assert_eq!(
+            resolve_image_save_dir_str("/tmp/kalamos-test/site/_posts", "", home).unwrap(),
+            "/tmp/kalamos-test/site/_posts/assets"
+        );
+        assert_eq!(
+            resolve_image_save_dir_str("/tmp/kalamos-test/site/_posts", "   ", home).unwrap(),
+            "/tmp/kalamos-test/site/_posts/assets"
+        );
+        // Relative paths with `..`, `.`, trailing slash, spaces, and Chinese.
+        assert_eq!(
+            resolve_image_save_dir_str("/tmp/kalamos-test/site/_posts", "../images", home).unwrap(),
+            "/tmp/kalamos-test/site/images"
+        );
+        assert_eq!(
+            resolve_image_save_dir_str("/tmp/kalamos-test/site/_posts", "./assets/posts/", home)
+                .unwrap(),
+            "/tmp/kalamos-test/site/_posts/assets/posts"
+        );
+        assert_eq!(
+            resolve_image_save_dir_str("/tmp/kalamos-test/site/_posts", ".", home).unwrap(),
+            "/tmp/kalamos-test/site/_posts"
+        );
+        assert_eq!(
+            resolve_image_save_dir_str(
+                "/tmp/kalamos-test/我的部落格/_posts",
+                "../圖片 資料夾 (1)",
+                home
+            )
+            .unwrap(),
+            "/tmp/kalamos-test/我的部落格/圖片 資料夾 (1)"
+        );
+        // Tilde and absolute POSIX paths.
+        assert_eq!(
+            resolve_image_save_dir_str("/tmp/kalamos-test/site/_posts", "~/blog/images", home)
+                .unwrap(),
+            "/tmp/kalamos-test/homedir/blog/images"
+        );
+        assert_eq!(
+            resolve_image_save_dir_str(
+                "/tmp/kalamos-test/site/_posts",
+                "/tmp/kalamos-test/shared/img",
+                home
+            )
+            .unwrap(),
+            "/tmp/kalamos-test/shared/img"
+        );
+        // Windows paths (drive, backslash relative, tilde with Windows home).
+        assert_eq!(
+            resolve_image_save_dir_str(
+                r"C:\Temp\Kalamos-Test\site\_posts",
+                r"..\images",
+                Some(r"C:\Temp\Kalamos-Test\homedir")
+            )
+            .unwrap(),
+            "C:/Temp/Kalamos-Test/site/images"
+        );
+        assert_eq!(
+            resolve_image_save_dir_str(
+                r"C:\Temp\Kalamos-Test\site\_posts",
+                r"D:\blog\images",
+                Some(r"C:\Temp\Kalamos-Test\homedir")
+            )
+            .unwrap(),
+            "D:/blog/images"
+        );
+        assert_eq!(
+            resolve_image_save_dir_str(
+                r"C:\Temp\Kalamos-Test\site\_posts",
+                r"~\Pictures\blog",
+                Some(r"C:\Temp\Kalamos-Test\homedir")
+            )
+            .unwrap(),
+            "C:/Temp/Kalamos-Test/homedir/Pictures/blog"
+        );
+        // NUL byte is rejected.
+        assert_eq!(
+            resolve_image_save_dir_str("/tmp/kalamos-test/site/_posts", "../img\0bad", home)
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidPath
+        );
+    }
+
+    #[test]
+    fn markdown_image_link_computes_relative_cross_drive_and_encoded_paths() {
+        // Basic POSIX relative cases.
+        assert_eq!(
+            markdown_image_link(
+                "/tmp/kalamos-test/site/_posts",
+                "/tmp/kalamos-test/site/_posts/assets/cat.png"
+            ),
+            "assets/cat.png"
+        );
+        assert_eq!(
+            markdown_image_link(
+                "/tmp/kalamos-test/site/_posts",
+                "/tmp/kalamos-test/site/images/pasted-20261219-142236.png"
+            ),
+            "../images/pasted-20261219-142236.png"
+        );
+        assert_eq!(
+            markdown_image_link(
+                "/tmp/kalamos-test/site/_posts",
+                "/tmp/kalamos-test/site/_posts/same.png"
+            ),
+            "same.png"
+        );
+        assert_eq!(
+            markdown_image_link("/a/b/c/d", "/a/x/y/pic.png"),
+            "../../../x/y/pic.png"
+        );
+        // Spaces, parentheses, percent, and Chinese characters.
+        assert_eq!(
+            markdown_image_link(
+                "/tmp/kalamos-test/我的部落格/_posts",
+                "/tmp/kalamos-test/我的部落格/圖片 資料夾 (1)/截圖 100% (2).png"
+            ),
+            "../圖片%20資料夾%20%281%29/截圖%20100%25%20%282%29.png"
+        );
+        // Windows same drive (case-insensitive drive & segments, mixed separators) => relative with `/`.
+        assert_eq!(
+            markdown_image_link(
+                r"C:\Temp\Kalamos-Test\site\_posts",
+                r"c:\temp\kalamos-test\site\images\pic.png"
+            ),
+            "../images/pic.png"
+        );
+        // Windows cross-drive => cannot compute relative path, falls back to absolute with `/`.
+        assert_eq!(
+            markdown_image_link(
+                r"C:\Temp\Kalamos-Test\site\_posts",
+                r"D:\blog images\圖片 (1).png"
+            ),
+            "D:/blog%20images/圖片%20%281%29.png"
+        );
+        // Windows UNC: same share => relative; different share or drive => absolute.
+        assert_eq!(
+            markdown_image_link(
+                r"\\srv\share\site\_posts",
+                r"\\SRV\SHARE\site\images\a.png"
+            ),
+            "../images/a.png"
+        );
+        assert_eq!(
+            markdown_image_link(
+                r"\\srv1\shareA\posts",
+                r"\\srv2\shareB\images\a.png"
+            ),
+            "//srv2/shareB/images/a.png"
+        );
+        assert_eq!(
+            markdown_image_link(
+                r"C:\Temp\Kalamos-Test\posts",
+                r"\\srv\share\images\a.png"
+            ),
+            "//srv/share/images/a.png"
+        );
+    }
+
+    #[test]
+    fn validate_image_save_dir_rejects_nul_and_existing_files() {
+        let dir = asset_test_dir();
+        let file = dir.path().join("not-a-dir.txt");
+        fs::write(&file, b"hello").unwrap();
+        let subdir = dir.path().join("images");
+        fs::create_dir(&subdir).unwrap();
+
+        assert!(validate_image_save_dir("", Some(dir.path())).is_ok());
+        assert!(validate_image_save_dir("   ", Some(dir.path())).is_ok());
+        assert!(validate_image_save_dir("../images", Some(dir.path())).is_ok());
+        assert!(validate_image_save_dir(subdir.to_str().unwrap(), Some(dir.path())).is_ok());
+        assert!(validate_image_save_dir(
+            dir.path().join("does-not-exist-yet").to_str().unwrap(),
+            Some(dir.path())
+        )
+        .is_ok());
+        assert!(validate_image_save_dir("~/new-images", Some(dir.path())).is_ok());
+
+        // NUL byte rejected.
+        assert_eq!(
+            validate_image_save_dir("bad\0dir", Some(dir.path()))
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidPath
+        );
+        // Existing file rejected directly, via tilde, and as an ancestor.
+        assert_eq!(
+            validate_image_save_dir(file.to_str().unwrap(), Some(dir.path()))
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidPath
+        );
+        assert_eq!(
+            validate_image_save_dir("~/not-a-dir.txt", Some(dir.path()))
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidPath
+        );
+        assert_eq!(
+            validate_image_save_dir(file.join("nested").to_str().unwrap(), Some(dir.path()))
+                .unwrap_err()
+                .kind,
+            ErrorKind::InvalidPath
+        );
+        // Unresolvable tilde rejected.
+        assert_eq!(
+            validate_image_save_dir("~/images", None).unwrap_err().kind,
+            ErrorKind::InvalidPath
+        );
+    }
+
+    #[test]
+    fn import_into_custom_relative_absolute_and_tilde_dirs() {
+        let dir = asset_test_dir();
+        let site = dir.path().join("site");
+        let posts = site.join("_posts");
+        fs::create_dir_all(&posts).unwrap();
+        let doc = posts.join("x.md");
+        fs::write(&doc, "# post\n").unwrap();
+        let doc_str = doc.to_str().unwrap();
+
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 19)
+            .unwrap()
+            .and_hms_opt(14, 22, 36)
+            .unwrap();
+        let b64 = base64::engine::general_purpose::STANDARD.encode(PNG);
+
+        // 1. Relative `../images` creates `site/images/` and avoids overwriting.
+        let (first, first_path) =
+            import_image_bytes_in(doc_str, &b64, "png", now, "../images", None).unwrap();
+        assert_eq!(first.relative_path, "../images/pasted-20261219-142236.png");
+        assert!(site.join("images/pasted-20261219-142236.png").is_file());
+        assert_eq!(
+            crate::platform::canonicalize(&first_path).unwrap(),
+            crate::platform::canonicalize(site.join("images/pasted-20261219-142236.png")).unwrap()
+        );
+        let (second, _) =
+            import_image_bytes_in(doc_str, &b64, "png", now, "../images", None).unwrap();
+        assert_eq!(second.relative_path, "../images/pasted-20261219-142236-1.png");
+        assert!(site.join("images/pasted-20261219-142236-1.png").is_file());
+
+        // 2. Absolute save dir still produces a relative Markdown link.
+        let abs_images = site.join("abs images");
+        let (abs_out, _) = import_image_bytes_in(
+            doc_str,
+            &b64,
+            "png",
+            now,
+            abs_images.to_str().unwrap(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            abs_out.relative_path,
+            "../abs%20images/pasted-20261219-142236.png"
+        );
+        assert!(abs_images.join("pasted-20261219-142236.png").is_file());
+
+        // 3. Tilde save dir expands against home and produces a relative Markdown link.
+        let (tilde_out, _) = import_image_bytes_in(
+            doc_str,
+            &b64,
+            "png",
+            now,
+            "~/圖片庫",
+            Some(&site),
+        )
+        .unwrap();
+        assert_eq!(
+            tilde_out.relative_path,
+            "../圖片庫/pasted-20261219-142236.png"
+        );
+        assert!(site.join("圖片庫/pasted-20261219-142236.png").is_file());
+
+        // 4. Dropped image already inside target dir is referenced without copying.
+        let existing = site.join("images/existing photo.png");
+        fs::write(&existing, PNG).unwrap();
+        let (reused, _) =
+            import_image_in(doc_str, existing.to_str().unwrap(), "../images", None).unwrap();
+        assert_eq!(reused.relative_path, "../images/existing%20photo.png");
+        assert!(!site.join("images/existing photo-1.png").exists());
+
+        // 5. Target blocked by a regular file errors explicitly and never falls back to assets/.
+        let blocker = site.join("blocker");
+        fs::write(&blocker, b"not a dir").unwrap();
+        let err = import_image_bytes_in(doc_str, &b64, "png", now, "../blocker", None).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::InvalidPath);
+        assert!(!posts.join("assets").exists());
     }
 }

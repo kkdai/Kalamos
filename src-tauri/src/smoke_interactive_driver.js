@@ -153,6 +153,30 @@
     content.dispatchEvent(ev);
   }
 
+  function pasteImage(base64, mime, name) {
+    const content = editorEl();
+    if (!content) throw new Error("editor not mounted");
+    content.focus();
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], name || "clip.png", {
+      type: mime || "image/png",
+    });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    let ev = new ClipboardEvent("paste", {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: dt,
+    });
+    if (!ev.clipboardData?.files?.length) {
+      ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: dt });
+    }
+    content.dispatchEvent(ev);
+  }
+
   function pressKey(spec) {
     const target = document.activeElement ?? document.body;
     const init = {
@@ -248,6 +272,9 @@
       case "paste-html":
         pasteHtml(a.html, a.plain);
         return {};
+      case "paste-image":
+        pasteImage(a.base64, a.mime, a.name);
+        return {};
       case "menu":
         await invoke("smoke_emit_menu_action", {
           action: a.action,
@@ -298,7 +325,14 @@
             }),
           );
         } else {
-          findClickable(a).click();
+          const target = findClickable(a);
+          if (
+            target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement
+          ) {
+            target.focus();
+          }
+          target.click();
         }
         return {};
       case "rename": {

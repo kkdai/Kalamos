@@ -468,3 +468,120 @@ describe("syncNumberInput", () => {
     input.remove();
   });
 });
+
+describe("preferences imageSaveDir (#248)", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    initUiLocale(DEFAULT_UI_LOCALE);
+    vi.restoreAllMocks();
+  });
+
+  it("saves via Enter/blur, respects IME, shows validation errors across sync, picks folder, and resets", async () => {
+    const values = makeValues({ imageSaveDir: "" });
+    const setImageSaveDir = vi.fn(async (raw: string) => {
+      if (raw.includes("bad") || raw.includes("\0")) {
+        throw {
+          kind: "InvalidPath",
+          message: "Image save folder points to a file",
+        };
+      }
+      values.imageSaveDir = raw.trim();
+    });
+    const pickImageSaveDir = vi.fn(async () => {
+      values.imageSaveDir = "/tmp/kalamos-test/site/images";
+      return true;
+    });
+    const host: PreferencesHost = {
+      getValues: () => ({ ...values }),
+      getThemes: () => [{ id: "papyros", label: "Papyros" }],
+      applyChange: () => {},
+      saveUiLocale: async () => {},
+      restartApp: async () => {},
+      pickImageRootDir: async () => null,
+      clearImageRootDir: async () => null,
+      setImageSaveDir,
+      pickImageSaveDir,
+      openThemesDir: async () => null,
+    };
+
+    const prefs = createPreferences(host, document);
+    try {
+      await prefs.open("images");
+      const input = document.querySelector<HTMLInputElement>(
+        '[data-testid="pref-image-save-dir"]',
+      )!;
+      const pickBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="pref-image-save-dir-pick"]',
+      )!;
+      const resetBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="pref-image-save-dir-reset"]',
+      )!;
+      const errorEl = document.querySelector<HTMLElement>(
+        '[data-testid="pref-image-save-dir-error"]',
+      )!;
+
+      expect(input.value).toBe("");
+      expect(resetBtn.disabled).toBe(true);
+      expect(errorEl.hidden).toBe(true);
+
+      // IME composition Enter must NOT submit.
+      input.focus();
+      input.value = "../圖片";
+      input.dispatchEvent(new Event("input"));
+      input.dispatchEvent(new Event("compositionstart"));
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      await flushMicrotasks();
+      expect(setImageSaveDir).not.toHaveBeenCalled();
+
+      // Confirming composition then pressing Enter saves the value.
+      input.dispatchEvent(new Event("compositionend"));
+      input.value = "../images";
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      await flushMicrotasks();
+      expect(setImageSaveDir).toHaveBeenCalledWith("../images");
+      expect(values.imageSaveDir).toBe("../images");
+      expect(resetBtn.disabled).toBe(false);
+      expect(errorEl.hidden).toBe(true);
+
+      // Invalid value displays inline error and survives subsequent sync().
+      input.value = "/tmp/kalamos-test/bad";
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      await flushMicrotasks();
+      expect(errorEl.hidden).toBe(false);
+      expect(errorEl.textContent).toContain(
+        "Image save folder points to a file",
+      );
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(values.imageSaveDir).toBe("../images");
+
+      prefs.sync();
+      expect(errorEl.hidden).toBe(false);
+      expect(input.value).toBe("/tmp/kalamos-test/bad");
+
+      // Picking a folder clears the error and updates the input.
+      pickBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      pickBtn.click();
+      await flushMicrotasks();
+      expect(pickImageSaveDir).toHaveBeenCalledTimes(1);
+      expect(errorEl.hidden).toBe(true);
+      expect(input.value).toBe("/tmp/kalamos-test/site/images");
+
+      // Resetting clears the setting to empty and disables reset.
+      resetBtn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      resetBtn.click();
+      await flushMicrotasks();
+      expect(values.imageSaveDir).toBe("");
+      expect(input.value).toBe("");
+      expect(resetBtn.disabled).toBe(true);
+      expect(errorEl.hidden).toBe(true);
+    } finally {
+      prefs.destroy();
+    }
+  });
+});
