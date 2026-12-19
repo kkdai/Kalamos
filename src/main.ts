@@ -2497,6 +2497,7 @@ export function createKalamosApp(
         currentSettings.systemDarkTheme,
       ),
       imageRootDir: editor.getImageRootDir(),
+      imageSaveDir: currentSettings.imageSaveDir ?? "",
       templatesDir: currentSettings.templatesDir ?? null,
       uploadOnInsert: Boolean(currentSettings.uploadOnInsert),
       uploadCommand: currentSettings.uploadCommand ?? null,
@@ -2519,6 +2520,8 @@ export function createKalamosApp(
     restartApp: restartAfterLanguageChange,
     pickImageRootDir: () => pickImageRootDir(),
     clearImageRootDir: () => setImageRootDir(null),
+    setImageSaveDir: (path) => setImageSaveDir(path),
+    pickImageSaveDir: () => pickImageSaveDir(),
     openThemesDir: async () => {
       try {
         await openThemesDir();
@@ -3105,6 +3108,52 @@ export function createKalamosApp(
     return true;
   }
 
+  async function setImageSaveDir(raw: string): Promise<void> {
+    const candidate = raw.includes("\0") ? raw : raw.trim();
+    const nextSettings: Settings = {
+      ...currentSettings,
+      theme: themeMenu.getCurrentTheme(),
+      sidebarVisible: sidebar.isVisible(),
+      sidebarTab: sidebar.getTab(),
+      lastFolder: sidebar.getCurrentFolder() ?? currentSettings.lastFolder,
+      sourceMode: editor.isSourceMode(),
+      codeLineNumbers: editor.isCodeLineNumbers(),
+      mathAutoNumber: editor.isMathAutoNumber(),
+      imageRootDir: editor.getImageRootDir(),
+      focusMode: editor.isFocusMode(),
+      typewriterMode: editor.isTypewriterMode(),
+      autoPairBrackets: editor.isAutoPairBrackets(),
+      autoPairMarkdown: editor.isAutoPairMarkdown(),
+      smartPaste: editor.isSmartPaste(),
+      slashMenu: editor.isSlashMenu(),
+      recentFiles: [...recentFiles],
+      imageSaveDir: candidate,
+    };
+    await setSettings(nextSettings);
+    const normalized = candidate.trim();
+    currentSettings = { ...nextSettings, imageSaveDir: normalized };
+    setStatus(
+      normalized
+        ? t("app.imageSaveDir", { path: toNativePath(normalized) })
+        : t("app.imageSaveDirReset"),
+      false,
+    );
+    scheduleMenuSync();
+  }
+
+  async function pickImageSaveDir(): Promise<boolean> {
+    let picked: string | null;
+    try {
+      picked = await pickOpenFolderPath();
+    } catch (err) {
+      setStatus(formatErrorMessage(t("app.setImageSaveDirFailed"), err), true);
+      throw err;
+    }
+    if (!picked) return false;
+    await setImageSaveDir(picked);
+    return true;
+  }
+
   async function setTemplatesDir(path: string | null): Promise<void> {
     const normalized = path && path.trim() ? path.trim() : null;
     currentSettings = { ...currentSettings, templatesDir: normalized };
@@ -3420,6 +3469,7 @@ export function createKalamosApp(
     if (fresh) {
       currentSettings = {
         ...currentSettings,
+        imageSaveDir: fresh.imageSaveDir ?? "",
         uploadCommand: fresh.uploadCommand ?? null,
         uploadArgs: fresh.uploadArgs ?? [],
         uploadOnInsert: Boolean(fresh.uploadOnInsert),

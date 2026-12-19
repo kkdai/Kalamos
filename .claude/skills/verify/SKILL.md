@@ -34,6 +34,7 @@ Real user-level inputs, one result per call:
 | `v rename path newName` | right-click the sidebar row → Rename → type → Enter (file or folder) |
 | `v type [--end] "text"` | `insertText` at the caret (or end of doc) in the editor; into the focused `<input>`/`<textarea>` when one has focus (toolbar fields, dialogs) |
 | `v paste-html f.html [f.txt]` | dispatches a real `paste` ClipboardEvent with `text/html` (+ plain) |
+| `v paste-image f.png [mime]` | dispatches a real `paste` ClipboardEvent carrying an image `File` |
 | `v menu file.save` | native-menu action id (`file.save`, `file.saveAs`, `file.exportPdf`, `file.versionHistory`, `file.closeTab`, `file.newTab`, `file.reopenClosedTab`…; full list: `src/main.ts` menu handler map) |
 | `v shortcut Cmd+Shift+T` | keydown on the focused element (JS-handled shortcuts: ⌘T, ⌘W, ⇧⌘T, ⌃Tab). Native-menu-only accelerators need `v menu` |
 | `v focus`, `v blur` | dispatches synthetic `window` `focus` + `document` `visibilitychange` (or `window` `blur`) inside the WebView without stealing OS focus; triggers focus-driven checks such as snippet sync and external-change checks (#244) |

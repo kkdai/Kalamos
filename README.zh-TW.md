@@ -68,7 +68,7 @@
 
 ### 圖片與圖床上傳
 - **行內圖片預覽**（`IM-01`）：直接於文內顯示本機與遠端圖片。
-- **拖放與剪貼簿貼上**（`IM-02`）：拖入或貼上圖片時自動複製到文件旁的 `assets/` 資料夾並寫入相對路徑連結。
+- **拖放與剪貼簿貼上**（`IM-02`）：拖入或貼上圖片時自動複製到文件旁的 `assets/` 資料夾（或於 **偏好設定 > 圖片** 自訂存放資料夾，例如 Jekyll 填 `../images`）並寫入相對路徑連結。
 - **圖片尺寸調整**（`IM-03`）：支援以 HTML `<img>` 標籤指定 `width`、`height` 或 `style="zoom: ...%"` 縮放比例。
 - **圖片根目錄**（`IM-04`）：按 `Cmd+Opt+R` 設定（`Cmd+Opt+Shift+R` 清除）或在 YAML Front Matter 設定 `typora-root-url`，讓 `/img/a.png` 這類根路徑在靜態部落格寫作時正確解析。
 - **自訂上傳指令**（`IM-05`）：按 `Cmd+Opt+U`（或開啟 `uploadOnInsert`）呼叫外部 CLI 工具（如 PicGo CLI）上傳本機圖片並自動替換為遠端網址；基於安全考量，上傳指令僅能透過 `settings.json` 設定。詳見 [docs/image-upload.md](docs/image-upload.md)。

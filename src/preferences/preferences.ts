@@ -8,7 +8,13 @@ import {
   UI_LOCALES,
   type UiLocale,
 } from "../i18n";
-import type { HistoryStats, StartupBehavior, SystemDarkTheme } from "../ipc";
+import { createImeGuard, isImeKey } from "../ime";
+import {
+  formatErrorMessage,
+  type HistoryStats,
+  type StartupBehavior,
+  type SystemDarkTheme,
+} from "../ipc";
 import { actionShortcut } from "../menu/menu-dispatch";
 import { IS_WINDOWS, shortcutLabel, toNativePath } from "../platform";
 
@@ -67,6 +73,7 @@ export interface PreferencesValues {
   theme: string;
   systemDarkTheme: SystemDarkTheme;
   imageRootDir: string | null;
+  imageSaveDir?: string;
   templatesDir?: string | null;
   uploadOnInsert: boolean;
   uploadCommand: string | null;
@@ -107,6 +114,8 @@ export interface PreferencesHost {
   restartApp: () => Promise<void>;
   pickImageRootDir: () => Promise<unknown>;
   clearImageRootDir: () => Promise<unknown>;
+  setImageSaveDir?: (path: string) => Promise<void>;
+  pickImageSaveDir?: () => Promise<unknown>;
   openThemesDir: () => Promise<unknown>;
   pickTemplatesDir?: () => Promise<unknown>;
   clearTemplatesDir?: () => Promise<unknown>;
@@ -742,6 +751,153 @@ export function createPreferences(
 
   function buildImages(): HTMLElement {
     const panel = el("div", "k-pref-panel");
+
+    // #248: paste / drop image save folder (`imageSaveDir`)
+    const saveStack = el("div", "k-pref-stack");
+    const saveInput = el("input", "k-pref-text-input");
+    saveInput.type = "text";
+    saveInput.id = "k-pref-image-save-dir";
+    saveInput.dataset.testid = "pref-image-save-dir";
+    saveInput.placeholder = t("prefs.imageSaveDirPlaceholder");
+    saveInput.autocomplete = "off";
+    saveInput.spellcheck = false;
+
+    const saveActions = el("div", "k-pref-inline");
+    const savePick = el("button", "k-pref-button", t("prefs.chooseFolder"));
+    savePick.type = "button";
+    savePick.dataset.testid = "pref-image-save-dir-pick";
+    const saveReset = el(
+      "button",
+      "k-pref-button",
+      t("prefs.imageSaveDirReset"),
+    );
+    saveReset.type = "button";
+    saveReset.dataset.testid = "pref-image-save-dir-reset";
+    saveActions.append(savePick, saveReset);
+
+    const saveError = el("div", "k-pref-error");
+    saveError.id = "k-pref-image-save-dir-error";
+    saveError.dataset.testid = "pref-image-save-dir-error";
+    saveError.setAttribute("role", "alert");
+    saveError.hidden = true;
+    saveInput.setAttribute("aria-describedby", saveError.id);
+
+    let saveDirError: string | null = null;
+    let saveDirRequestId = 0;
+    let skipNextBlurCommit = false;
+
+    const renderSaveDirError = (): void => {
+      saveError.textContent = saveDirError ?? "";
+      saveError.hidden = !saveDirError;
+      saveInput.setAttribute("aria-invalid", saveDirError ? "true" : "false");
+    };
+
+    const updateSaveResetDisabled = (savedValue: string): void => {
+      saveReset.disabled =
+        !savedValue && !saveInput.value.trim() && saveDirError === null;
+    };
+
+    const commitSaveDir = async (raw: string, force = false): Promise<void> => {
+      const current = (host.getValues().imageSaveDir ?? "").trim();
+      const hasNul = raw.includes("\0");
+      const trimmed = raw.trim();
+      if (!force && !hasNul && trimmed === current && saveDirError === null) {
+        if (saveInput.value !== current) saveInput.value = current;
+        updateSaveResetDisabled(current);
+        return;
+      }
+      const reqId = ++saveDirRequestId;
+      try {
+        await host.setImageSaveDir?.(raw);
+        if (reqId !== saveDirRequestId || !backdrop) return;
+        saveDirError = null;
+        renderSaveDirError();
+        const latest = (host.getValues().imageSaveDir ?? "").trim();
+        saveInput.value = latest;
+        sync();
+      } catch (err) {
+        if (reqId !== saveDirRequestId || !backdrop) return;
+        saveDirError = formatErrorMessage(t("prefs.imageSaveDirError"), err);
+        renderSaveDirError();
+        updateSaveResetDisabled(current);
+      }
+    };
+
+    const isSaveInputIme = createImeGuard(saveInput);
+    saveInput.addEventListener("input", () => {
+      const saved = (host.getValues().imageSaveDir ?? "").trim();
+      updateSaveResetDisabled(saved);
+    });
+    saveInput.addEventListener("keydown", (event) => {
+      if (isSaveInputIme(event)) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void commitSaveDir(saveInput.value);
+      } else if (event.key === "Escape") {
+        const saved = (host.getValues().imageSaveDir ?? "").trim();
+        if (saveInput.value !== saved || saveDirError !== null) {
+          event.preventDefault();
+          event.stopPropagation();
+          saveDirRequestId++;
+          saveDirError = null;
+          saveInput.value = saved;
+          renderSaveDirError();
+          updateSaveResetDisabled(saved);
+        }
+      }
+    });
+    saveInput.addEventListener("blur", () => {
+      if (!backdrop) return;
+      if (skipNextBlurCommit) {
+        skipNextBlurCommit = false;
+        return;
+      }
+      void commitSaveDir(saveInput.value);
+    });
+
+    savePick.addEventListener("mousedown", () => {
+      skipNextBlurCommit = true;
+    });
+    savePick.addEventListener("click", () => {
+      skipNextBlurCommit = false;
+      const reqId = ++saveDirRequestId;
+      void Promise.resolve(host.pickImageSaveDir?.()).then(
+        () => {
+          if (reqId !== saveDirRequestId) return;
+          saveDirError = null;
+          renderSaveDirError();
+          saveInput.value = (host.getValues().imageSaveDir ?? "").trim();
+          sync();
+        },
+        (err) => {
+          if (reqId !== saveDirRequestId) return;
+          saveDirError = formatErrorMessage(t("prefs.imageSaveDirError"), err);
+          renderSaveDirError();
+          updateSaveResetDisabled((host.getValues().imageSaveDir ?? "").trim());
+        },
+      );
+    });
+
+    saveReset.addEventListener("mousedown", () => {
+      skipNextBlurCommit = true;
+    });
+    saveReset.addEventListener("click", () => {
+      skipNextBlurCommit = false;
+      saveInput.value = "";
+      void commitSaveDir("", true);
+    });
+
+    syncers.push((v) => {
+      const saved = (v.imageSaveDir ?? "").trim();
+      if (doc.activeElement !== saveInput && saveDirError === null) {
+        saveInput.value = saved;
+      }
+      renderSaveDirError();
+      updateSaveResetDisabled(saved);
+    });
+
+    saveStack.append(saveInput, saveActions, saveError);
+
     const rootWrap = el("div", "k-pref-inline");
     const rootPath = el("code", "k-pref-path");
     rootPath.dataset.testid = "pref-image-root";
@@ -776,7 +932,16 @@ export function createPreferences(
       uploader.dataset.empty = cmd ? "false" : "true";
     });
 
+    const saveRow = row(
+      t("prefs.imageSaveDir"),
+      saveStack,
+      t("prefs.imageSaveDirHint"),
+    );
+    const saveLabel = saveRow.querySelector<HTMLLabelElement>(".k-pref-label");
+    if (saveLabel) saveLabel.htmlFor = saveInput.id;
+
     panel.append(
+      saveRow,
       row(
         t("prefs.imageRoot"),
         rootWrap,
@@ -868,6 +1033,7 @@ export function createPreferences(
 
   const onKeydown = (event: KeyboardEvent): void => {
     if (!backdrop || backdrop.querySelector("dialog[open]")) return;
+    if (isImeKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -908,9 +1074,10 @@ export function createPreferences(
 
   function close(): void {
     if (!backdrop) return;
-    doc.removeEventListener("keydown", onKeydown, true);
-    backdrop.remove();
+    const toRemove = backdrop;
     backdrop = null;
+    doc.removeEventListener("keydown", onKeydown, true);
+    toRemove.remove();
     refreshHistoryUsage = null;
     previousFocus?.focus?.();
     previousFocus = null;

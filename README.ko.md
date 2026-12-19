@@ -68,7 +68,7 @@
 
 ### 이미지와 커스텀 업로드
 - **인라인 이미지 미리보기**(`IM-01`): 로컬 및 원격 이미지를 문서 안에서 바로 표시합니다.
-- **드래그 앤 드롭 및 붙여넣기**(`IM-02`): 이미지를 끌어다 놓거나 붙여넣으면 문서 옆 `assets/` 폴더에 저장하고 상대 경로 링크를 삽입합니다.
+- **드래그 앤 드롭 및 붙여넣기**(`IM-02`): 이미지를 끌어다 놓거나 붙여넣으면 문서 옆 `assets/` 폴더(또는 **Preferences > Images**에서 지정한 폴더, 예: Jekyll용 `../images`)에 저장하고 상대 경로 링크를 삽입합니다.
 - **크기 및 배율 조절**(`IM-03`): `width`, `height`, `style="zoom: ...%"` 속성이 포함된 HTML `<img>` 태그를 지원합니다.
 - **이미지 루트 폴더**(`IM-04`): `Cmd+Opt+R`(해제는 `Cmd+Opt+Shift+R`) 또는 YAML Front Matter의 `typora-root-url`로 정적 블로그용 `/` 기준 경로를 해석합니다.
 - **커스텀 CLI 업로더**(`IM-05`): `Cmd+Opt+U`(또는 `uploadOnInsert` 옵션)로 PicGo CLI 같은 외부 명령을 실행해 로컬 이미지를 업로드하고 원격 URL로 자동 치환합니다. 보안을 위해 업로드 명령은 `settings.json`에서만 설정할 수 있습니다. 자세한 내용은 [docs/image-upload.md](docs/image-upload.md)를 참고하세요.
