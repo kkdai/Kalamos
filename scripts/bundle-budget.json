@@ -1,7 +1,7 @@
 {
   "budgets": {
     "index": {
-      "baselineBytes": 517303,
+      "baselineBytes": 527628,
       "allowedGrowthBytes": 8192,
       "history": [
         {
@@ -27,11 +27,15 @@
         {
           "bytes": 517303,
           "reason": "#225: snippet source cache and status check, the file/lines info parser, the hint in the file name bar, the source file read IPC (and its browser mock), a / menu entry and 31 UI strings x 2 locales on top of #224 and #226. The insert dialog, the edit builders and the toolbar buttons are lazy chunks. Measured on main a66f810 plus this change."
+        },
+        {
+          "bytes": 527628,
+          "reason": "#248 (imageSaveDir preferences UI, IPC mock, i18n) + #253 (skip auto-upload when imageSaveDir is set, Preferences overridden hint, feature-notices applicability check, and 5 UI strings x 2 locales; notice banner stays lazy). Measured on main 3abf717 plus #253."
         }
       ]
     },
     "startupTotal": {
-      "baselineBytes": 967100,
+      "baselineBytes": 977425,
       "allowedGrowthBytes": 12288,
       "history": [
         {
@@ -57,6 +61,10 @@
         {
           "bytes": 967100,
           "reason": "#225: same growth as index (cache, status check, strings, IPC, / menu entry); the dialog loads on first use."
+        },
+        {
+          "bytes": 977425,
+          "reason": "#248 + #253: same growth as index (imageSaveDir preferences/IPC + #253 override hint, notice applicability and strings; notice banner stays lazy)."
         }
       ]
     }

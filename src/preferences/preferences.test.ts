@@ -584,4 +584,73 @@ describe("preferences imageSaveDir (#248)", () => {
       prefs.destroy();
     }
   });
+
+  it("#253 shows overridden hint under When to upload only when both imageSaveDir and uploadOnInsert are set, without changing the checkbox", async () => {
+    const values = makeValues({
+      imageSaveDir: "../images",
+      uploadOnInsert: true,
+    });
+    const applyChange = vi.fn((patch: Partial<PreferencesValues>) => {
+      Object.assign(values, patch);
+    });
+    const setImageSaveDir = vi.fn(async (raw: string) => {
+      values.imageSaveDir = raw.trim();
+    });
+    const host: PreferencesHost = {
+      getValues: () => ({ ...values }),
+      getThemes: () => [{ id: "papyros", label: "Papyros" }],
+      applyChange,
+      saveUiLocale: async () => {},
+      restartApp: async () => {},
+      pickImageRootDir: async () => null,
+      clearImageRootDir: async () => null,
+      setImageSaveDir,
+      openThemesDir: async () => null,
+    };
+
+    const prefs = createPreferences(host, document);
+    try {
+      await prefs.open("images");
+      const uploadCheck = document.querySelector<HTMLInputElement>(
+        '[data-testid="pref-upload-on-insert"]',
+      )!;
+      const uploadHint = document.querySelector<HTMLElement>(
+        '[data-testid="pref-upload-on-insert-hint"]',
+      )!;
+      const saveInput = document.querySelector<HTMLInputElement>(
+        '[data-testid="pref-image-save-dir"]',
+      )!;
+
+      // Both set: checkbox stays checked and hint is shown.
+      expect(uploadCheck.checked).toBe(true);
+      expect(uploadHint.hidden).toBe(false);
+      expect(uploadHint.textContent).toBe(
+        "已設定「貼上圖片存放資料夾」時，貼上的圖片會存到該資料夾並以相對路徑連結，不會自動上傳。",
+      );
+
+      // Unchecking uploadOnInsert hides the hint.
+      uploadCheck.checked = false;
+      uploadCheck.dispatchEvent(new Event("change"));
+      expect(values.uploadOnInsert).toBe(false);
+      expect(uploadHint.hidden).toBe(true);
+
+      // Re-checking uploadOnInsert shows the hint again.
+      uploadCheck.checked = true;
+      uploadCheck.dispatchEvent(new Event("change"));
+      expect(values.uploadOnInsert).toBe(true);
+      expect(uploadHint.hidden).toBe(false);
+
+      // Clearing imageSaveDir hides the hint while keeping uploadOnInsert checked.
+      saveInput.value = "";
+      saveInput.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+      await flushMicrotasks();
+      expect(values.imageSaveDir).toBe("");
+      expect(uploadCheck.checked).toBe(true);
+      expect(uploadHint.hidden).toBe(true);
+    } finally {
+      prefs.destroy();
+    }
+  });
 });

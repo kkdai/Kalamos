@@ -7,8 +7,32 @@
  */
 import type { Settings } from "../ipc";
 
-export const FEATURE_NOTICE_IDS = ["auto-pair-markdown"] as const;
+export const FEATURE_NOTICE_IDS = [
+  "auto-pair-markdown",
+  "image-save-dir-overrides-upload",
+] as const;
 export type FeatureNoticeId = (typeof FEATURE_NOTICE_IDS)[number];
+
+/**
+ * #253: True when both a custom pasted image folder (`imageSaveDir`) and
+ * auto-upload on insert (`uploadOnInsert`) are configured — custom save folder
+ * wins on paste/drop, so auto-upload is skipped while keeping the user's flag.
+ */
+export function hasImageSaveDirUploadConflict(
+  settings: Pick<Settings, "imageSaveDir" | "uploadOnInsert">,
+): boolean {
+  return (
+    Boolean((settings.imageSaveDir ?? "").trim()) &&
+    Boolean(settings.uploadOnInsert)
+  );
+}
+
+function isNoticeApplicable(id: FeatureNoticeId, settings: Settings): boolean {
+  if (id === "image-save-dir-overrides-upload") {
+    return hasImageSaveDirUploadConflict(settings);
+  }
+  return true;
+}
 
 /** Sanitizes an untrusted/legacy `seenNotices` value into deduplicated non-empty strings. */
 export function sanitizeSeenNotices(raw: unknown): string[] {
@@ -74,13 +98,32 @@ export function planFeatureNoticeMigration(
     };
   }
   const fresh = isFreshInstallSettings(settings);
+  if (fresh) {
+    return {
+      noticesToShow: [],
+      enableAutoPairMarkdown: false,
+      nextSeenNotices: mergeSeenNotices(seen, FEATURE_NOTICE_IDS),
+      shouldPersist: true,
+    };
+  }
+  // Only show and mark seen one applicable notice per launch so a second
+  // queued notice is never silently skipped without being displayed.
+  const applicableUnseen = unseen.filter((id) =>
+    isNoticeApplicable(id, settings),
+  );
+  if (applicableUnseen.length === 0) {
+    return {
+      noticesToShow: [],
+      enableAutoPairMarkdown: false,
+      nextSeenNotices: seen,
+      shouldPersist: false,
+    };
+  }
+  const toShow = applicableUnseen.slice(0, 1);
   return {
-    noticesToShow: fresh ? [] : unseen,
-    enableAutoPairMarkdown: !fresh && unseen.includes("auto-pair-markdown"),
-    nextSeenNotices: mergeSeenNotices(
-      seen,
-      fresh ? FEATURE_NOTICE_IDS : unseen,
-    ),
+    noticesToShow: toShow,
+    enableAutoPairMarkdown: toShow.includes("auto-pair-markdown"),
+    nextSeenNotices: mergeSeenNotices(seen, toShow),
     shouldPersist: true,
   };
 }

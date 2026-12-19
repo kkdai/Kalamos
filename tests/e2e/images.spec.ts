@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { boot, getDoc, MOD, setCursor, setDoc, withIpc } from "./helpers";
+import { quietPeriod } from "./time";
 
 /** Issue #13: IM-03 image size (`<img>` zoom / width) and IM-04 image root folder. */
 
@@ -304,4 +305,131 @@ test("#248 regression: unset imageSaveDir keeps default assets/ behaviour", asyn
   const widget = page.getByTestId("image-widget");
   await expect(widget).toHaveCount(1);
   await expect(widget).toHaveAttribute("data-path", expectedFile);
+});
+
+test("#253 imageSaveDir set + uploadOnInsert enabled: pasting keeps relative link and skips auto-upload", async ({
+  page,
+}) => {
+  const doc = "/tmp/kalamos-test/site/_posts/x.md";
+  await withIpc(
+    page,
+    `ipc.seedMockFile(arg.doc, '# Post\\n\\n');
+     ipc.setMockDialogHandlers({ open: () => arg.doc });
+     ipc.seedMockUploadSettings('/tmp/kalamos-test/bin/mock-upload', []);
+     const cur = await ipc.getSettings();
+     await ipc.setSettings({ ...cur, imageSaveDir: '../images', uploadOnInsert: true });`,
+    { doc },
+  );
+
+  await page.getByTestId("editor").click();
+  await page.keyboard.press(`${MOD}+o`);
+  await expect.poll(() => getDoc(page)).toBe("# Post\n\n");
+  await setCursor(page, "# Post\n\n".length);
+
+  await pastePngImage(page);
+  await expect.poll(() => getDoc(page)).not.toBe("# Post\n\n");
+  // Give any unintended async auto-upload a chance to run before asserting it did not.
+  await quietPeriod(page, 200);
+
+  const docText = await getDoc(page);
+  expect(docText).toMatch(
+    /^# Post\n\n!\[\]\(\.\.\/images\/pasted-\d{8}-\d{6}\.png\)$/,
+  );
+
+  // Auto-upload must not have run.
+  expect(
+    await withIpc<string[][]>(page, "return ipc.getMockUploadCalls();"),
+  ).toEqual([]);
+
+  const match = /!\[\]\((\.\.\/images\/pasted-\d{8}-\d{6}\.png)\)/.exec(
+    docText,
+  );
+  expect(match).not.toBeNull();
+  const expectedFile = `/tmp/kalamos-test/site/${match![1].slice(3)}`;
+
+  const widget = page.getByTestId("image-widget");
+  await expect(widget).toHaveCount(1);
+  await expect(widget).toHaveAttribute("data-path", expectedFile);
+  await expect(widget).toHaveAttribute("data-asset-scope", "file");
+
+  // Manual "Upload Images" command (Cmd/Ctrl+Opt+U) still works when imageSaveDir is set.
+  await setCursor(page, 0);
+  await page.keyboard.press(`${MOD}+Alt+KeyU`);
+  await expect(page.getByTestId("status")).toHaveText("已上傳 1 張圖片");
+  await expect
+    .poll(() => getDoc(page))
+    .toMatch(
+      /^# Post\n\n!\[\]\(https:\/\/mock-images\.kalamos\.test\/pasted-\d{8}-\d{6}\.png\)$/,
+    );
+  expect(
+    await withIpc<string[][]>(page, "return ipc.getMockUploadCalls();"),
+  ).toEqual([[expectedFile]]);
+});
+
+test("#253 regression: empty imageSaveDir + uploadOnInsert still auto-uploads and manual upload still works", async ({
+  page,
+}) => {
+  const doc = "/tmp/kalamos-test/site/_posts/default-upload.md";
+  await withIpc(
+    page,
+    `ipc.seedMockFile(arg.doc, '# Post\\n\\n![existing](assets/existing.png)\\n\\n');
+     ipc.setMockDialogHandlers({ open: () => arg.doc });
+     ipc.seedMockUploadSettings('/tmp/kalamos-test/bin/mock-upload', []);
+     const cur = await ipc.getSettings();
+     await ipc.setSettings({ ...cur, imageSaveDir: '', uploadOnInsert: true });`,
+    { doc },
+  );
+
+  await page.getByTestId("editor").click();
+  await page.keyboard.press(`${MOD}+o`);
+  await expect
+    .poll(() => getDoc(page))
+    .toBe("# Post\n\n![existing](assets/existing.png)\n\n");
+  await setCursor(page, (await getDoc(page)).length);
+
+  // Pasting with empty imageSaveDir auto-uploads and replaces the pasted link with the URL.
+  await pastePngImage(page);
+  await expect
+    .poll(() => getDoc(page))
+    .toMatch(
+      /^# Post\n\n!\[existing\]\(assets\/existing\.png\)\n\n!\[\]\(https:\/\/mock-images\.kalamos\.test\/pasted-\d{8}-\d{6}\.png\)$/,
+    );
+  expect(
+    await withIpc<string[][]>(page, "return ipc.getMockUploadCalls();"),
+  ).toHaveLength(1);
+
+  // Manual upload still works for remaining local images.
+  await setCursor(page, 0);
+  await page.keyboard.press(`${MOD}+Alt+KeyU`);
+  await expect(page.getByTestId("status")).toHaveText("已上傳 1 張圖片");
+  await expect
+    .poll(() => getDoc(page))
+    .toContain("![existing](https://mock-images.kalamos.test/existing.png)");
+});
+
+test("#253 Preferences shows hint under When to upload when both imageSaveDir and uploadOnInsert are set", async ({
+  page,
+}) => {
+  await withIpc(
+    page,
+    `const cur = await ipc.getSettings();
+     await ipc.setSettings({ ...cur, imageSaveDir: '../images', uploadOnInsert: true });`,
+  );
+
+  await page.keyboard.press(`${MOD}+Comma`);
+  await expect(page.getByTestId("preferences")).toBeVisible();
+  await page.getByTestId("pref-tab-images").click();
+
+  const uploadCheck = page.getByTestId("pref-upload-on-insert");
+  const uploadHint = page.getByTestId("pref-upload-on-insert-hint");
+  await expect(uploadCheck).toBeChecked();
+  await expect(uploadHint).toBeVisible();
+  await expect(uploadHint).toHaveText(
+    "已設定「貼上圖片存放資料夾」時，貼上的圖片會存到該資料夾並以相對路徑連結，不會自動上傳。",
+  );
+
+  // Clearing imageSaveDir hides the hint and preserves uploadOnInsert.
+  await page.getByTestId("pref-image-save-dir-reset").click();
+  await expect(uploadHint).toBeHidden();
+  await expect(uploadCheck).toBeChecked();
 });

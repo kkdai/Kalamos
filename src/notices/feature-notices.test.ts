@@ -102,6 +102,77 @@ describe("#213 feature notice registry & migration planner", () => {
       shouldPersist: false,
     });
   });
+
+  it("#253 plans image-save-dir-overrides-upload notice only when both imageSaveDir and uploadOnInsert are set", () => {
+    // Only uploadOnInsert set (empty or whitespace imageSaveDir): no notice.
+    for (const imageSaveDir of ["", "   "]) {
+      expect(
+        planFeatureNoticeMigration({
+          ...DEFAULT_SETTINGS,
+          welcomeShown: true,
+          imageSaveDir,
+          uploadOnInsert: true,
+          seenNotices: ["auto-pair-markdown"],
+        }),
+      ).toEqual({
+        noticesToShow: [],
+        enableAutoPairMarkdown: false,
+        nextSeenNotices: ["auto-pair-markdown"],
+        shouldPersist: false,
+      });
+    }
+
+    // Only imageSaveDir set: no notice.
+    expect(
+      planFeatureNoticeMigration({
+        ...DEFAULT_SETTINGS,
+        welcomeShown: true,
+        imageSaveDir: "../images",
+        uploadOnInsert: false,
+        seenNotices: ["auto-pair-markdown"],
+      }),
+    ).toEqual({
+      noticesToShow: [],
+      enableAutoPairMarkdown: false,
+      nextSeenNotices: ["auto-pair-markdown"],
+      shouldPersist: false,
+    });
+
+    // Both set and unseen: shows once and marks seen.
+    expect(
+      planFeatureNoticeMigration({
+        ...DEFAULT_SETTINGS,
+        welcomeShown: true,
+        imageSaveDir: "../images",
+        uploadOnInsert: true,
+        seenNotices: ["auto-pair-markdown"],
+      }),
+    ).toEqual({
+      noticesToShow: ["image-save-dir-overrides-upload"],
+      enableAutoPairMarkdown: false,
+      nextSeenNotices: [
+        "auto-pair-markdown",
+        "image-save-dir-overrides-upload",
+      ],
+      shouldPersist: true,
+    });
+
+    // Both unseen at once: shows one per launch and only marks the shown notice seen.
+    expect(
+      planFeatureNoticeMigration({
+        ...DEFAULT_SETTINGS,
+        welcomeShown: true,
+        imageSaveDir: "../images",
+        uploadOnInsert: true,
+        seenNotices: [],
+      }),
+    ).toEqual({
+      noticesToShow: ["auto-pair-markdown"],
+      enableAutoPairMarkdown: true,
+      nextSeenNotices: ["auto-pair-markdown"],
+      shouldPersist: true,
+    });
+  });
 });
 
 describe("#213 one-time auto-pair migration & banner app integration", () => {
@@ -278,5 +349,66 @@ describe("#213 one-time auto-pair migration & banner app integration", () => {
       document.querySelector('[data-testid="feature-notice-disable"]')
         ?.textContent,
     ).toBe("Turn Off");
+  });
+
+  it("#253 shows one-time image-save-dir-overrides-upload notice when both settings are active, keeps uploadOnInsert intact, and stays silent on relaunch", async () => {
+    seedMockSettings({
+      theme: "papyros",
+      imageSaveDir: "../images",
+      uploadOnInsert: true,
+      seenNotices: ["auto-pair-markdown"],
+    });
+    app = createKalamosApp(document);
+    await app.init();
+
+    const banner = document.querySelector<HTMLElement>(
+      '[data-testid="feature-notice-banner"]',
+    );
+    expect(banner?.dataset.visible).toBe("true");
+    expect(banner?.dataset.noticeId).toBe("image-save-dir-overrides-upload");
+    expect(
+      document.querySelector('[data-testid="feature-notice-message"]')
+        ?.textContent,
+    ).toContain("貼上圖片存放資料夾");
+    expect(
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="feature-notice-disable"]',
+      )?.hidden,
+    ).toBe(true);
+
+    // Persisted immediately and uploadOnInsert is NOT modified.
+    const saved = await getSettings();
+    expect(saved.uploadOnInsert).toBe(true);
+    expect(saved.imageSaveDir).toBe("../images");
+    expect(saved.seenNotices).toContain("image-save-dir-overrides-upload");
+
+    // Link opens Preferences > Images with the hint visible and checkbox checked.
+    document
+      .querySelector<HTMLButtonElement>('[data-testid="feature-notice-prefs"]')
+      ?.click();
+    await new Promise((r) => setTimeout(r, 0));
+    const imagesPanel = document.querySelector<HTMLElement>(
+      '[data-testid="pref-panel-images"]',
+    );
+    expect(imagesPanel?.hidden).toBe(false);
+    expect(
+      document.querySelector<HTMLInputElement>(
+        '[data-testid="pref-upload-on-insert"]',
+      )?.checked,
+    ).toBe(true);
+    expect(
+      document.querySelector<HTMLElement>(
+        '[data-testid="pref-upload-on-insert-hint"]',
+      )?.hidden,
+    ).toBe(false);
+
+    // Relaunch stays silent.
+    app.destroy();
+    setupDom();
+    app = createKalamosApp(document);
+    await app.init();
+    expect(
+      document.querySelector('[data-testid="feature-notice-banner"]'),
+    ).toBeNull();
   });
 });
