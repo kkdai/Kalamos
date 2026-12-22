@@ -71,6 +71,21 @@
   background: #f7f3ea;
   padding: 0.65em;
 }
+.k-slide-stage .k-line {
+  display: inline-block;
+  min-width: 100%;
+  background: color-mix(in srgb, var(--line-color) 15%, transparent);
+  box-shadow: -3px 0 var(--line-color);
+}
+.k-slide-stage .k-hl {
+  --line-color: var(--k-hl);
+}
+.k-slide-stage .k-diff-add {
+  --line-color: var(--k-diff-add);
+}
+.k-slide-stage .k-diff-del {
+  --line-color: var(--k-diff-del);
+}
 .k-slide-stage table {
   border-collapse: collapse;
   font-size: 0.85em;

@@ -1,14 +1,32 @@
 import "./viewer.css";
 import type { EditorState } from "@codemirror/state";
+import { ensureAssetFileAllowed } from "../editor/images";
+import { captureTableCellSelection } from "../editor/tables";
 import { t } from "../i18n";
 import { isImeKey } from "../ime";
+import { localFileUrl } from "../ipc";
+
+async function loadSlideImage(img: HTMLImageElement) {
+  const path = img.dataset.slideFile;
+  if (!path) return;
+  const allowed = await ensureAssetFileAllowed(path);
+  if (!img.isConnected) return;
+  delete img.dataset.slideFile;
+  if (allowed) img.src = localFileUrl(path);
+  else img.replaceWith(`[${img.alt || t("editor.image.loadFailed")}]`);
+}
 
 /** Read-only snapshot. Do not replace the editor's document, selection or undo history. */
 export function openSlideViewer(
   state: EditorState,
   mathAutoNumber: boolean,
   onClose: () => void,
-): () => void {
+): (() => void) | null {
+  // Custom modals (e.g. Insert Table) aren't native <dialog> elements.
+  if (document.querySelector('[aria-modal="true"]')) return null;
+  const restoreCellSelection = captureTableCellSelection(
+    document.activeElement,
+  );
   const dialog = document.createElement("dialog");
   dialog.className = "k-slides";
   dialog.dataset.testid = "slides";
@@ -30,6 +48,11 @@ export function openSlideViewer(
     if (next < 0 || next >= pages.length) return;
     index = next;
     stage.replaceChildren(pages[index]);
+    for (const img of stage.querySelectorAll<HTMLImageElement>(
+      "img[data-slide-file]",
+    )) {
+      void loadSlideImage(img);
+    }
     stage.scrollTop = 0;
     stage.scrollLeft = 0;
     count.textContent = `${index + 1} / ${pages.length}`;
@@ -44,6 +67,7 @@ export function openSlideViewer(
     dialog.close?.();
     dialog.remove();
     onClose();
+    restoreCellSelection?.();
   }
 
   function keydown(event: KeyboardEvent) {

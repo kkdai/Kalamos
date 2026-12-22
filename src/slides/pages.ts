@@ -2,6 +2,7 @@ import type { EditorState } from "@codemirror/state";
 import {
   effectiveImageRoot,
   imageDocPathField,
+  needsAssetFileAllow,
   resolveImageSrc,
 } from "../editor/images";
 import { escapeHtml, renderMarkdownBody } from "../export/html";
@@ -16,6 +17,11 @@ export async function slidePages(
   const { body } = await renderMarkdownBody(state.doc.toString(), {
     docPath,
     mathAutoNumber,
+    // Mermaid can load images while measuring nodes, before SVG sanitization.
+    // Keep resource URLs, node metadata and sequence actor properties as code.
+    shouldRenderDiagram: ({ source }) =>
+      !/https?:|\/\/|\\\\|url\s*\(|<\s*(?:img|image)\b|!\[/i.test(source) &&
+      !/@\s*\{|\b(?:properties|details)\s+\S+\s*:/i.test(source),
     hooks: {
       // Use the editor's existing asset scope, not the PDF WebView's file:// URLs.
       // Opening a deck must not fetch every remote image in the document.
@@ -24,7 +30,11 @@ export async function slidePages(
         if (src.kind !== "local" && src.kind !== "data") {
           return `<span class="k-image-missing">[${escapeHtml(alt || href)}]</span>`;
         }
-        return `<img src="${escapeHtml(src.url)}" alt="${escapeHtml(alt)}" title="${escapeHtml(title)}" style="${escapeHtml(style)}">`;
+        const source =
+          src.kind === "local" && needsAssetFileAllow(src.path, docPath, root)
+            ? `data-slide-file="${escapeHtml(src.path)}"`
+            : `src="${escapeHtml(src.url)}"`;
+        return `<img ${source} alt="${escapeHtml(alt)}" title="${escapeHtml(title)}" style="${escapeHtml(style)}">`;
       },
       renderHeading: (level, _id, html) => `<h${level}>${html}</h${level}>`,
     },
