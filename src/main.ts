@@ -88,6 +88,7 @@ import {
   type HistoryModalController,
 } from "./history/history-modal";
 import { DEFAULT_UI_LOCALE, getUiLocale, initUiLocale, t } from "./i18n";
+import { isImeKey } from "./ime";
 import {
   allowAssetDir,
   appErrorDetail,
@@ -192,6 +193,7 @@ import {
   type ShortcutsModalController,
 } from "./shortcuts/shortcuts-modal";
 import { createSidebar, type SidebarController } from "./sidebar/sidebar";
+import { openSlideViewer } from "./slides/viewer";
 import { createTabBar, type TabBar } from "./tabs/tab-bar";
 import {
   activeIndexAfterClose,
@@ -2732,6 +2734,32 @@ export function createKalamosApp(
     if (!sidebar.isVisible()) await sidebar.setVisible(true);
   }
 
+  let closeSlides: (() => void) | null = null;
+  function toggleSlides() {
+    if (closeSlides) return closeSlides();
+    if (
+      editor.view.composing ||
+      preferences.isOpen() ||
+      quickOpen.isOpen() ||
+      updater.isOpen() ||
+      historyModal.isOpen() ||
+      shortcuts.isOpen() ||
+      isTemplatePickerOpen() ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const prev = document.activeElement;
+    closeSlides = openSlideViewer(
+      editor.view.state,
+      editor.isMathAutoNumber(),
+      () => {
+        closeSlides = null;
+        if (!destroyed)
+          restoreEditorFocus(prev instanceof HTMLElement ? prev : null);
+      },
+    );
+  }
+
   // Same handlers as the keyboard shortcuts (keymaps.ts / the keydown listeners below).
   const menuCommands: Record<string, MenuCommand> = {
     "app.checkForUpdates": () => {
@@ -2750,7 +2778,7 @@ export function createKalamosApp(
     "file.newTab": () => newTab(),
     "file.newFromTemplate": () => openNewFromTemplate(),
     "file.reopenClosedTab": () => reopenClosedTab(),
-    "file.closeTab": () => closeTab(),
+    "file.closeTab": () => (closeSlides ? closeSlides() : closeTab()),
     "window.nextTab": () => cycleTab(1),
     "window.previousTab": () => cycleTab(-1),
     "app.quit": () => quit(),
@@ -2818,6 +2846,7 @@ export function createKalamosApp(
     "fmt.code": onEditor(toggleInlineCode),
     "fmt.strike": onEditor(toggleStrikethrough),
     "fmt.link": onEditor(toggleLink),
+    "view.slides": toggleSlides,
     "view.sourceMode": () => windowHandlers.onToggleSourceMode(),
     "view.sidebar": () => sidebar.toggleVisible(),
     "view.outline": () => toggleOutline(),
@@ -2851,6 +2880,8 @@ export function createKalamosApp(
     target: window,
     // While preferences, Quick Open, updater, or shortcuts is open, editing commands would act on the hidden document.
     canRun: (action) =>
+      (!closeSlides ||
+        ["view.slides", "file.closeTab", "app.quit"].includes(action)) &&
       !(
         (preferences.isOpen() ||
           quickOpen.isOpen() ||
@@ -2954,6 +2985,17 @@ export function createKalamosApp(
   // menu-dispatch.ts on macOS and Windows so a press never runs twice).
   const onMenuShortcutKeydown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
+    if (
+      event.key === "F5" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      event.preventDefault();
+      if (!event.repeat && !isImeKey(event)) toggleSlides();
+      return;
+    }
     // Windows Alt+F4: settle unsaved changes across all tabs before closing.
     if (
       IS_WINDOWS &&
@@ -4131,6 +4173,7 @@ export function createKalamosApp(
       return close;
     });
     const unlistenDrop = await onFileDrop(async ({ paths, position }) => {
+      if (closeSlides) return;
       // Images go into the current document first; dropped Markdown files then open in tabs;
       // otherwise an importable file (DOCX/ODT/EPUB/…) imports via Pandoc into a new tab.
       const imagePaths = paths.filter((p) => isImageFilePath(p));
@@ -4282,6 +4325,7 @@ export function createKalamosApp(
     // #67: listen first, then take what the OS queued before we were ready —
     // the Rust side switches from queueing to emitting inside that call.
     const unlistenOpen = await onOpenFilesRequested(async (req) => {
+      closeSlides?.();
       await openRequestedFiles(req);
     }).catch(() => null);
     if (destroyed) {
@@ -4319,6 +4363,7 @@ export function createKalamosApp(
 
   function destroy(): void {
     destroyed = true;
+    closeSlides?.();
     clearStatusTimer();
     statusActionHandler = null;
     statusActionBtn?.removeEventListener("click", onStatusActionClick);
