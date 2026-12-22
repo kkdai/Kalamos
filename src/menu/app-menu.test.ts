@@ -70,6 +70,48 @@ describe("#74 native menu → app handlers", () => {
     expect(app!.menu.hasCommand("view.setTheme")).toBe(true);
   });
 
+  it("browses the unsaved document without editing it or losing the selection", async () => {
+    const { editor, menu } = app!;
+    const doc = "# Cover\n\n---\n\n## Next\n\n---\n\n## Last";
+    editor.setContent(doc, { dirty: true });
+    editor.view.dispatch({ selection: { anchor: 2, head: 5 } });
+    editor.view.focus();
+    const key = (key: string) =>
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key, code: key, cancelable: true }),
+      );
+    const query = () => document.querySelector("[data-testid=slides]");
+    expect(key("F5")).toBe(false);
+    await vi.dynamicImportSettled();
+    expect(query()?.querySelector("output")?.textContent).toBe("1 / 3");
+    expect(menu.dispatch("para.heading1")).toBe(false);
+    expect(menu.dispatch("file.newTab")).toBe(false);
+    key("ArrowRight");
+    expect(query()?.querySelector("h2")?.textContent).toBe("Next");
+    key("End");
+    key("PageDown");
+    expect(query()?.querySelector("output")?.textContent).toBe("3 / 3");
+    key("ArrowLeft");
+    expect(query()?.querySelector("output")?.textContent).toBe("2 / 3");
+    key("Escape");
+    expect(query()).toBeNull();
+    expect(editor.getContent()).toBe(doc);
+    expect(editor.isDirty()).toBe(true);
+    expect(editor.view.state.selection.main).toMatchObject({
+      anchor: 2,
+      head: 5,
+    });
+    expect(editor.view.hasFocus).toBe(true);
+  });
+
+  it("can close the viewer during lazy loading without reopening it", async () => {
+    await emitMockMenuAction("view.slides");
+    expect(document.querySelector("[data-testid=slides]")).not.toBeNull();
+    await emitMockMenuAction("file.closeTab");
+    await vi.dynamicImportSettled();
+    expect(document.querySelector("[data-testid=slides]")).toBeNull();
+  });
+
   it("a menu-action event runs the same toggle as the shortcut, once, and syncs the check mark", async () => {
     expect(getMockMenuState()?.checks["view.focusMode"]).toBe(false);
     await emitMockMenuAction("view.focusMode");

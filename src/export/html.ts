@@ -968,6 +968,8 @@ export interface RenderMarkdownBodyOptions {
     autoNumber: boolean,
   ) => Promise<MathRenderer>;
   hooks?: RenderFormatHooks;
+  /** Return false to keep a fence as code without invoking Mermaid. */
+  shouldRenderDiagram?: (fence: DiagramFence) => boolean;
   /** Optional hook invoked after diagrams are rendered (e.g. SVG→PNG rasterization). */
   onDiagramsRendered?: (
     diagrams: ReadonlyArray<{ kind: string; result: DiagramRenderResult }>,
@@ -1056,8 +1058,11 @@ export async function renderMarkdownBody(
       if (ref.name !== "FencedCode") return undefined;
       const { infoString, code, closed } = probe.fenceParts(ref.node);
       const kind = resolveDiagramKind(infoString);
-      if (kind && closed)
-        fenceNodes.push({ from: ref.from, fence: { kind, source: code } });
+      if (kind && closed) {
+        const fence = { kind, source: code };
+        if (options.shouldRenderDiagram?.(fence) !== false)
+          fenceNodes.push({ from: ref.from, fence });
+      }
       return false;
     },
   });

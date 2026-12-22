@@ -1200,6 +1200,31 @@ function setCellSelection(el: HTMLElement, start: number, end: number): void {
   sel.addRange(range);
 }
 
+/** Blur rebuilds the cell DOM, so a saved Range would point at removed nodes. */
+export function captureTableCellSelection(
+  el: Element | null,
+): (() => void) | null {
+  if (
+    !(el instanceof HTMLElement) ||
+    !el.classList.contains("k-table-cell-content")
+  )
+    return null;
+  const sel = el.ownerDocument.getSelection();
+  if (
+    !sel?.anchorNode ||
+    !sel.focusNode ||
+    !el.contains(sel.anchorNode) ||
+    !el.contains(sel.focusNode)
+  )
+    return null;
+  const anchor = textOffsetIn(el, sel.anchorNode, sel.anchorOffset);
+  const head = textOffsetIn(el, sel.focusNode, sel.focusOffset);
+  return () => {
+    if (el.ownerDocument.activeElement !== el) return;
+    sel.setBaseAndExtent(...domPointAt(el, anchor), ...domPointAt(el, head));
+  };
+}
+
 /** Replace the cell's DOM selection with plain text (paste, drop, Shift+Enter, Cmd+B). */
 function insertTextInCell(el: HTMLElement, text: string, caretBack = 0): void {
   const offsets = cellSelectionOffsets(el) ?? {

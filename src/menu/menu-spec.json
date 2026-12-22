@@ -407,6 +407,12 @@
       { "type": "predefined", "item": "separator" },
       {
         "type": "action",
+        "id": "view.slides",
+        "labelKey": "menu.view.slides",
+        "accel": "F5"
+      },
+      {
+        "type": "action",
         "id": "view.focusMode",
         "labelKey": "menu.view.focusMode",
         "accel": "F8",
