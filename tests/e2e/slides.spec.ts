@@ -125,6 +125,47 @@ test("Esc restores a live table cell's text selection", async ({ page }) => {
   expect(await getDoc(page)).toContain("| Item | aXdef |");
 });
 
+test("F5 preserves the selected letter when a cell drops leading space", async ({
+  page,
+}) => {
+  const doc = "Title\n\n| H | V |\n| --- | --- |\n| a | ab |\n\nEnd";
+  await setDoc(page, doc);
+  const cell = page.locator(".k-table-cell-content").last();
+  await cell.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Shift+ArrowRight");
+  const selected = () => page.evaluate(() => window.getSelection()?.toString());
+  expect(await selected()).toBe("a");
+  await page.keyboard.press("F5");
+  await expect(page.getByTestId("slides").locator("table")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(cell).toBeFocused();
+  expect(await getDoc(page)).toBe(doc);
+  expect(await selected()).toBe("a");
+  await page.keyboard.insertText("X");
+  expect(await getDoc(page)).toBe(doc.replace("ab", "Xb"));
+});
+
+test("F5 does not shift a selection past a stored leading line break", async ({
+  page,
+}) => {
+  const doc = "Title\n\n| H | V |\n| --- | --- |\n| a | <br>ab |\n\nEnd";
+  await setDoc(page, doc);
+  const cell = page.locator(".k-table-cell-content").last();
+  await cell.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+ArrowLeft");
+  const selected = () => page.evaluate(() => window.getSelection()?.toString());
+  expect(await selected()).toBe("b");
+  await page.keyboard.press("F5");
+  await expect(page.getByTestId("slides").locator("table")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(cell).toBeFocused();
+  expect(await selected()).toBe("b");
+  expect(await getDoc(page)).toBe(doc);
+});
+
 test("code additions, deletions and highlights stay distinct on slides", async ({
   page,
 }) => {
