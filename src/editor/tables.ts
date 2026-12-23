@@ -1217,11 +1217,19 @@ export function captureTableCellSelection(
     !el.contains(sel.focusNode)
   )
     return null;
+  const before = readCellText(el);
   const anchor = textOffsetIn(el, sel.anchorNode, sel.anchorOffset);
   const head = textOffsetIn(el, sel.focusNode, sel.focusOffset);
   return () => {
     if (el.ownerDocument.activeElement !== el) return;
-    sel.setBaseAndExtent(...domPointAt(el, anchor), ...domPointAt(el, head));
+    // The live cell can still contain padding omitted by writeCellFromElement.
+    // Shift only if blur removed it, not for a preserved leading <br>.
+    const after = readCellText(el).replace(/\n$/, "");
+    const lead =
+      before.trim() === after ? before.length - before.trimStart().length : 0;
+    const point = (offset: number) =>
+      domPointAt(el, Math.max(0, Math.min(offset - lead, after.length)));
+    sel.setBaseAndExtent(...point(anchor), ...point(head));
   };
 }
 

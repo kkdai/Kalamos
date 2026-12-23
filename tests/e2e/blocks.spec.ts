@@ -725,6 +725,29 @@ test.describe("#11 diagrams", () => {
       );
     }
   });
+  test("light-dark() updates diagram colors when only the system appearance changes", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await withIpc(
+      page,
+      `ipc.seedMockCustomTheme('pair', ':root[data-custom-theme] { color-scheme: light dark; --k-surface: light-dark(#123456, #abcdef); }');`,
+    );
+    await page.getByTestId("theme-menu-button").click();
+    await page.locator('[data-theme-id="custom:pair"]').click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-custom-theme",
+      "custom:pair",
+    );
+    await setDoc(page, "# Cover\n\n```mermaid\nflowchart LR\nA --> B\n```");
+    const node = page.getByTestId("diagram").locator("svg .node rect").first();
+    await expect(node).toHaveCSS("fill", "rgb(18, 52, 86)");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(node).toHaveCSS("fill", "rgb(171, 205, 239)");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(node).toHaveCSS("fill", "rgb(18, 52, 86)");
+  });
+
   test("#11 spec: switching Papyros -> Melan re-renders diagrams with the new palette", async ({
     page,
   }) => {

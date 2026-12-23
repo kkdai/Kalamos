@@ -59,4 +59,5 @@ With **Follow System** selected, switch the system appearance while viewing the 
 
 - In Source Mode, open a saved note with a second slide containing `![diagram](../images/diagram.png)` (an existing sibling image) and a Mermaid flowchart with `A@{ img: "https://example.org/figure.png" }`. Without scrolling in the editor, press F5 and End. The local image should load, and the diagram should appear as code without a network request. A plain flowchart should render as SVG.
 - Open Insert Table and try F5 and View → View Slides. Neither should move focus out of the dialog. Cancel, then select `bc` in a live table cell containing `abcdef`. Press F5 and Esc, then type `X`. The cell should read `aXdef`.
+- In a cell containing `ab`, insert a space before `a` and select only `a`. Press F5 and Esc, then type `X`. The cell must read `Xb`, not `aX`.
 - Use the code block toolbar to mark one line added, one removed and one highlighted. Check that the slide shows three distinct line colors.
