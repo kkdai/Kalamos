@@ -2,6 +2,10 @@
 
 不用另外開簡報軟體，就能把正在寫的 Markdown 文件全螢幕逐頁播放。投影片是文件的唯讀畫面：播放時不會修改文件、游標位置或復原紀錄，按 `Esc` 就回到原本的編輯位置。
 
+<p align="center">
+  <img src="../site/assets/screenshots/slides.png" alt="Kalamos 以 Papyros 主題播放投影片：標題、Mermaid 流程圖與兩個項目，下方控制列顯示 2 / 3" width="600" />
+</p>
+
 ## 開始播放
 
 - 按 **`F5`**，或選擇「**檢視 > 瀏覽投影片**」。macOS 與 Windows 都是 `F5`。
