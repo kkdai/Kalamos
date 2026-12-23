@@ -33,8 +33,6 @@ export function openSlideViewer(
   dialog.setAttribute("aria-label", t("menu.view.slides"));
   const stage = document.createElement("div");
   stage.className = "k-slide-stage";
-  // The export renderer produces light-background diagrams, even in dark mode.
-  stage.dataset.theme = "papyros";
   stage.tabIndex = 0;
   stage.textContent = t("slides.loading");
   const controls = document.createElement("div");

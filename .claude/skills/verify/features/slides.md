@@ -5,6 +5,7 @@
 - Read-only preview of the current Markdown document, including unsaved edits.
 - Top-level horizontal rules split slides. Without rules, each level-two heading starts a slide.
 - Local images, formulas, offline diagrams and code line markers.
+- The slide, its frame, controls and diagrams use the editor palette, including custom theme colors.
 
 ## How to get to it (user POV)
 
@@ -30,6 +31,25 @@ v read-doc
 ```
 
 Compare the two document snapshots. Repeat with unsaved edits and a selection. Check that the deck includes the edits, Next is disabled on the last slide, and Esc restores the selection without adding an undo step. Try a long slide in a small window: the slide should scroll while the controls stay visible.
+
+## Theme colors
+
+Use the same note for each theme:
+
+```bash
+v write colors.md $'# Colors\n\n> Quote\n\n[Link](#colors)\n\n---\n\n```js\nconst n = 1;\n```\n\n```mermaid\nflowchart LR\nA --> B\n```'
+v open colors.md
+v menu view.setTheme nyx
+v shortcut F5
+v wait --selector '.k-slide-stage h1'
+v screenshot nyx-text
+v shortcut ArrowRight
+v wait --selector '.k-slide-stage .k-diagram svg'
+v screenshot nyx-diagram
+v shortcut Escape
+```
+
+Repeat with `papyros` and `melan`. Check the paper, frame, buttons, code and diagram nodes against the editor colors. Export the same note to PDF from a dark theme and check that the PDF still uses light paper and light diagram nodes.
 
 ## Gotchas
 

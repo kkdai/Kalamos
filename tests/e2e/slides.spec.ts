@@ -5,6 +5,44 @@ test.beforeEach(async ({ page }) => {
   await boot(page);
 });
 
+test("F5 uses the editor palette for slides, controls, code and diagrams", async ({
+  page,
+}) => {
+  await withIpc(
+    page,
+    `ipc.seedMockCustomTheme('forest', ':root[data-custom-theme] { color-scheme: dark; --k-bg: #102010; --k-surface: #203020; --k-text: #e0f0e0; --k-accent: #80b080; }');`,
+  );
+  await page.getByTestId("theme-menu-button").click();
+  await page.locator('[data-theme-id="custom:forest"]').click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-custom-theme",
+    "custom:forest",
+  );
+  await setDoc(
+    page,
+    "# Slides\n\n```js\nconst x = 1;\n```\n\n---\n\n```mermaid\nflowchart LR\nA --> B\n```",
+  );
+  await page.keyboard.press("F5");
+  const slides = page.getByTestId("slides");
+  const stage = slides.locator(".k-slide-stage");
+  const button = slides.locator("button").last();
+  const paper = "rgb(16, 32, 16)";
+  const surface = "rgb(32, 48, 32)";
+  const text = "rgb(224, 240, 224)";
+  await expect(slides).toHaveCSS("background-color", surface);
+  await expect(stage).toHaveCSS("background-color", paper);
+  await expect(stage.locator("h1")).toHaveCSS("color", text);
+  await expect(stage.locator("pre")).toHaveCSS("background-color", surface);
+  await expect(button).toHaveCSS("background-color", paper);
+  await expect(button).toHaveCSS("color", text);
+  await page.keyboard.press("ArrowRight");
+  const node = stage.locator(".k-diagram svg .node rect").first();
+  await expect(node).toHaveCSS("fill", surface);
+  await expect(node).toHaveCSS("stroke", "rgb(128, 176, 128)");
+  await page.keyboard.press("Escape");
+  await expect(slides).toHaveCount(0);
+});
+
 test("F5 never requests remote images, even in diagrams on later slides", async ({
   page,
 }) => {

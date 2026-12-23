@@ -1,4 +1,5 @@
 import type { EditorState } from "@codemirror/state";
+import { readDiagramTheme } from "../editor/diagrams";
 import {
   effectiveImageRoot,
   imageDocPathField,
@@ -17,6 +18,7 @@ export async function slidePages(
   const { body } = await renderMarkdownBody(state.doc.toString(), {
     docPath,
     mathAutoNumber,
+    diagramTheme: readDiagramTheme(),
     // Mermaid can load images while measuring nodes, before SVG sanitization.
     // Keep resource URLs, node metadata and sequence actor properties as code.
     shouldRenderDiagram: ({ source }) =>

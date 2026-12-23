@@ -21,6 +21,7 @@ import {
 import { analyzeCode, type DiffKind, infoLanguage } from "../editor/code-info";
 import {
   type DiagramRenderResult,
+  type DiagramTheme,
   diagramErrorTitle,
   resolveDiagramKind,
 } from "../editor/diagrams";
@@ -968,6 +969,8 @@ export interface RenderMarkdownBodyOptions {
     autoNumber: boolean,
   ) => Promise<MathRenderer>;
   hooks?: RenderFormatHooks;
+  /** Slides use the editor palette. Exports default to the light print palette. */
+  diagramTheme?: DiagramTheme;
   /** Return false to keep a fence as code without invoking Mermaid. */
   shouldRenderDiagram?: (fence: DiagramFence) => boolean;
   /** Optional hook invoked after diagrams are rendered (e.g. SVG→PNG rasterization). */
@@ -977,8 +980,7 @@ export interface RenderMarkdownBodyOptions {
 }
 
 /**
- * Shared Markdown → HTML body pipeline used by both PDF export (`buildExportHtml`)
- * and Copy as Rich Text (`buildRichTextHtml`).
+ * Shared Markdown → HTML body pipeline for PDF, Copy as Rich Text and slides.
  */
 export async function renderMarkdownBody(
   content: string,
@@ -1066,7 +1068,10 @@ export async function renderMarkdownBody(
       return false;
     },
   });
-  const rendered = await renderExportDiagrams(fenceNodes.map((f) => f.fence));
+  const rendered = await renderExportDiagrams(
+    fenceNodes.map((f) => f.fence),
+    options.diagramTheme,
+  );
   if (options.onDiagramsRendered && rendered.length > 0) {
     await options.onDiagramsRendered(
       fenceNodes.map((f, i) => ({ kind: f.fence.kind, result: rendered[i] })),
