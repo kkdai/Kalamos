@@ -51,6 +51,10 @@ v shortcut Escape
 
 Repeat with `papyros` and `melan`. Check the paper, frame, buttons, code and diagram nodes against the editor colors. Export the same note to PDF from a dark theme and check that the PDF still uses light paper and light diagram nodes.
 
+Repeat with a custom theme that sets `--k-surface: color-mix(in srgb, var(--k-bg) 90%, white)` and `--k-accent: oklch(50% 0 0)`. Check that the cover opens and the second slide shows the diagram with the custom fill and border.
+
+With **Follow System** selected, switch the system appearance while viewing the second slide. Check that the paper and diagram change colors together, the page stays at `2 / 2`, and Esc returns to the editor.
+
 ## Gotchas
 
 - In Source Mode, open a saved note with a second slide containing `![diagram](../images/diagram.png)` (an existing sibling image) and a Mermaid flowchart with `A@{ img: "https://example.org/figure.png" }`. Without scrolling in the editor, press F5 and End. The local image should load, and the diagram should appear as code without a network request. A plain flowchart should render as SVG.

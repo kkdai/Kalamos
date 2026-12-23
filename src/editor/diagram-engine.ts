@@ -1,8 +1,9 @@
 import { t } from "../i18n";
-import type {
-  DiagramKind,
-  DiagramRenderResult,
-  DiagramTheme,
+import {
+  type DiagramKind,
+  type DiagramRenderResult,
+  type DiagramTheme,
+  diagramThemeFromColors,
 } from "./diagrams";
 
 // ---------------------------------------------------------------------------
@@ -182,8 +183,34 @@ export function sequenceToMermaid(source: string): string {
   return out.join("\n");
 }
 
+// Mermaid cannot parse color-mix(), oklch() and other CSS color functions.
+// Sample one sRGB pixel only when initializing a non-hex diagram palette.
+function mermaidTheme(theme: DiagramTheme): DiagramTheme {
+  const colors = { ...theme.colors };
+  const keys = Object.keys(colors) as (keyof typeof colors)[];
+  const custom = keys.filter(
+    (key) => !/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(colors[key]),
+  );
+  if (!custom.length || typeof document === "undefined") return theme;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return theme;
+  context.globalCompositeOperation = "copy";
+  for (const key of custom) {
+    context.fillStyle = "#000";
+    context.fillStyle = colors[key];
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    colors[key] = `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+  }
+  return diagramThemeFromColors(colors, theme.fontFamily);
+}
+
 /** Mermaid configuration. Exported for tests. */
-export function mermaidConfig(theme: DiagramTheme): Record<string, unknown> {
+export function mermaidConfig(input: DiagramTheme): Record<string, unknown> {
+  const theme = mermaidTheme(input);
   const c = theme.colors;
   return {
     startOnLoad: false,
@@ -413,7 +440,12 @@ async function doRender(
   let engine: DiagramEngine;
   try {
     engine = await loadEngine();
+    if (initializedThemeKey !== theme.key) {
+      engine.mermaid.initialize(mermaidConfig(theme));
+      initializedThemeKey = theme.key;
+    }
   } catch (err) {
+    initializedThemeKey = null;
     return {
       svg: "",
       error: t("editor.diagram.engineLoadFailed", {
@@ -423,10 +455,6 @@ async function doRender(
     };
   }
   const { mermaid, purify } = engine;
-  if (initializedThemeKey !== theme.key) {
-    mermaid.initialize(mermaidConfig(theme));
-    initializedThemeKey = theme.key;
-  }
 
   const id = `k-mermaid-${++renderSeq}`;
   try {

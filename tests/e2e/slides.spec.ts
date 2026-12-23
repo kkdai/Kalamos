@@ -43,6 +43,60 @@ test("F5 uses the editor palette for slides, controls, code and diagrams", async
   await expect(slides).toHaveCount(0);
 });
 
+test("F5 renders diagrams with color-mix and oklch theme colors", async ({
+  page,
+}) => {
+  await withIpc(
+    page,
+    `ipc.seedMockCustomTheme('mixed', ':root[data-custom-theme] { --k-bg: #102010; --k-surface: color-mix(in srgb, var(--k-bg) 50%, #304030); --k-accent: oklch(50% 0 0); }');`,
+  );
+  await page.getByTestId("theme-menu-button").click();
+  await page.locator('[data-theme-id="custom:mixed"]').click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-custom-theme",
+    "custom:mixed",
+  );
+  await setDoc(
+    page,
+    "# Cover\n\n---\n\n```mermaid\nflowchart LR\nA --> B\n```",
+  );
+  await page.keyboard.press("F5");
+  const slides = page.getByTestId("slides");
+  await expect(slides.locator("h1")).toHaveText("Cover");
+  await page.keyboard.press("ArrowRight");
+  const node = slides.locator(".k-diagram svg .node rect").first();
+  await expect(node).toHaveCSS("fill", "rgb(32, 48, 32)");
+  await expect(node).toHaveCSS("stroke", "rgb(99, 99, 99)");
+});
+
+test("open slides follow system colors without changing the current page", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const diagram = "```mermaid\nflowchart LR\nA --> B\n```";
+  await setDoc(page, `# Cover\n\n---\n\n${diagram}\n\n---\n\n${diagram}`);
+  await page.keyboard.press("F5");
+  const slides = page.getByTestId("slides");
+  const stage = slides.locator(".k-slide-stage");
+  const node = stage.locator(".k-diagram svg .node rect").first();
+  await expect(slides.locator("output")).toHaveText("1 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(node).toHaveCSS("fill", "rgb(237, 228, 207)");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(stage).toHaveCSS("background-color", "rgb(28, 26, 23)");
+  await expect(node).toHaveCSS("fill", "rgb(37, 34, 30)");
+  await expect(slides.locator("output")).toHaveText("2 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(slides.locator("output")).toHaveText("3 / 3");
+  await expect(node).toHaveCSS("fill", "rgb(37, 34, 30)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(node).toHaveCSS("fill", "rgb(237, 228, 207)");
+  await expect(slides.locator("output")).toHaveText("3 / 3");
+  await page.keyboard.press("Escape");
+  await expect(slides).toHaveCount(0);
+});
+
 test("F5 never requests remote images, even in diagrams on later slides", async ({
   page,
 }) => {

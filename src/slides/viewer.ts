@@ -1,5 +1,6 @@
 import "./viewer.css";
 import type { EditorState } from "@codemirror/state";
+import { type DiagramTheme, readDiagramTheme } from "../editor/diagrams";
 import { ensureAssetFileAllowed } from "../editor/images";
 import { captureTableCellSelection } from "../editor/tables";
 import { t } from "../i18n";
@@ -40,6 +41,8 @@ export function openSlideViewer(
   const count = document.createElement("output");
   count.setAttribute("aria-live", "polite");
 
+  const appearance = window.matchMedia?.("(prefers-color-scheme: dark)");
+  let latestTheme: DiagramTheme | undefined;
   let pages: HTMLElement[] = [];
   let index = 0;
   function show(next: number) {
@@ -62,6 +65,7 @@ export function openSlideViewer(
   function close() {
     if (!dialog.isConnected) return;
     window.removeEventListener("keydown", keydown, true);
+    appearance?.removeEventListener("change", render);
     dialog.close?.();
     dialog.remove();
     onClose();
@@ -134,19 +138,35 @@ export function openSlideViewer(
   stage.focus({ preventScroll: true });
   window.addEventListener("keydown", keydown, true);
 
-  // Load the export pipeline only on demand. Esc also works during rendering.
-  void import("./pages")
-    .then(({ slidePages }) =>
-      dialog.isConnected ? slidePages(state, mathAutoNumber) : [],
-    )
-    .then((result) => {
-      if (!dialog.isConnected) return;
+  // CSS updates immediately, but Mermaid embeds the palette in static SVGs.
+  async function render() {
+    if (
+      pages.length &&
+      !pages.some((page) => page.querySelector(".k-diagram, .k-diagram-error"))
+    ) {
+      return;
+    }
+    const theme = readDiagramTheme();
+    if (theme.key === latestTheme?.key) return;
+    latestTheme = theme;
+    const current = () => dialog.isConnected && latestTheme === theme;
+    try {
+      const { slidePages } = await import("./pages");
+      if (!current()) return;
+      const result = await slidePages(state, mathAutoNumber, theme);
+      if (!current()) return;
+      const { scrollTop, scrollLeft } = stage;
       pages = result;
-      if (pages.length) show(0);
-      else stage.textContent = t("slides.empty");
-    })
-    .catch(() => {
-      if (dialog.isConnected) stage.textContent = t("slides.failed");
-    });
+      if (pages.length) {
+        show(index);
+        stage.scrollTop = scrollTop;
+        stage.scrollLeft = scrollLeft;
+      } else stage.textContent = t("slides.empty");
+    } catch {
+      if (current() && !pages.length) stage.textContent = t("slides.failed");
+    }
+  }
+  appearance?.addEventListener("change", render);
+  void render();
   return close;
 }
