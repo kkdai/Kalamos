@@ -35,7 +35,7 @@ vi.mock("mermaid", () => ({ default: mermaidMock }));
 import { clearDiagramCache, renderDiagram } from "../editor/diagram-engine";
 import { readDiagramTheme } from "../editor/diagrams";
 import { isStaticSvg, PRINT_DIAGRAM_THEME, scopeSvgIds } from "./diagrams";
-import { buildExportHtml } from "./html";
+import { buildExportHtml, renderMarkdownBody } from "./html";
 
 const body = (html: string) =>
   html.slice(html.indexOf("<body>"), html.indexOf("</body>"));
@@ -88,6 +88,27 @@ describe("#37 diagrams in the export HTML", () => {
     expect(html).toContain(
       '<p class="k-diagram-error">圖表語法錯誤（第 2 行）：Parse error on line 2:</p>',
     );
+  });
+
+  it("keeps the deck usable when Mermaid cannot initialize a theme", async () => {
+    document.documentElement.style.setProperty("--k-bg", "#132718");
+    mermaidMock.initialize.mockImplementationOnce(() => {
+      throw new Error("Unsupported color format");
+    });
+    const md = [
+      "# Cover",
+      fence("mermaid", "flowchart TD\nA-->B"),
+      fence("mermaid", "flowchart TD\nC-->D"),
+    ].join("\n\n");
+    const { body } = await renderMarkdownBody(md, {
+      docPath: null,
+      diagramTheme: readDiagramTheme(),
+    });
+    expect(body).toContain("Cover");
+    expect(body).toContain("A--&gt;B");
+    expect(body).toContain("Unsupported color format");
+    expect(body).toContain("<svg");
+    expect(mermaidMock.initialize).toHaveBeenCalledTimes(2);
   });
 
   it("an unclosed fence stays plain code", async () => {

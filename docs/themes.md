@@ -55,6 +55,8 @@ Kalamos 內建三套主題：**Papyros（莎草紙，淺色）**、**Melan（墨
 | `--k-divider` | 分隔線與邊框 | `#D9CDB3` | `#3A362F` | `#2B2926` |
 | `--k-selection-bg` | 文字選取反白背景（半透明 fallback） | `rgba(164, 85, 47, 0.22)` | `rgba(217, 138, 99, 0.25)` | `rgba(222, 144, 104, 0.25)` |
 
+若要讓圖表節點跟著系統外觀切換顏色，可在 `:root[data-custom-theme]` 內設定 `color-scheme: light dark;` 和 `--k-surface: light-dark(#ede4cf, #25221e);`。這只會切換使用 `light-dark()` 的色彩，不會切換整套基底主題。
+
 ### 字體、版面與動效變數（PRD §12.4–12.5）
 
 | 變數名稱 | 用途 | 預設值 |

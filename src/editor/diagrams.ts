@@ -183,8 +183,22 @@ export function readDiagramTheme(): DiagramTheme {
     typeof getComputedStyle === "function"
   ) {
     const root = getComputedStyle(document.documentElement);
-    const read = (name: string, fallback: string): string =>
-      root.getPropertyValue(name).trim() || fallback;
+    const read = (name: string, fallback: string): string => {
+      const value = root.getPropertyValue(name).trim() || fallback;
+      if (!/\blight-dark\(/i.test(value)) return value;
+      // Custom properties keep the expression across scheme changes. Resolve
+      // it in the document's color scheme before building the diagram cache key.
+      const probe = document.createElement("span");
+      probe.hidden = true;
+      probe.style.color = value;
+      if (!probe.style.color) return fallback;
+      document.body.append(probe);
+      try {
+        return getComputedStyle(probe).color || fallback;
+      } finally {
+        probe.remove();
+      }
+    };
     colors.bg = read("--k-bg", colors.bg);
     colors.surface = read("--k-surface", colors.surface);
     colors.text = read("--k-text", colors.text);

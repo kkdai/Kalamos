@@ -85,7 +85,7 @@
 </p>
 
 ### Writing Modes
-- **View Slides** (`F5`): Browse the current Markdown document, including unsaved edits. Separate slides with a blank line followed by `---`. If there are no top-level horizontal rules, each `##` heading starts a slide. Use `←` / `→` to navigate and `Esc` to return to editing. Remote images appear as text. Diagrams with URLs or Mermaid node metadata appear as source code so the viewer can stay offline.
+- **View Slides** (`F5`): Browse the current Markdown document, including unsaved edits. Slides, diagrams, and controls use the current editor colors, including custom themes. Separate slides with a blank line followed by `---`. If there are no top-level horizontal rules, each `##` heading starts a slide. Use `←` / `→` to navigate and `Esc` to return to editing. Remote images appear as text. Diagrams with URLs or Mermaid node metadata appear as source code so the viewer can stay offline.
 - **Ataraxia Focus Mode** (`WM-01`, `F8`): Softly dims every block outside the active paragraph, list item, or selection.
 - **Stichos Typewriter Mode** (`WM-02`, `F9`): Keeps the active cursor line vertically centered while typing.
 

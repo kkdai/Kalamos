@@ -3,8 +3,8 @@
  *
  * Diagrams go through the editor's pipeline (`renderDiagram`: flow / sequence
  * → Mermaid translation, Mermaid with securityLevel "strict" and no HTML
- * labels, DOMPurify, LRU cache), but always with the light print theme below
- * so a dark editor theme never leaks into the PDF. The export WebView runs
+ * labels, DOMPurify, LRU cache). Only slides supply a theme; PDF and rich text
+ * always use the light print theme below. The export WebView runs
  * without JavaScript, so the result must be static, sanitised inline SVG.
  * Every SVG's ids are prefixed per diagram so two diagrams (even two copies
  * of the same cached SVG) never share ids or style rules.
@@ -12,6 +12,7 @@
 import {
   type DiagramKind,
   type DiagramRenderResult,
+  type DiagramTheme,
   diagramThemeFromColors,
 } from "../editor/diagrams";
 import { t } from "../i18n";
@@ -85,16 +86,13 @@ export function isStaticSvg(svg: string): boolean {
 /** Render the fences in order (serialised and cached by `renderDiagram`). */
 export async function renderExportDiagrams(
   fences: readonly DiagramFence[],
+  theme: DiagramTheme = PRINT_DIAGRAM_THEME,
 ): Promise<DiagramRenderResult[]> {
   if (fences.length === 0) return [];
   const { renderDiagram } = await import("../editor/diagram-engine");
   const results: DiagramRenderResult[] = [];
   for (const [i, fence] of fences.entries()) {
-    const result = await renderDiagram(
-      fence.kind,
-      fence.source,
-      PRINT_DIAGRAM_THEME,
-    );
+    const result = await renderDiagram(fence.kind, fence.source, theme);
     if (result.error || !result.svg) {
       results.push({
         svg: "",

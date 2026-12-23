@@ -5,6 +5,98 @@ test.beforeEach(async ({ page }) => {
   await boot(page);
 });
 
+test("F5 uses the editor palette for slides, controls, code and diagrams", async ({
+  page,
+}) => {
+  await withIpc(
+    page,
+    `ipc.seedMockCustomTheme('forest', ':root[data-custom-theme] { color-scheme: dark; --k-bg: #102010; --k-surface: #203020; --k-text: #e0f0e0; --k-accent: #80b080; }');`,
+  );
+  await page.getByTestId("theme-menu-button").click();
+  await page.locator('[data-theme-id="custom:forest"]').click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-custom-theme",
+    "custom:forest",
+  );
+  await setDoc(
+    page,
+    "# Slides\n\n```js\nconst x = 1;\n```\n\n---\n\n```mermaid\nflowchart LR\nA --> B\n```",
+  );
+  await page.keyboard.press("F5");
+  const slides = page.getByTestId("slides");
+  const stage = slides.locator(".k-slide-stage");
+  const button = slides.locator("button").last();
+  const paper = "rgb(16, 32, 16)";
+  const surface = "rgb(32, 48, 32)";
+  const text = "rgb(224, 240, 224)";
+  await expect(slides).toHaveCSS("background-color", surface);
+  await expect(stage).toHaveCSS("background-color", paper);
+  await expect(stage.locator("h1")).toHaveCSS("color", text);
+  await expect(stage.locator("pre")).toHaveCSS("background-color", surface);
+  await expect(button).toHaveCSS("background-color", paper);
+  await expect(button).toHaveCSS("color", text);
+  await page.keyboard.press("ArrowRight");
+  const node = stage.locator(".k-diagram svg .node rect").first();
+  await expect(node).toHaveCSS("fill", surface);
+  await expect(node).toHaveCSS("stroke", "rgb(128, 176, 128)");
+  await page.keyboard.press("Escape");
+  await expect(slides).toHaveCount(0);
+});
+
+test("F5 renders diagrams with color-mix and oklch theme colors", async ({
+  page,
+}) => {
+  await withIpc(
+    page,
+    `ipc.seedMockCustomTheme('mixed', ':root[data-custom-theme] { --k-bg: #102010; --k-surface: color-mix(in srgb, var(--k-bg) 50%, #304030); --k-accent: oklch(50% 0 0); }');`,
+  );
+  await page.getByTestId("theme-menu-button").click();
+  await page.locator('[data-theme-id="custom:mixed"]').click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-custom-theme",
+    "custom:mixed",
+  );
+  await setDoc(
+    page,
+    "# Cover\n\n---\n\n```mermaid\nflowchart LR\nA --> B\n```",
+  );
+  await page.keyboard.press("F5");
+  const slides = page.getByTestId("slides");
+  await expect(slides.locator("h1")).toHaveText("Cover");
+  await page.keyboard.press("ArrowRight");
+  const node = slides.locator(".k-diagram svg .node rect").first();
+  await expect(node).toHaveCSS("fill", "rgb(32, 48, 32)");
+  await expect(node).toHaveCSS("stroke", "rgb(99, 99, 99)");
+});
+
+test("open slides follow system colors without changing the current page", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  const diagram = "```mermaid\nflowchart LR\nA --> B\n```";
+  await setDoc(page, `# Cover\n\n---\n\n${diagram}\n\n---\n\n${diagram}`);
+  await page.keyboard.press("F5");
+  const slides = page.getByTestId("slides");
+  const stage = slides.locator(".k-slide-stage");
+  const node = stage.locator(".k-diagram svg .node rect").first();
+  await expect(slides.locator("output")).toHaveText("1 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(node).toHaveCSS("fill", "rgb(237, 228, 207)");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(stage).toHaveCSS("background-color", "rgb(28, 26, 23)");
+  await expect(node).toHaveCSS("fill", "rgb(37, 34, 30)");
+  await expect(slides.locator("output")).toHaveText("2 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(slides.locator("output")).toHaveText("3 / 3");
+  await expect(node).toHaveCSS("fill", "rgb(37, 34, 30)");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(node).toHaveCSS("fill", "rgb(237, 228, 207)");
+  await expect(slides.locator("output")).toHaveText("3 / 3");
+  await page.keyboard.press("Escape");
+  await expect(slides).toHaveCount(0);
+});
+
 test("F5 never requests remote images, even in diagrams on later slides", async ({
   page,
 }) => {
@@ -123,6 +215,47 @@ test("Esc restores a live table cell's text selection", async ({ page }) => {
   ).toEqual(["bc", 3, 1]);
   await page.keyboard.type("X");
   expect(await getDoc(page)).toContain("| Item | aXdef |");
+});
+
+test("F5 preserves the selected letter when a cell drops leading space", async ({
+  page,
+}) => {
+  const doc = "Title\n\n| H | V |\n| --- | --- |\n| a | ab |\n\nEnd";
+  await setDoc(page, doc);
+  const cell = page.locator(".k-table-cell-content").last();
+  await cell.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Shift+ArrowRight");
+  const selected = () => page.evaluate(() => window.getSelection()?.toString());
+  expect(await selected()).toBe("a");
+  await page.keyboard.press("F5");
+  await expect(page.getByTestId("slides").locator("table")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(cell).toBeFocused();
+  expect(await getDoc(page)).toBe(doc);
+  expect(await selected()).toBe("a");
+  await page.keyboard.insertText("X");
+  expect(await getDoc(page)).toBe(doc.replace("ab", "Xb"));
+});
+
+test("F5 does not shift a selection past a stored leading line break", async ({
+  page,
+}) => {
+  const doc = "Title\n\n| H | V |\n| --- | --- |\n| a | <br>ab |\n\nEnd";
+  await setDoc(page, doc);
+  const cell = page.locator(".k-table-cell-content").last();
+  await cell.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+ArrowLeft");
+  const selected = () => page.evaluate(() => window.getSelection()?.toString());
+  expect(await selected()).toBe("b");
+  await page.keyboard.press("F5");
+  await expect(page.getByTestId("slides").locator("table")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(cell).toBeFocused();
+  expect(await selected()).toBe("b");
+  expect(await getDoc(page)).toBe(doc);
 });
 
 test("code additions, deletions and highlights stay distinct on slides", async ({

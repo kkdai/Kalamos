@@ -1,4 +1,5 @@
 import type { EditorState } from "@codemirror/state";
+import { readDiagramTheme } from "../editor/diagrams";
 import {
   effectiveImageRoot,
   imageDocPathField,
@@ -7,16 +8,18 @@ import {
 } from "../editor/images";
 import { escapeHtml, renderMarkdownBody } from "../export/html";
 
-/** Render once so references, equation numbering and image roots span the deck. */
+/** Render the whole deck so references, equation numbering and image roots span pages. */
 export async function slidePages(
   state: EditorState,
   mathAutoNumber: boolean,
+  diagramTheme = readDiagramTheme(),
 ): Promise<HTMLElement[]> {
   const docPath = state.field(imageDocPathField, false) ?? null;
   const root = effectiveImageRoot(state);
   const { body } = await renderMarkdownBody(state.doc.toString(), {
     docPath,
     mathAutoNumber,
+    diagramTheme,
     // Mermaid can load images while measuring nodes, before SVG sanitization.
     // Keep resource URLs, node metadata and sequence actor properties as code.
     shouldRenderDiagram: ({ source }) =>
