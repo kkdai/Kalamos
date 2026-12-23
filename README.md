@@ -85,7 +85,7 @@
 </p>
 
 ### Writing Modes
-- **View Slides** (`F5`): Browse the current Markdown document, including unsaved edits. Slides, diagrams, and controls use the current editor colors, including custom themes. Separate slides with a blank line followed by `---`. If there are no top-level horizontal rules, each `##` heading starts a slide. Use `←` / `→` to navigate and `Esc` to return to editing. Remote images appear as text. Diagrams with URLs or Mermaid node metadata appear as source code so the viewer can stay offline.
+- **View Slides** (`F5`): Browse the current Markdown document, including unsaved edits. Slides, diagrams, and controls use the current editor colors, including custom themes. Separate slides with a blank line followed by `---`. If there are no top-level horizontal rules, each `##` heading starts a slide. Use `←` / `→` to navigate and `Esc` to return to editing. Remote images appear as text. Diagrams with URLs or Mermaid node metadata appear as source code so the viewer can stay offline. See [docs/slides.md](docs/slides.md) (Traditional Chinese).
 - **Ataraxia Focus Mode** (`WM-01`, `F8`): Softly dims every block outside the active paragraph, list item, or selection.
 - **Stichos Typewriter Mode** (`WM-02`, `F9`): Keeps the active cursor line vertically centered while typing.
 
@@ -348,6 +348,7 @@ prek run --all-files                 # Check all tracked files
 - Smart Paste Guide: [docs/smart-paste.md](docs/smart-paste.md)
 - Links & Outline Guide: [docs/links-and-outline.md](docs/links-and-outline.md)
 - Templates Guide: [docs/templates.md](docs/templates.md)
+- Slides Guide: [docs/slides.md](docs/slides.md)
 - Local Version History Guide: [docs/version-history.md](docs/version-history.md)
 - External Change Detection Guide: [docs/external-changes.md](docs/external-changes.md)
 - Custom CSS Themes Guide: [docs/themes.md](docs/themes.md)
