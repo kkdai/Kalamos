@@ -85,7 +85,7 @@
 </p>
 
 ### 寫作模式
-- **瀏覽投影片**（`F5`）：將目前的 Markdown 文件（含未儲存的修改）逐頁顯示。投影片、圖表和控制列沿用編輯器目前的配色，也支援自訂主題。先空一行，再輸入 `---` 即可分頁。若全文沒有最外層的水平分隔線，則以 `##` 二級標題分頁。按 `←` / `→` 換頁，按 `Esc` 回到編輯器。遠端圖片只顯示替代文字。為了讓投影片保持離線，含網址或 Mermaid 節點中繼資料的圖表會顯示原始碼。
+- **瀏覽投影片**（`F5`）：將目前的 Markdown 文件（含未儲存的修改）逐頁顯示。投影片、圖表和控制列沿用編輯器目前的配色，也支援自訂主題。先空一行，再輸入 `---` 即可分頁。若全文沒有最外層的水平分隔線，則以 `##` 二級標題分頁。按 `←` / `→` 換頁，按 `Esc` 回到編輯器。遠端圖片只顯示替代文字。為了讓投影片保持離線，含網址或 Mermaid 節點中繼資料的圖表會顯示原始碼。詳見 [docs/slides.md](docs/slides.md)。
 - **Ataraxia 專注模式**（`WM-01`，`F8`）：柔和淡化當前段落、清單項目或選取範圍以外的所有區塊。
 - **Stichos 打字機模式**（`WM-02`，`F9`）：打字與移動游標時始終讓當前行維持於畫面垂直中央。
 
@@ -313,6 +313,7 @@ npm run bench
 - 智慧貼上說明：[docs/smart-paste.md](docs/smart-paste.md)
 - 連結與大綱說明：[docs/links-and-outline.md](docs/links-and-outline.md)
 - 範本說明：[docs/templates.md](docs/templates.md)
+- 瀏覽投影片說明：[docs/slides.md](docs/slides.md)
 - 本機版本歷史說明：[docs/version-history.md](docs/version-history.md)
 - 外部修改偵測說明：[docs/external-changes.md](docs/external-changes.md)
 - 自訂 CSS 主題指南：[docs/themes.md](docs/themes.md)

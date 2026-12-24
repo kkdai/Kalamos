@@ -8,6 +8,7 @@
  *   node scripts/capture-screenshots.mjs --hero-only         # all 4 localized heroes
  *   node scripts/capture-screenshots.mjs --lang zh-TW        # zh-TW hero + 5 shared
  *   node scripts/capture-screenshots.mjs --lang ja --hero-only
+ *   node scripts/capture-screenshots.mjs --slides-only       # View Slides (F5)
  */
 
 import { spawn } from "node:child_process";
@@ -123,17 +124,19 @@ function parseArgs(argv) {
   let sharedOnly = false;
   let quickOpenOnly = false;
   let frontMatterOnly = false;
+  let slidesOnly = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--hero-only") heroOnly = true;
     else if (arg === "--shared-only") sharedOnly = true;
     else if (arg === "--quick-open-only") quickOpenOnly = true;
     else if (arg === "--front-matter-only") frontMatterOnly = true;
+    else if (arg === "--slides-only") slidesOnly = true;
     else if (arg === "--lang" && argv[i + 1]) lang = argv[++i];
     else if (arg.startsWith("--lang=")) lang = arg.slice("--lang=".length);
     else if (arg === "-h" || arg === "--help") {
       console.log(
-        "Usage: node scripts/capture-screenshots.mjs [--lang en|zh-TW|ja|ko|all] [--hero-only|--shared-only|--quick-open-only|--front-matter-only]",
+        "Usage: node scripts/capture-screenshots.mjs [--lang en|zh-TW|ja|ko|all] [--hero-only|--shared-only|--quick-open-only|--front-matter-only|--slides-only]",
       );
       process.exit(0);
     } else {
@@ -150,19 +153,23 @@ function parseArgs(argv) {
     Number(heroOnly) +
       Number(sharedOnly) +
       Number(quickOpenOnly) +
-      Number(frontMatterOnly) >
+      Number(frontMatterOnly) +
+      Number(slidesOnly) >
     1
   ) {
     throw new Error(
-      "Cannot combine --hero-only, --shared-only, --quick-open-only, and --front-matter-only",
+      "Cannot combine --hero-only, --shared-only, --quick-open-only, --front-matter-only, and --slides-only",
     );
   }
   return {
     langs: lang === "all" ? validLangs : [lang],
-    captureHeroes: !sharedOnly && !quickOpenOnly && !frontMatterOnly,
-    captureShared: !heroOnly && !quickOpenOnly && !frontMatterOnly,
-    captureQuickOpen: !heroOnly && !frontMatterOnly,
-    captureFrontMatter: !heroOnly && !quickOpenOnly,
+    captureHeroes:
+      !sharedOnly && !quickOpenOnly && !frontMatterOnly && !slidesOnly,
+    captureShared:
+      !heroOnly && !quickOpenOnly && !frontMatterOnly && !slidesOnly,
+    captureQuickOpen: !heroOnly && !frontMatterOnly && !slidesOnly,
+    captureFrontMatter: !heroOnly && !quickOpenOnly && !slidesOnly,
+    captureSlides: !heroOnly && !quickOpenOnly && !frontMatterOnly,
   };
 }
 
@@ -637,6 +644,50 @@ async function captureAll() {
       await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(OUT_DIR, "front-matter.png") });
       console.log("Captured front-matter.png");
+    }
+
+    if (opts.captureSlides) {
+      // 10. View Slides (F5): a deck in the Papyros theme, on its diagram slide
+      await resetApp(page, { theme: "papyros", sidebar: false });
+      const slidesDoc = [
+        "# Release Review",
+        "",
+        "Press `F5` to present this note.",
+        "",
+        "---",
+        "",
+        "## How a draft ships",
+        "",
+        "```mermaid",
+        "flowchart LR",
+        "  A[Draft in Markdown] --> B[Review with F5]",
+        "  B --> C[Export to PDF]",
+        "```",
+        "",
+        "- One file for your notes and your slides",
+        "- Unsaved edits appear immediately",
+        "",
+        "---",
+        "",
+        "## Next steps",
+        "",
+        "- Press `Esc` to return to the editor",
+      ].join("\n");
+      await setDoc(page, slidesDoc, 0);
+      await page.keyboard.press("F5");
+      await page.waitForSelector('[data-testid="slides"] article', {
+        timeout: 10_000,
+      });
+      await page.keyboard.press("ArrowRight");
+      await page.waitForSelector('[data-testid="slides"] .k-diagram svg', {
+        timeout: 10_000,
+      });
+      await page.evaluate(() => document.activeElement?.blur());
+      await nextFrames(page, 6);
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: path.join(OUT_DIR, "slides.png") });
+      console.log("Captured slides.png");
+      await page.keyboard.press("Escape");
     }
   } finally {
     if (browser) await browser.close();

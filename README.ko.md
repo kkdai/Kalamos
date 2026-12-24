@@ -85,7 +85,7 @@
 </p>
 
 ### 글쓰기 모드
-- **슬라이드 보기**(`F5`): 저장하지 않은 변경 사항을 포함해 현재 Markdown 문서를 슬라이드로 봅니다. 슬라이드, 다이어그램 및 조작 버튼은 편집기와 같은 색상을 사용하며 사용자 지정 테마도 지원합니다. 빈 줄 다음에 `---`를 입력하여 페이지를 나눕니다. 최상위 구분선이 없으면 `##` 제목마다 새 슬라이드가 시작됩니다. `←` / `→`로 이동하고 `Esc`로 편집기에 돌아갑니다. 원격 이미지는 대체 텍스트로 표시합니다. 오프라인으로 볼 수 있도록 URL이나 Mermaid 노드 메타데이터가 포함된 다이어그램은 소스 코드로 표시합니다.
+- **슬라이드 보기**(`F5`): 저장하지 않은 변경 사항을 포함해 현재 Markdown 문서를 슬라이드로 봅니다. 슬라이드, 다이어그램 및 조작 버튼은 편집기와 같은 색상을 사용하며 사용자 지정 테마도 지원합니다. 빈 줄 다음에 `---`를 입력하여 페이지를 나눕니다. 최상위 구분선이 없으면 `##` 제목마다 새 슬라이드가 시작됩니다. `←` / `→`로 이동하고 `Esc`로 편집기에 돌아갑니다. 원격 이미지는 대체 텍스트로 표시합니다. 오프라인으로 볼 수 있도록 URL이나 Mermaid 노드 메타데이터가 포함된 다이어그램은 소스 코드로 표시합니다. 자세한 내용은 [docs/slides.md](docs/slides.md)(번체 중국어)를 참고하세요.
 - **Ataraxia 집중 모드**(`WM-01`, `F8`): 현재 작성 중인 문단·목록 항목·선택 영역을 제외한 나머지 블록을 부드럽게 흐리게 표시합니다.
 - **Stichos 타자기 모드**(`WM-02`, `F9`): 입력하는 동안 현재 커서 줄이 화면 세로 중앙에 머물도록 유지합니다.
 
@@ -313,6 +313,7 @@ npm run bench
 - 스마트 붙여넣기 가이드: [docs/smart-paste.md](docs/smart-paste.md)
 - 링크와 개요 가이드: [docs/links-and-outline.md](docs/links-and-outline.md)
 - 템플릿 가이드: [docs/templates.md](docs/templates.md)
+- 슬라이드 보기 가이드: [docs/slides.md](docs/slides.md)
 - 로컬 버전 기록 가이드: [docs/version-history.md](docs/version-history.md)
 - 외부 변경 감지 가이드: [docs/external-changes.md](docs/external-changes.md)
 - 커스텀 CSS 테마 가이드: [docs/themes.md](docs/themes.md)
