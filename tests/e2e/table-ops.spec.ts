@@ -132,6 +132,45 @@ test("#59: the toolbar floats above the table and hides when the cursor leaves",
   await expect(toolbar).toBeHidden();
 });
 
+test("the last column can be resized without adding horizontal overflow", async ({
+  page,
+}) => {
+  await setDoc(page, "intro\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n");
+  const wrapper = page.locator(".k-table-wrapper");
+  const overflow = () =>
+    wrapper.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await overflow()).toBe(0);
+
+  const last = wrapper.locator("th:last-child");
+  const before = await last.evaluate((el) => el.clientWidth);
+  const handle = last.locator(".k-table-col-resizer");
+  const box = (await handle.boundingBox())!;
+  await handle.hover();
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y + box.height / 2);
+  await page.mouse.up();
+  expect(await last.evaluate((el) => el.clientWidth)).toBeGreaterThan(before);
+  expect(await overflow()).toBe(0);
+});
+
+test("a wide table scrolls horizontally up to its right edge", async ({
+  page,
+}) => {
+  const rows = ["|a", "|---", "|1"].map((cell) => `${cell.repeat(30)}|`);
+  await setDoc(page, `intro\n\n${rows.join("\n")}\n`);
+  const wrapper = page.locator(".k-table-wrapper");
+  const table = page.getByTestId("table-widget");
+  const width = Math.round((await table.boundingBox())!.width);
+  const available = await wrapper.evaluate((el) => el.clientWidth);
+  expect(width).toBeGreaterThan(available);
+  await expect(wrapper).toHaveCSS("overflow-x", "auto");
+  const range = await wrapper.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+    return el.scrollLeft;
+  });
+  expect(range).toBe(width - available);
+});
+
 test("#59: the dialog picker picks the size; Escape cancels", async ({
   page,
 }) => {
