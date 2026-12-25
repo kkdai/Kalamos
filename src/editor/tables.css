@@ -80,6 +80,11 @@
   z-index: 2;
 }
 
+/* The last handle has no adjacent column to absorb its 3px overhang. */
+.k-table th:last-child > .k-table-col-resizer {
+  right: 0;
+}
+
 .k-table-col-resizer:hover {
   background-color: var(--k-accent);
   opacity: 0.45;
