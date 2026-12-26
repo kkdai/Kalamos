@@ -20,9 +20,30 @@
         height: 100vh;
         overflow: hidden;
       }
+      /* With no tab row, reserve its height for the fixed toolbar. */
+      #app:has(#recovery-banner[data-visible="true"]):has(> .k-tabbar[data-visible="false"]) {
+        padding-top: 46px;
+      }
+      /* A long notice must not push recovery out of a narrow window. */
+      #app:has(#recovery-banner[data-visible="true"])
+        > :is(.k-external-banner, .k-feature-notice-banner) {
+        max-height: 25vh;
+        overflow: auto;
+        padding-inline: 16px;
+      }
+      #app:has(#recovery-banner[data-visible="true"])
+        > .k-sidebar[data-visible="true"]
+        ~ :is(.k-external-banner, .k-feature-notice-banner) {
+        margin-left: var(--k-sidebar-width, 260px);
+      }
+      #app:has(#recovery-banner[data-visible="true"])
+        :is(.k-external-banner-actions, .k-feature-notice-actions) {
+        max-width: 100%;
+      }
       #recovery-banner {
         display: none;
-        flex-shrink: 0;
+        flex-wrap: wrap;
+        overflow: auto;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
@@ -35,8 +56,12 @@
       #recovery-banner[data-visible="true"] {
         display: flex;
       }
+      #recovery-message {
+        overflow-wrap: anywhere;
+      }
       #recovery-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
       }
       #editor-container {
@@ -126,15 +151,16 @@
   </head>
   <body>
     <div id="app">
-      <div id="recovery-banner" role="alert" data-visible="false">
-        <span id="recovery-message"></span>
-        <div id="recovery-actions">
-          <button type="button" id="recovery-restore-btn"></button>
-          <button type="button" id="recovery-discard-btn"></button>
-        </div>
-      </div>
       <aside id="sidebar" data-testid="sidebar" data-visible="false"></aside>
-      <main id="editor-container"></main>
+      <main id="editor-container">
+        <div id="recovery-banner" role="alert" data-visible="false">
+          <span id="recovery-message"></span>
+          <div id="recovery-actions">
+            <button type="button" id="recovery-restore-btn"></button>
+            <button type="button" id="recovery-discard-btn"></button>
+          </div>
+        </div>
+      </main>
       <footer id="statusbar">
         <div id="status-area">
           <div id="status" data-testid="status" role="status" aria-live="polite"></div>
