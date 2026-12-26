@@ -69,6 +69,12 @@ body {
       border-width: 3px 2px;
       background-color: var(--k-accent);
     }
+
+    /* Chromium customizes both axes. Keep a horizontal thumb visible and
+       its ends fixed when a deeply nested folder overflows the sidebar. */
+    .k-windows-scrollbar::-webkit-scrollbar-thumb:horizontal {
+      border-width: 3px;
+    }
   }
 }
 

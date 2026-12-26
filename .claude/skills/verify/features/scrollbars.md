@@ -17,7 +17,9 @@ long document that includes a table wider than the editor.
 3. Start a drag just beside the visible thumb, within the 14 CSS pixel gutter.
    Only the target pane should scroll. Check wheel scrolling and confirm that
    the table still has its own horizontal scrollbar.
-4. With a Windows contrast theme enabled, check that both panes use system
+4. Expand a deeply nested folder until the sidebar scrolls horizontally.
+   Hover over the horizontal thumb and drag it. Its length must stay fixed.
+5. With a Windows contrast theme enabled, check that both panes use system
    scrollbars instead. Restore the original contrast setting after the check.
 
 ## Driving it with verify.mjs
