@@ -21,6 +21,7 @@ Maintained source for verifying user-facing behavior in the real app. Read [../S
 
 ## Features
 
+- [Editor and sidebar scrollbars](./scrollbars.md): themed Windows scrollbars and native fallbacks.
 - [Open and save](./open-save.md): open `.md`, edit, save, disk content.
 - [External change banner (#145)](./external-change.md): file modified behind the app's back.
 - [Version history restore (#148)](./version-history.md)

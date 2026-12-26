@@ -21,6 +21,7 @@ import {
 } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { t } from "../i18n";
+import { IS_WINDOWS } from "../platform";
 import {
   autoPairBracketsExtension,
   autoPairMarkdownExtension,
@@ -482,6 +483,7 @@ export function createEditor(options: CreateEditorOptions): KalamosEditor {
     state: current.state,
     parent: options.parent,
   });
+  if (IS_WINDOWS) view.scrollDOM.classList.add("k-windows-scrollbar");
 
   function getSessionState(session: DocSession): EditorState {
     return session === current ? view.state : session.state;
