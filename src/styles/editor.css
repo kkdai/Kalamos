@@ -29,6 +29,49 @@ body {
     color var(--k-transition, 180ms ease-out);
 }
 
+/* The editor and sidebar keep a 14px drag target. Transparent side borders
+   change the visible thumb width (4 / 8 / 10px) without moving its ends. */
+@media (forced-colors: none) {
+  @supports (color: color-mix(in srgb, black, white)) {
+    .k-windows-scrollbar::-webkit-scrollbar {
+      width: 14px;
+      background: transparent;
+    }
+
+    .k-windows-scrollbar::-webkit-scrollbar:vertical:hover,
+    .k-windows-scrollbar::-webkit-scrollbar:vertical:active {
+      background:
+        linear-gradient(
+          color-mix(in srgb, var(--k-text-muted) 22%, transparent) 0 100%
+        )
+        center / 2px calc(100% - 16px) no-repeat;
+    }
+
+    .k-windows-scrollbar::-webkit-scrollbar-thumb {
+      min-height: 32px;
+      border: solid transparent;
+      border-width: 3px 5px;
+      border-radius: 99px;
+      background-clip: padding-box;
+      background-color: color-mix(
+        in srgb,
+        var(--k-text-muted) 80%,
+        transparent
+      );
+    }
+
+    .k-windows-scrollbar::-webkit-scrollbar-thumb:hover {
+      border-width: 3px;
+      background-color: var(--k-text-muted);
+    }
+
+    .k-windows-scrollbar::-webkit-scrollbar-thumb:active {
+      border-width: 3px 2px;
+      background-color: var(--k-accent);
+    }
+  }
+}
+
 /* ==========================================================================
    Selection — Semi-transparent --k-link (赭紅) per PRD §12.3 & Issue #2
    ========================================================================== */
