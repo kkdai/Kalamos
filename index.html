@@ -22,10 +22,13 @@
       }
       #recovery-banner {
         display: none;
-        flex-shrink: 0;
+        flex-wrap: wrap;
+        overflow: auto;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+        /* Reserve the fixed controls' row when nothing precedes the editor. */
+        margin-top: 46px;
         padding: 8px 16px;
         border-bottom: 1px solid var(--k-divider, #d9cdb3);
         background-color: var(--k-surface, #ede4cf);
@@ -35,8 +38,16 @@
       #recovery-banner[data-visible="true"] {
         display: flex;
       }
+      :is(.k-tabbar, .k-external-banner, .k-feature-notice-banner)[data-visible="true"]
+        ~ #editor-container #recovery-banner {
+        margin-top: 0;
+      }
+      #recovery-message {
+        overflow-wrap: anywhere;
+      }
       #recovery-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
       }
       #editor-container {
@@ -126,15 +137,16 @@
   </head>
   <body>
     <div id="app">
-      <div id="recovery-banner" role="alert" data-visible="false">
-        <span id="recovery-message"></span>
-        <div id="recovery-actions">
-          <button type="button" id="recovery-restore-btn"></button>
-          <button type="button" id="recovery-discard-btn"></button>
-        </div>
-      </div>
       <aside id="sidebar" data-testid="sidebar" data-visible="false"></aside>
-      <main id="editor-container"></main>
+      <main id="editor-container">
+        <div id="recovery-banner" role="alert" data-visible="false">
+          <span id="recovery-message"></span>
+          <div id="recovery-actions">
+            <button type="button" id="recovery-restore-btn"></button>
+            <button type="button" id="recovery-discard-btn"></button>
+          </div>
+        </div>
+      </main>
       <footer id="statusbar">
         <div id="status-area">
           <div id="status" data-testid="status" role="status" aria-live="polite"></div>
