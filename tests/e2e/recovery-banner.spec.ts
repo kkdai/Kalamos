@@ -2,13 +2,18 @@ import { expect, type Page, test } from "@playwright/test";
 import { boot, getDoc, newPlatformContext, withIpc } from "./helpers";
 import { settleLayout } from "./time";
 
-async function bootWithDraft(page: Page, tabs: number, sidebar: boolean) {
+async function bootWithDraft(
+  page: Page,
+  tabs: number,
+  sidebar: boolean,
+  notice: boolean,
+) {
   // Seed the in-memory session before the normal startup reads settings and recovery.
   await page.route(
     "**/src/main.ts",
     async (route) => {
       await page.evaluate(
-        async ({ tabs, sidebar }) => {
+        async ({ tabs, sidebar, notice }) => {
           const ipc = await import("/src/ipc.ts" as string);
           const openTabs = Array.from({ length: tabs }, (_, i) => ({
             path: `/tmp/kalamos-test/${i}.md`,
@@ -19,10 +24,11 @@ async function bootWithDraft(page: Page, tabs: number, sidebar: boolean) {
             uiLocale: "en",
             openTabs,
             sidebarVisible: sidebar,
+            ...(notice ? { seenNotices: [], autoPairMarkdown: false } : {}),
           });
           await ipc.writeRecovery("draft", "unsaved draft");
         },
-        { tabs, sidebar },
+        { tabs, sidebar, notice },
       );
       await route.continue();
     },
@@ -69,25 +75,32 @@ async function expectClearance(page: Page) {
     expect(item.top).toBeGreaterThanOrEqual(toolsBottom);
     expect(item.left).toBeGreaterThanOrEqual(sidebar.right);
     expect(item.right).toBeLessThanOrEqual(banner.right);
+    expect(item.bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
   }
 }
 
-for (const [platform, tabs, sidebar] of [
-  ["windows", 2, true],
-  ["windows", 1, true],
-  ["macos", 1, false],
+for (const [platform, tabs, sidebar, notice] of [
+  ["windows", 2, true, false],
+  ["windows", 1, true, false],
+  ["windows", 1, true, true],
+  ["macos", 1, false, false],
 ] as const) {
-  test(`recovery clears fixed controls: ${platform}, ${tabs} tab(s), sidebar=${sidebar}`, async ({
+  test(`recovery clears fixed controls: ${platform}, ${tabs} tab(s), sidebar=${sidebar}, notice=${notice}`, async ({
     browser,
   }) => {
     const context = await newPlatformContext(browser, platform);
     try {
       const page = await context.newPage();
-      await bootWithDraft(page, tabs, sidebar);
+      if (notice) await page.setViewportSize({ width: 390, height: 720 });
+      await bootWithDraft(page, tabs, sidebar, notice);
+      if (notice) {
+        await expect(page.getByTestId("feature-notice-banner")).toBeVisible();
+      } else if (tabs === 1) {
+        await expectClearance(page);
+        await page.setViewportSize({ width: 390, height: 720 });
+      }
       await expectClearance(page);
       if (tabs === 1) {
-        await page.setViewportSize({ width: 390, height: 720 });
-        await expectClearance(page);
         await page.locator("#recovery-restore-btn").click();
         await expect.poll(() => getDoc(page)).toBe("unsaved draft");
       } else {
