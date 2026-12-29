@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test";
 import { boot, newPlatformContext, setDoc } from "./helpers";
+import { settleLayout } from "./time";
 
 // Headless Chromium hides even author-styled scrollbars by default.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -75,3 +76,47 @@ for (const platform of ["windows", "macos"] as const) {
     }
   });
 }
+
+test("windows: the sidebar scrollbar corner matches the sidebar", async ({
+  browser,
+}) => {
+  const context = await newPlatformContext(browser, "windows");
+  try {
+    const page = await context.newPage();
+    await boot(page);
+    await page.getByTestId("editor").click();
+    await page.keyboard.press("Control+Shift+L");
+    await expect(page.locator("#sidebar")).toHaveAttribute(
+      "data-visible",
+      "true",
+    );
+    await settleLayout(page, ["#sidebar"]);
+    const sidebar = page.locator(".k-sidebar-body");
+    // Stand in for a long, deeply nested tree so both axes overflow.
+    const corner = await sidebar.evaluate((el) => {
+      const filler = document.createElement("div");
+      filler.style.cssText = "width: 2000px; height: 2000px";
+      el.append(filler);
+      const { right, bottom } = el.getBoundingClientRect();
+      return {
+        x: right - 4,
+        y: bottom - 4,
+        gutter: el.offsetHeight - el.clientHeight,
+      };
+    });
+    expect(corner.gutter).toBe(14);
+    const pixel = async (x: number, y: number) =>
+      (
+        await page.screenshot({
+          clip: { x, y, width: 1, height: 1 },
+          scale: "css",
+        })
+      ).toString("base64");
+    // The corner shows the sidebar background, not Chromium's white square.
+    expect(await pixel(corner.x, corner.y)).toBe(
+      await pixel(corner.x - 30, corner.y - 30),
+    );
+  } finally {
+    await context.close();
+  }
+});

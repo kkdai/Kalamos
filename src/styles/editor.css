@@ -35,6 +35,12 @@ body {
   @supports (color: color-mix(in srgb, black, white)) {
     .k-windows-scrollbar::-webkit-scrollbar {
       width: 14px;
+      height: 14px;
+      background: transparent;
+    }
+
+    /* Chromium paints the corner white once the scrollbar is styled. */
+    .k-windows-scrollbar::-webkit-scrollbar-corner {
       background: transparent;
     }
 
