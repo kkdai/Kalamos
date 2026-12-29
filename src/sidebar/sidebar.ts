@@ -205,6 +205,7 @@ export function createSidebar(
 
   const bodyEl = document.createElement("div");
   bodyEl.className = "k-sidebar-body";
+  if (IS_WINDOWS) bodyEl.classList.add("k-windows-scrollbar");
 
   const contextMenuEl = document.createElement("div");
   contextMenuEl.className = "k-sidebar-context-menu";
